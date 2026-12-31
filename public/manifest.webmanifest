@@ -1,0 +1,18 @@
+{
+  "name": "Apxio HRMS — PeopleTech Staffing Platform",
+  "short_name": "Apxio HRMS",
+  "description": "Indian Staffing HRMS — Agency Ops, Client Portal & Associate ESS",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070B14",
+  "theme_color": "#4F46E5",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/brand/apxio-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

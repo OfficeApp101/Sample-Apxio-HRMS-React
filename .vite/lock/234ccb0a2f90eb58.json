@@ -1,0 +1,14 @@
+{
+  "command": "dev",
+  "root": "C:/One Drive/OneDrive/ApxioHRMS",
+  "configFile": null,
+  "mode": "development",
+  "pid": 22308,
+  "startTime": "win32:639339763531801344",
+  "urls": {
+    "local": [
+      "http://localhost:5173/"
+    ],
+    "network": []
+  }
+}

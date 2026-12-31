@@ -1,0 +1,260 @@
+/* ============================================================================
+   Apxio HRMS — Global Gen-Z Micro-UX & Tactile Polish Layer
+   Applies smoothly across all 15 modules, Client Portal, Associate ESS & Modals.
+   Import once in src/main.tsx: import './styles/apxio-micro-ux.css';
+   ============================================================================ */
+
+/* 1. Smooth View & Modal Entrance Animations */
+@keyframes apxioFadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes apxioModalPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.965) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+main > * {
+  animation: apxioFadeSlideIn 190ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Modal card entrance */
+div[role="dialog"] > div,
+.fixed.inset-0 > .relative.w-full.rounded-2xl {
+  animation: apxioModalPopIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* 2. Crisp Card Border Transitions (Cursor Spotlight Removed) */
+main .rounded-2xl.border:not(.fixed):not(.absolute):not(.sticky) {
+  transition: border-color 180ms ease, box-shadow 200ms ease;
+}
+
+/* 3. Tactile Spring-Press & Glow on All Interactive Buttons */
+button:not(:disabled) {
+  transition:
+    transform 130ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+button:not(:disabled):not(aside button):not([aria-expanded]):active {
+  transform: scale(0.975);
+}
+
+button.bg-gradient-to-r:not(:disabled):hover {
+  box-shadow: 0 8px 20px -6px rgba(99, 102, 241, 0.55);
+  filter: brightness(1.06);
+}
+
+/* 4. Crisp Table Row Glide & Left Accent Indicator */
+main tbody tr {
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+main tbody tr:hover {
+  box-shadow: inset 3px 0 0 0 rgba(99, 102, 241, 0.8);
+}
+
+/* 5. Focus Halo on Inputs, Selects & Textareas */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+select:focus,
+textarea:focus {
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22);
+}
+
+/* 6. Branded Slim Custom Scrollbars (Dark + Cool-Slate Light) */
+html {
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(99, 102, 241, 0.4) #070b14;
+}
+
+html.light-theme {
+  color-scheme: light;
+  scrollbar-color: rgba(79, 70, 229, 0.35) #d8e1ec;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #070b14;
+}
+
+html.light-theme ::-webkit-scrollbar-track {
+  background: #d8e1ec;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.32);
+  border-radius: 9999px;
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(99, 102, 241, 0.72);
+  border: 1px solid transparent;
+  background-clip: padding-box;
+}
+
+html.light-theme ::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.38);
+}
+
+html.light-theme ::-webkit-scrollbar-thumb:hover {
+  background: rgba(79, 70, 229, 0.65);
+}
+
+/* 7. Respect OS Reduced Motion Preference */
+@media (prefers-reduced-motion: reduce) {
+  main > *,
+  div[role="dialog"] > div,
+  .fixed.inset-0 > .relative.w-full.rounded-2xl {
+    animation: none !important;
+  }
+  main .grid > .rounded-2xl.border:not(.overflow-hidden):hover,
+  button:not(:disabled):active {
+    transform: none !important;
+  }
+}
+
+
+/* ============================================================================
+   7. Global Standardized Form Controls (Dropdowns, Checkboxes & Radios)
+   Eliminates generic OS bright-blue <select> popups & raw browser checkboxes
+   across all 15 modules, portals & modals in BOTH Dark & Light themes.
+   ============================================================================ */
+
+/* Standardized Dropdowns (<select>) */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  color-scheme: dark;
+  padding-right: 2.15rem !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+  background-size: 14px 14px;
+  cursor: pointer;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+select:hover:not(:disabled) {
+  border-color: rgba(129, 140, 248, 0.55) !important;
+}
+
+select:focus {
+  outline: none !important;
+  border-color: #6366f1 !important;
+  box-shadow: 0 0 0 2.5px rgba(99, 102, 241, 0.22) !important;
+}
+
+select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+select option,
+select optgroup {
+  background-color: #0f172a;
+  color: #e2e8f0;
+  font-weight: 500;
+}
+
+html.light-theme select {
+  color-scheme: light;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+html.light-theme select option,
+html.light-theme select optgroup {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+/* Standardized Checkboxes (<input type="checkbox">) */
+input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1rem;
+  height: 1rem;
+  min-width: 1rem;
+  min-height: 1rem;
+  border-radius: 0.35rem;
+  border: 1.5px solid rgba(148, 163, 184, 0.55);
+  background-color: rgba(15, 23, 42, 0.65);
+  display: inline-grid;
+  place-content: center;
+  vertical-align: middle;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+}
+
+html.light-theme input[type="checkbox"] {
+  background-color: #ffffff;
+  border-color: #94a3b8;
+}
+
+input[type="checkbox"]:hover:not(:disabled) {
+  border-color: #818cf8;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.18);
+}
+
+input[type="checkbox"]:focus-visible {
+  outline: none;
+  border-color: #6366f1;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.28);
+}
+
+input[type="checkbox"]:checked {
+  background-color: #4f46e5;
+  border-color: #6366f1;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5 6.5 11.5 12.5 4.8'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 12px 12px;
+}
+
+input[type="checkbox"]:indeterminate {
+  background-color: #4f46e5;
+  border-color: #6366f1;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M4 8h8'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 12px 12px;
+}
+
+input[type="checkbox"]:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+input[type="checkbox"]:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Standardized Radio Buttons */
+input[type="radio"] {
+  accent-color: #4f46e5;
+  cursor: pointer;
+}

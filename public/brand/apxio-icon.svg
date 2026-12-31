@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Apxio App Icon">
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="#090D16"/>
+  <path d="M 56 184 C 88 184, 104 168, 114 152" fill="none" stroke="#37CF97" stroke-width="24" stroke-linecap="butt"/>
+  <path d="M 142 124 C 152 108, 168 92, 200 92" fill="none" stroke="#37CF97" stroke-width="24" stroke-linecap="butt"/>
+  <path d="M 56 92 C 94 92, 112 117, 128 138 C 144 159, 162 184, 200 184" fill="none" stroke="#6466EE" stroke-width="24" stroke-linecap="butt"/>
+  <circle cx="196" cy="54" r="18" fill="#37CF97"/>
+</svg>
