@@ -9,6 +9,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { AgencyProfile, Associate } from '../../types/hrms.types';
+import { buildIdCardFilename } from '../../engine/fileNaming';
 import { getVaultDocumentObjectUrl } from '../../services/documentVault';
 import { buildQrSvgString, escapeHtml, generateQrMatrix } from '../../utils/hygiene';
 import { formatPrettyDate } from './DatePicker';
@@ -282,7 +283,7 @@ export const DigitalIdCardModal: React.FC<DigitalIdCardModalProps> = ({
 
     const a = document.createElement('a');
     a.href = canvas.toDataURL('image/png');
-    a.download = `Apxio_ID_Card_${idDisplay}.png`;
+    a.download = buildIdCardFilename({ empCodeOrRef: idDisplay, fullName: associate.fullName, isCoreTeam, ext: 'png' });
     a.click();
   };
 
@@ -316,7 +317,8 @@ export const DigitalIdCardModal: React.FC<DigitalIdCardModalProps> = ({
     const safeInitials = escapeHtml(initials || 'AX');
     const safePhoto = photoUrl ? escapeHtml(photoUrl) : '';
 
-    const html = `<!doctype html><html lang="en"><head><meta charset="UTF-8" /><title>Apxio Digital ID Card — ${safeName}</title>
+    const safeIdTitle = escapeHtml(buildIdCardFilename({ empCodeOrRef: idDisplay, fullName: associate.fullName, isCoreTeam }));
+    const html = `<!doctype html><html lang="en"><head><meta charset="UTF-8" /><title>${safeIdTitle}</title>
       <style>
         body{font-family:Inter,system-ui,sans-serif;background:#f8fafc;color:#0f172a;padding:28px;margin:0}
         .wrap{display:flex;flex-wrap:wrap;gap:28px;justify-content:center}

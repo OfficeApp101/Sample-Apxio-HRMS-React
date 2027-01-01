@@ -1,7 +1,6 @@
 // ============================================================================
 // Apxio HRMS — Centralized State Bridge, RBAC Users, Flags & ATS Handoff
 // ============================================================================
-
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AgencyOffice,
@@ -84,7 +83,9 @@ import { mintId } from '../engine/idGenerator';
 import { computeJanuaryEncashmentForCycle } from '../engine/leavePolicyLink.engine';
 import { buildCtcCompliantStructure, solveSalaryCalculation } from '../engine/salaryCalculator.engine';
 import { CURRENT_SCHEMA_VERSION, migrateWorkspaceSnapshot } from '../engine/migrations.engine';
-import { workspaceAdapter, type StorageUsageStats } from '../services/dataAdapter';
+import { hydrateServerSession, setAuthSessionFromUser, validateImpersonationTransition } from '../services/authSession.service';
+import { activeDataAdapter, workspaceAdapter, type StorageUsageStats } from '../services/dataAdapter';
+import { payrollRepo, supportRepo, usersRepo } from '../services/domainRepositories';
 import { computeFyYtdTaxSummary } from '../engine/tax.engine';
 import {
   AUX_UPDATED_EVENT,
@@ -122,9 +123,7 @@ import {
   type ThemeClasses,
 } from './workspaceHelpers';
 export { DEFAULT_RECRUITERS, getNextClientCode, getThemeClasses, type ThemeClasses };
-
 const loadStoredWorkspace = (): Partial<WorkspaceSnapshot> | null => workspaceAdapter.load();
-
 export interface ExecutiveStats {
   billing: number;
   ctc: number;
@@ -134,7 +133,6 @@ export interface ExecutiveStats {
   marginPct: number;
   active: number;
 }
-
 export interface WorkspaceContextValue {
   activeCycle: PayrollCycle;
   setActiveCycle: (cycle: PayrollCycle) => void;
@@ -152,7 +150,6 @@ export interface WorkspaceContextValue {
   ) => void;
   auditLogs: AuditLogEntry[];
   logAudit: (actor: string, action: string) => void;
-
   // Core Domain Collections
   clients: ClientAccount[];
   setClients: React.Dispatch<React.SetStateAction<ClientAccount[]>>;
@@ -184,25 +181,24 @@ export interface WorkspaceContextValue {
   setLetterTemplates: React.Dispatch<React.SetStateAction<Record<LetterTemplateKey, string>>>;
   minWagesConfig: MinWagesConfig;
   setMinWagesConfig: React.Dispatch<React.SetStateAction<MinWagesConfig>>;
-
   // Editable Corporate & Brand Identity + Multi-Office Branch Support
   agencyProfile: AgencyProfile;
   setAgencyProfile: React.Dispatch<React.SetStateAction<AgencyProfile>>;
   agencyOffices: AgencyOffice[];
   setAgencyOffices: React.Dispatch<React.SetStateAction<AgencyOffice[]>>;
   getClientBillingOffice: (clientId?: string | null) => AgencyProfile;
-
   // Stage 2: Multi-User RBAC (Create -> Delete + Handover) & Support Flags
   users: UserAccount[];
   activeUser: UserAccount;
+  impersonatedByUserId: string | null;
   setActiveUserId: (userId: string) => void;
+  exitImpersonation: () => void;
   effectivePermissions: UserPermissions;
   createUser: (user: Omit<UserAccount, 'id' | 'status' | 'createdOn' | 'lastActiveAt'>) => boolean;
   updateUser: (userId: string, patch: Partial<UserAccount>) => void;
   toggleSuspendUser: (userId: string) => void;
   deleteOrArchiveUser: (userId: string, handoverToUserId?: string) => void;
   restoreUser: (userId: string) => void;
-
   flags: SupportFlag[];
   setFlags: React.Dispatch<React.SetStateAction<SupportFlag[]>>;
   openFlagsCount: number;
@@ -216,11 +212,11 @@ export interface WorkspaceContextValue {
     linkedModule: NavSection;
     linkedEntityRef?: string;
     linkedEntityName?: string;
+    clientId?: string;
     clientName?: string;
   }) => SupportFlag;
   updateFlagStatus: (flagId: string, status: FlagStatus, resolutionNote?: string) => void;
   addFlagReply: (flagId: string, message: string) => void;
-
   // Salary Advances / Field Imprest Ledger
   advances: SalaryAdvance[];
   setAdvances: React.Dispatch<React.SetStateAction<SalaryAdvance[]>>;
@@ -228,12 +224,10 @@ export interface WorkspaceContextValue {
   addAdvance: (adv: Omit<SalaryAdvance, 'id' | 'recoveredAmount' | 'status'>) => void;
   recordAdvanceEmi: (advanceId: string, amountOverride?: number) => void;
   settleAdvance: (advanceId: string) => void;
-
   // Managed Recruiter Master
   recruiters: string[];
   addRecruiter: (name: string) => boolean;
   removeRecruiter: (name: string) => void;
-
   // Stage 1 Actions: Bulk Salary Revision, Client-to-Client Redeployment & DNR Blacklist
   applyBulkSalaryRevision: (params: {
     ids: string[];
@@ -272,7 +266,6 @@ export interface WorkspaceContextValue {
   flagAssociateDnr: (associateId: string, reason: string) => void;
   removeDnr: (dnrId: string) => void;
   checkDnrMatch: (mobile?: string, pan?: string) => DnrBlacklistEntry | null;
-
   // Atomic Ascending ID Generators & Bulletproof ATS <-> Associate 360° Bridge
   idSequences: IdSequences;
   mintApplicationRef: (dateIso?: string) => string;
@@ -283,6 +276,7 @@ export interface WorkspaceContextValue {
   mintNoteNo: (type: 'CN' | 'DN', cycle?: PayrollCycle, stateOrGstin?: string) => string;
   mintFlagNo: () => string;
   mintRequisitionCode: (dateIso?: string) => string;
+  apiDriver: 'local' | 'http';
   storageSaveFailed: boolean;
   storageUsage: StorageUsageStats;
   lastBackupAt: string | null;
@@ -296,7 +290,6 @@ export interface WorkspaceContextValue {
     draftIfNew?: Associate
   ) => string | null;
   markPreJoinerNoShow: (associateId: string, reason?: string) => void;
-
   // Shared Derived Selectors
   fnfLwdMap: Map<string, string>;
   resolvedAssociates: Associate[];
@@ -304,7 +297,6 @@ export interface WorkspaceContextValue {
   payrollRows: PayrollRow[];
   payrollMap: Map<string, PayrollRow>;
   stats: ExecutiveStats;
-
   // Shared Actions & Persistence
   applyExtensions: (
     ids: string[],
@@ -320,9 +312,7 @@ export interface WorkspaceContextValue {
   toasts: ToastMessage[];
   toast: (title: string, desc: string, tone?: ToastMessage['tone']) => void;
 }
-
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
-
 export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const initialStored = useMemo(() => loadStoredWorkspace(), []);
   const initialUsers = useMemo<UserAccount[]>(
@@ -333,7 +323,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     () => hydrateRecruiters(initialStored?.recruiters, initialStored?.candidates, initialUsers),
     [initialStored, initialUsers]
   );
-
   const [activeCycle, setActiveCycle] = useState<PayrollCycle>(
     initialStored?.activeCycle ?? getCurrentCycle()
   );
@@ -349,7 +338,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [lastSavedAt, setLastSavedAt] = useState<string>(
     initialStored?.savedAt ?? 'Auto-save active'
   );
-
   // Domain Collections (auto-sanitized on load so existing localStorage records self-heal)
   const initialClients = useMemo(
     () => sanitizeClients(initialStored?.clients ?? SEED_CLIENTS),
@@ -394,6 +382,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ? initialStored.activeUserId
       : initialUsers.find((u) => u.status === 'Active')?.id ?? SEED_USERS[0].id
   );
+  const [impersonatedByUserId, setImpersonatedByUserId] = useState<string | null>(null);
   const [flags, setFlags] = useState<SupportFlag[]>(() => backfillClientId(initialStored?.flags ?? [], initialClients, initialAssociates));
   const [recruiters, setRecruiters] = useState<string[]>(initialRecruiters);
   const [candidates, setCandidates] = useState<AtsCandidate[]>(() =>
@@ -418,7 +407,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
     return next;
   };
-
   const [letterTemplates, setLetterTemplates] = useState<Record<LetterTemplateKey, string>>(() =>
     sanitizeLetterTemplates(initialStored?.letterTemplates as Partial<Record<string, string>> | undefined)
   );
@@ -434,7 +422,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       : DEFAULT_MIN_WAGES_CONFIG
   );
-
   const [idSequences, setIdSequences] = useState<IdSequences>(() =>
     hydrateSequences(initialStored?.idSequences, initialAssociates)
   );
@@ -443,7 +430,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     idSeqRef.current = idSequences;
   }, [idSequences]);
   const pendingMintedIdsRef = useRef<Set<number>>(new Set());
-
   // Keep lastAssociateSeq permanently synced to (lowest unused ID - 1) so gaps fill & Next ID jumps cleanly
   useEffect(() => {
     pendingMintedIdsRef.current.clear();
@@ -457,14 +443,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setIdSequences(synced);
     }
   }, [associates]);
-
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [storageSaveFailed, setStorageSaveFailed] = useState<boolean>(false);
   const [storageUsage, setStorageUsage] = useState<StorageUsageStats>(() => workspaceAdapter.getUsage());
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(() => readLastBackupIso());
   const quotaAlertedRef = useRef(false);
   const { submitDraftOfferForClientReview } = useLetterWorkflow();
-
   const recordBackupExported = (): void => {
     const today = getTodayIso();
     writeLastBackupIso(today);
@@ -480,7 +464,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ? initialStored.agencyOffices
       : [createDefaultAgencyOffice({ ...AGENCY_PROFILE, ...(initialStored?.agencyProfile ?? {}) })]
   );
-
   const getClientBillingOffice = useCallback(
     (clientId?: string | null): AgencyProfile => {
       const cli = clientId ? clients.find((c) => c.id === clientId) : undefined;
@@ -488,7 +471,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     },
     [clients, agencyProfile, agencyOffices]
   );
-
   const activeUser = useMemo<UserAccount>(
     () =>
       users.find((u) => u.id === activeUserId && u.status === 'Active') ??
@@ -496,12 +478,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       SEED_USERS[0],
     [users, activeUserId]
   );
-
   const effectivePermissions = useMemo<UserPermissions>(
     () => getEffectivePermissions(activeUser),
     [activeUser]
   );
-
   // Retroactive & always-on data sync:
   // 1) Heal any stale clientId on existing associates by matching clientName.
   // 2) Auto-backfill Draft Conditional Offer Letters ('Client Review Pending')
@@ -509,10 +489,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   //    or restored from older backups) without overwriting active/approved offers.
   useEffect(() => {
     if (clients.length === 0 || associates.length === 0) return;
-
     const clientById = new Map(clients.map((c) => [c.id, c]));
     const clientByName = new Map(clients.map((c) => [c.name.trim().toLowerCase(), c]));
-
     let needsClientHeal = false;
     const healedAssociates = associates.map((a) => {
       if (clientById.has(a.clientId)) return a;
@@ -521,17 +499,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       needsClientHeal = true;
       return { ...a, clientId: matched.id, clientName: matched.name };
     });
-
     if (needsClientHeal) {
       setAssociates(healedAssociates);
       return;
     }
-
     const rawLetters = loadLetterWorkflows();
     const preJoinerIds = new Set(
       healedAssociates.filter((a) => a.status === 'Pre-Joining').map((a) => a.id)
     );
-
     // Retroactive gate sync: any Pre-Joining offer v2+ that was directly re-issued
     // ('Updated - Action Required') before this patch is routed to Client Review Pending
     let needsOfferGateSync = false;
@@ -562,7 +537,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (needsOfferGateSync) {
       persistLetterWorkflows(syncedLetters);
     }
-
     const existingLetters = syncedLetters;
     const preJoinersNeedingOffer = healedAssociates.filter((a) => {
       if (a.status !== 'Pre-Joining') return false;
@@ -571,9 +545,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       );
       return !existingOffer || (existingOffer.status === 'Requested' && !existingOffer.issuedText);
     });
-
     if (preJoinersNeedingOffer.length === 0) return;
-
     preJoinersNeedingOffer.forEach((pj) => {
       const renderedOfferText = renderAutoFilledLetter(
         letterTemplates.offer,
@@ -596,30 +568,70 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       });
     });
   }, [associates, clients, letterTemplates.offer, activeCycle, minWagesConfig.table, fnfs, getClientBillingOffice, activeUser.fullName, submitDraftOfferForClientReview]);
-
-  // Retroactive sync: remove any hyphen inside new-format invoice/note numbers
-  // (e.g. MHRMB1000126-27 -> MHRMB100012627) and keep linked CN/DN refs in sync.
+  // Retroactive sync: normalize hyphenated numbers AND migrate legacy APX/STREAM/YY-YY/SEQ
+  // invoice & CN/DN numbers into the active compact format (<ST><STREAM><5-DIGIT><FY>)
+  // while keeping linked Credit/Debit Notes, Claims & F&F billedInvoiceNo refs 100% synced.
   useEffect(() => {
-    const invHyphenRe = /^([A-Z]{2}(?:PAY|RMB|FNF)\d{5})(\d{2})-(\d{2})$/;
+    const invHyphenRe = /^([A-Z]{2}(?:PAY|RMB|FNF|ADV)\d{5})(\d{2})-(\d{2})$/;
     const noteHyphenRe = /^([A-Z]{2}(?:CN|DN)\d{5})(\d{2})-(\d{2})$/;
-
+    const legacyInvRe = /^APX\/(PAY|RMB|FNF|ADV)\/(\d{2})-(\d{2})\/(\d+)$/i;
+    const legacyNoteRe = /^APX\/(CN|DN)\/(\d{2})-(\d{2})\/(\d+)$/i;
+    const agRec = agencyProfile as unknown as Record<string, string | undefined>;
+    const defaultSt = resolveStateAlpha2(agRec.gstin || agRec.state || 'Maharashtra');
+    const usedInvNos = new Set<string>(invoices.map((i) => i.invoiceNo));
+    const usedNoteNos = new Set<string>(notes.map((n) => n.noteNo));
+    const allocSeqNo = (used: Set<string>, prefix: string, fy: string, rawSeq: number): string => {
+      let seq = rawSeq >= 10001 ? rawSeq : 10000 + Math.max(1, rawSeq);
+      let cand = `${prefix}${String(seq).padStart(5, '0')}${fy}`;
+      while (used.has(cand)) {
+        seq += 1;
+        cand = `${prefix}${String(seq).padStart(5, '0')}${fy}`;
+      }
+      used.add(cand);
+      return cand;
+    };
     const renamedMap = new Map<string, string>();
     let invChanged = false;
     const nextInvoices = invoices.map((inv) => {
-      const m = invHyphenRe.exec(inv.invoiceNo);
-      if (!m) return inv;
-      const cleanNo = `${m[1]}${m[2]}${m[3]}`;
-      renamedMap.set(inv.invoiceNo, cleanNo);
-      invChanged = true;
-      return { ...inv, invoiceNo: cleanNo };
+      const mh = invHyphenRe.exec(inv.invoiceNo);
+      if (mh) {
+        const cleanNo = `${mh[1]}${mh[2]}${mh[3]}`;
+        renamedMap.set(inv.invoiceNo, cleanNo);
+        usedInvNos.add(cleanNo);
+        invChanged = true;
+        return { ...inv, invoiceNo: cleanNo };
+      }
+      const ml = legacyInvRe.exec(inv.invoiceNo);
+      if (ml) {
+        const stream = ml[1].toUpperCase();
+        const fy = `${ml[2]}${ml[3]}`;
+        const office = getClientBillingOffice(inv.clientId);
+        const st = resolveStateAlpha2(office?.gstin || office?.state || defaultSt);
+        const cleanNo = allocSeqNo(usedInvNos, `${st}${stream}`, fy, Number(ml[4]) || 1);
+        renamedMap.set(inv.invoiceNo, cleanNo);
+        invChanged = true;
+        return { ...inv, invoiceNo: cleanNo };
+      }
+      return inv;
     });
-
     let noteChanged = false;
     const nextNotes = notes.map((n) => {
       let nextNo = n.noteNo;
       let nextInvNo = n.invoiceNo;
       const mn = noteHyphenRe.exec(n.noteNo);
-      if (mn) nextNo = `${mn[1]}${mn[2]}${mn[3]}`;
+      if (mn) {
+        nextNo = `${mn[1]}${mn[2]}${mn[3]}`;
+        usedNoteNos.add(nextNo);
+      } else {
+        const mln = legacyNoteRe.exec(n.noteNo);
+        if (mln) {
+          const nType = mln[1].toUpperCase();
+          const fy = `${mln[2]}${mln[3]}`;
+          const office = getClientBillingOffice(n.clientId);
+          const st = resolveStateAlpha2(office?.gstin || office?.state || defaultSt);
+          nextNo = allocSeqNo(usedNoteNos, `${st}${nType}`, fy, Number(mln[4]) || 1);
+        }
+      }
       if (renamedMap.has(n.invoiceNo)) {
         nextInvNo = renamedMap.get(n.invoiceNo)!;
       } else {
@@ -632,32 +644,98 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       return n;
     });
-
-    if (invChanged) setInvoices(nextInvoices);
+    if (invChanged) {
+      setInvoices(nextInvoices);
+      if (renamedMap.size > 0) {
+        setClaims((prev) =>
+          prev.some((c) => c.billedInvoiceNo && renamedMap.has(c.billedInvoiceNo))
+            ? prev.map((c) =>
+                c.billedInvoiceNo && renamedMap.has(c.billedInvoiceNo)
+                  ? { ...c, billedInvoiceNo: renamedMap.get(c.billedInvoiceNo)! }
+                  : c
+              )
+            : prev
+        );
+        setFnfs((prev) =>
+          prev.some((f) => f.billedInvoiceNo && renamedMap.has(f.billedInvoiceNo))
+            ? prev.map((f) =>
+                f.billedInvoiceNo && renamedMap.has(f.billedInvoiceNo)
+                  ? { ...f, billedInvoiceNo: renamedMap.get(f.billedInvoiceNo)! }
+                  : f
+              )
+            : prev
+        );
+      }
+    }
     if (noteChanged) setNotes(nextNotes);
-  }, [invoices, notes]);
-
+  }, [invoices, notes, agencyProfile, getClientBillingOffice]);
+  useEffect(() => {
+    if (activeDataAdapter.driver === 'http' && activeDataAdapter.baseUrl) {
+      void hydrateServerSession(activeDataAdapter.baseUrl);
+    }
+  }, []);
+  useEffect(() => {
+    setAuthSessionFromUser({
+      user: activeUser,
+      impersonatedByUserId: impersonatedByUserId ?? undefined,
+    });
+  }, [activeUser, impersonatedByUserId]);
   const setActiveUserId = (userId: string): void => {
     const target = users.find((u) => u.id === userId);
-    if (!target || target.status !== 'Active') {
+    if (!target) {
       toast('User Unavailable', 'Only Active users can be switched into.', 'warning');
       return;
     }
+    const transition = validateImpersonationTransition({
+      currentUser: activeUser,
+      targetUser: target,
+      existingImpersonatorId: impersonatedByUserId,
+    });
+    if (!transition.allowed) {
+      toast('Access Restricted', transition.reason || 'Impersonation not permitted.', 'warning');
+      return;
+    }
+    const prevActorName = activeUser.fullName;
+    if (activeDataAdapter.driver === 'http') {
+      void usersRepo.requestImpersonation(target.id, () => undefined);
+    }
+    setImpersonatedByUserId(transition.nextImpersonatorId);
     setActiveUserIdState(target.id);
-    toast(`Switched View: ${target.fullName}`, `Active Role: ${target.role} (Scope: ${target.dataScope.toUpperCase()})`);
+    setAuditLogs((p) => [
+      {
+        id: mintId('aud'),
+        timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        actorUserId: target.id,
+        impersonatedByUserId: transition.nextImpersonatorId ?? undefined,
+        actor: prevActorName,
+        action: transition.nextImpersonatorId
+          ? `Started audited View-As impersonation of ${target.fullName} (${target.role})`
+          : `Exited View-As impersonation back to ${target.fullName} (${target.role})`,
+        cycle: activeCycle,
+      },
+      ...p,
+    ]);
+    toast(
+      transition.nextImpersonatorId ? `Previewing As: ${target.fullName}` : `Restored Session: ${target.fullName}`,
+      `Active Role: ${target.role} (Scope: ${target.dataScope.toUpperCase()})`
+    );
   };
-
+  const exitImpersonation = (): void => {
+    if (!impersonatedByUserId) return;
+    setActiveUserId(impersonatedByUserId);
+  };
   const toast = (title: string, desc: string, tone: ToastMessage['tone'] = 'success'): void => {
     const id = `t-${Date.now()}-${Math.random()}`;
     setToasts((p) => [...p, { id, title, desc, tone }]);
     window.setTimeout(() => setToasts((p) => p.filter((x) => x.id !== id)), 3500);
   };
-
   const logAudit = (actor: string, action: string): void => {
     setAuditLogs((p) => [
       {
         id: mintId('aud'),
         timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        actorUserId: activeUser.id,
+        impersonatedByUserId: impersonatedByUserId ?? undefined,
         actor: actor || activeUser.fullName,
         action,
         cycle: activeCycle,
@@ -665,11 +743,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ...p,
     ]);
   };
-
   // ==========================================================================
   // STAGE 2: USERS & ACCESS CONTROL (CREATE -> EDIT -> SUSPEND -> HANDOVER -> DELETE)
   // ==========================================================================
-
   const createUser = (
     draft: Omit<UserAccount, 'id' | 'status' | 'createdOn' | 'lastActiveAt'>
   ): boolean => {
@@ -683,7 +759,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       toast('Email Already Exists', `A user with email ${cleanEmail} is already active.`, 'warning');
       return false;
     }
-
     const created: UserAccount = {
       ...draft,
       id: mintId('usr'),
@@ -694,9 +769,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       createdOn: getTodayIso(),
       lastActiveAt: 'Just Created',
     };
-
     setUsers((prev) => [created, ...prev]);
-
     // Auto-sync Recruiter / Recruitment Lead users into ATS Recruiter Directory
     if (
       (created.role === 'Recruiter' || created.role === 'Recruitment Lead') &&
@@ -704,18 +777,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     ) {
       setRecruiters((prev) => [...prev, cleanName]);
     }
-
     logAudit(activeUser.fullName, `Created user ${cleanName} (${created.role}, scope: ${created.dataScope})`);
     toast('User Created', `${cleanName} added as ${created.role}.`);
     return true;
   };
-
   const updateUser = (userId: string, patch: Partial<UserAccount>): void => {
     const prevUser = users.find((u) => u.id === userId);
     if (!prevUser) return;
     const nextName = patch.fullName?.trim() || prevUser.fullName;
     const nextRole = patch.role ?? prevUser.role;
-
     setUsers((prev) =>
       prev.map((u) =>
         u.id === userId
@@ -729,7 +799,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           : u
       )
     );
-
     // Sync renamed recruiter across ATS candidates & directory
     if (nextName !== prevUser.fullName) {
       setRecruiters((prev) => prev.map((r) => (r === prevUser.fullName ? nextName : r)));
@@ -743,29 +812,23 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     ) {
       setRecruiters((prev) => [...prev, nextName]);
     }
-
     logAudit(activeUser.fullName, `Updated user access for ${nextName} (${nextRole})`);
     toast('User Access Updated', `${nextName} permissions & scope saved.`);
   };
-
   const toggleSuspendUser = (userId: string): void => {
     const target = users.find((u) => u.id === userId);
     if (!target || target.status === 'Archived') return;
-
     const activeAdmins = users.filter((u) => u.role === 'Super Admin' && u.status === 'Active');
     if (target.role === 'Super Admin' && target.status === 'Active' && activeAdmins.length <= 1) {
       toast('Action Blocked', 'At least one active Super Admin must remain.', 'warning');
       return;
     }
-
     const nextStatus: UserAccount['status'] = target.status === 'Active' ? 'Suspended' : 'Active';
     setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, status: nextStatus } : u)));
-
     if (nextStatus === 'Suspended' && activeUserId === userId) {
       const fallback = users.find((u) => u.id !== userId && u.status === 'Active');
       if (fallback) setActiveUserIdState(fallback.id);
     }
-
     logAudit(activeUser.fullName, `${nextStatus === 'Suspended' ? 'Suspended' : 'Reactivated'} user ${target.fullName}`);
     toast(
       nextStatus === 'Suspended' ? 'User Suspended' : 'User Reactivated',
@@ -773,7 +836,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       nextStatus === 'Suspended' ? 'warning' : 'success'
     );
   };
-
   /**
    * Safe Create-to-Delete User Lifecycle:
    * - If user owns ATS candidates or open flags -> transfers ownership to `handoverToUserId` and Soft-Archives (preserves audit trail).
@@ -786,31 +848,31 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
     const target = users.find((u) => u.id === userId);
     if (!target) return;
-
     const activeAdmins = users.filter((u) => u.role === 'Super Admin' && u.status === 'Active');
     if (target.role === 'Super Admin' && target.status === 'Active' && activeAdmins.length <= 1) {
       toast('Cannot Delete Last Super Admin', 'Create another Super Admin first.', 'warning');
       return;
     }
-
-    const ownedCands = candidates.filter((c) => c.recruiterName === target.fullName);
+    const ownedCands = candidates.filter(
+      (c) => c.recruiterUserId === target.id || (!c.recruiterUserId && c.recruiterName === target.fullName)
+    );
     const ownedFlags = flags.filter(
       (f) => f.raisedByUserId === target.id || f.assignedToUserId === target.id
     );
-    const hasAuditHistory = auditLogs.some((a) => a.actor === target.fullName);
+    const hasAuditHistory = auditLogs.some(
+      (a) => a.actorUserId === target.id || (!a.actorUserId && a.actor === target.fullName)
+    );
     const hasDependencies = ownedCands.length > 0 || ownedFlags.length > 0 || hasAuditHistory;
-
     if (hasDependencies) {
       const handoverTarget =
         users.find((u) => u.id === handoverToUserId && u.id !== target.id && u.status === 'Active') ??
         users.find((u) => u.id !== target.id && u.status === 'Active');
-
       if (handoverTarget) {
         if (ownedCands.length > 0) {
           setCandidates((prev) =>
             prev.map((c) =>
-              c.recruiterName === target.fullName
-                ? { ...c, recruiterName: handoverTarget.fullName }
+              c.recruiterUserId === target.id || (!c.recruiterUserId && c.recruiterName === target.fullName)
+                ? { ...c, recruiterUserId: handoverTarget.id, recruiterName: handoverTarget.fullName }
                 : c
             )
           );
@@ -825,7 +887,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           );
         }
       }
-
       setUsers((prev) =>
         prev.map((u) => (u.id === userId ? { ...u, status: 'Archived' } : u))
       );
@@ -836,7 +897,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (activeUserId === userId && handoverTarget) {
         setActiveUserIdState(handoverTarget.id);
       }
-
       logAudit(
         activeUser.fullName,
         `Archived user ${target.fullName} (Handover → ${handoverTarget?.fullName ?? 'Admin'}: ${ownedCands.length} ATS, ${ownedFlags.length} Flags)`
@@ -848,7 +908,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       );
       return;
     }
-
     // Zero historical dependencies -> clean permanent deletion
     setUsers((prev) => prev.filter((u) => u.id !== userId));
     setRecruiters((prev) => {
@@ -862,7 +921,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     logAudit(activeUser.fullName, `Permanently deleted unused user account ${target.fullName}`);
     toast('User Deleted Permanently', `${target.fullName} had zero history and was removed cleanly.`);
   };
-
   const restoreUser = (userId: string): void => {
     const target = users.find((u) => u.id === userId);
     if (!target) return;
@@ -876,11 +934,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     logAudit(activeUser.fullName, `Restored archived user ${target.fullName}`);
     toast('User Restored', `${target.fullName} is Active again.`);
   };
-
   // ==========================================================================
   // STAGE 2: UNIFIED SUPPORT & INTERNAL FLAG SYSTEM (🚩)
   // ==========================================================================
-
   const raiseFlag = (params: {
     channel?: FlagChannel;
     category: string;
@@ -891,10 +947,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     linkedModule: NavSection;
     linkedEntityRef?: string;
     linkedEntityName?: string;
+    clientId?: string;
     clientName?: string;
   }): SupportFlag => {
     const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
     const ticketNo = mintFlagNo();
+    const matchedClient = params.clientId
+      ? clients.find((c) => c.id === params.clientId)
+      : params.clientName
+      ? clients.find((c) => c.name.trim().toLowerCase() === params.clientName!.trim().toLowerCase())
+      : undefined;
     const created: SupportFlag = {
       id: mintId('flg'),
       ticketNo,
@@ -911,20 +973,34 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       linkedModule: params.linkedModule,
       linkedEntityRef: params.linkedEntityRef,
       linkedEntityName: params.linkedEntityName,
-      clientId: params.clientName
-        ? clients.find((c) => c.name.trim().toLowerCase() === params.clientName!.trim().toLowerCase())?.id
-        : undefined,
-      clientName: params.clientName,
+      clientId: params.clientId || matchedClient?.id,
+      clientName: matchedClient?.name ?? params.clientName,
       createdAt: nowStr,
       updatedAt: nowStr,
       comments: [],
     };
     setFlags((prev) => [created, ...prev]);
+    if (activeDataAdapter.driver === 'http') {
+      void supportRepo.createFlag(
+        {
+          channel: created.channel,
+          category: created.category,
+          priority: created.priority,
+          title: created.title,
+          description: created.description,
+          assignedToRole: created.assignedToRole,
+          linkedModule: created.linkedModule,
+          linkedEntityRef: created.linkedEntityRef,
+          clientId: created.clientId,
+          clientName: created.clientName,
+        },
+        () => created
+      );
+    }
     logAudit(activeUser.fullName, `Raised ${created.ticketNo} (${created.category}): ${created.title}`);
     toast(`Flag Raised — ${ticketNo}`, `${created.title} routed to ${created.assignedToRole}.`, 'warning');
     return created;
   };
-
   const updateFlagStatus = (flagId: string, status: FlagStatus, resolutionNote?: string): void => {
     const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
     setFlags((prev) =>
@@ -947,7 +1023,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     );
     toast('Flag Status Updated', `Marked as ${status}.`);
   };
-
   const addFlagReply = (flagId: string, message: string): void => {
     const clean = message.trim();
     if (!clean) return;
@@ -973,16 +1048,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       )
     );
   };
-
   const openFlagsCount = useMemo(
     () => flags.filter((f) => f.status !== 'Resolved' && f.status !== 'Closed').length,
     [flags]
   );
-
   // ==========================================================================
   // STAGE 1: BULK SALARY REVISIONS, CLIENT REDEPLOYMENT & DNR BLACKLIST
   // ==========================================================================
-
   const deleteAssociates = (ids: string[]): void => {
     if (!canDeleteRecord(activeUser)) {
       toast('Super Admin Required', 'Only Super Admin can delete associate records.', 'warning');
@@ -1001,7 +1073,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     idSeqRef.current = nextSeq;
     setIdSequences(nextSeq);
   };
-
   const deleteInvoices = (
     ids: string[]
   ): { deleted: ClientInvoice[]; skippedFinal: number } => {
@@ -1021,19 +1092,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
     const skippedFinal = selected.length - deletable.length;
     if (deletable.length === 0) return { deleted: [], skippedFinal };
-
     const delIdSet = new Set(deletable.map((i) => i.id));
     const delNoSet = new Set(deletable.map((i) => i.invoiceNo));
     const remaining = invoices.filter((i) => !delIdSet.has(i.id));
     setInvoices(remaining);
-
     setClaims((prev) =>
       prev.map((c) => (c.billedInvoiceNo && delNoSet.has(c.billedInvoiceNo) ? { ...c, billedInvoiceNo: undefined } : c))
     );
     setFnfs((prev) =>
       prev.map((f) => (f.billedInvoiceNo && delNoSet.has(f.billedInvoiceNo) ? { ...f, billedInvoiceNo: undefined } : f))
     );
-
     const recomputed: Record<string, number> = {};
     remaining.forEach((inv) => {
       const m = /^([A-Z]{2})(PAY|RMB|FNF|ADV)(\d{5})(\d{4})$/.exec(inv.invoiceNo);
@@ -1050,7 +1118,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setIdSequences(nextSeq);
     return { deleted: deletable, skippedFinal };
   };
-
   const deleteNotes = (ids: string[]): number => {
     if (!canDeleteRecord(activeUser)) {
       toast('Super Admin Required', 'Only Super Admin can delete Credit/Debit Notes.', 'warning');
@@ -1062,7 +1129,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const removedCount = notes.length - remaining.length;
     if (removedCount === 0) return 0;
     setNotes(remaining);
-
     const recomputed: Record<string, number> = {};
     remaining.forEach((n) => {
       const m = /^([A-Z]{2})(CN|DN)(\d{5})(\d{4})$/.exec(n.noteNo);
@@ -1079,7 +1145,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setIdSequences(nextSeq);
     return removedCount;
   };
-
   const applyBulkSalaryRevision = (params: {
     ids: string[];
     mode: 'percent' | 'vda_snap' | 'detailed';
@@ -1101,11 +1166,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }): void => {
     const { ids, mode, hikePercent, basicPctOfCtc, effectiveDate, reason, componentAdjustments } = params;
     if (ids.length === 0) return;
-
     const logs: SalaryRevisionRecord[] = [];
     const safePct = Math.min(100, Math.max(51, Math.round(basicPctOfCtc) || 51));
     const todayIso = getTodayIso();
-
     setAssociates((prev) =>
       prev.map((a) => {
         if (!ids.includes(a.id) || a.status === 'Pre-Joining') return a;
@@ -1119,7 +1182,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           minWagesConfig.table
         );
         const prevCtc = prevPr.totalEmployerCTC;
-
         if (mode === 'detailed' && componentAdjustments) {
           const adj = componentAdjustments;
           const nextBasic = Math.max(
@@ -1192,7 +1254,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           const nextBill = Math.max(nextCtc, Math.round(a.monthlyBillRate * (1 + billPct / 100)));
           const actualHikePct =
             prevCtc > 0 ? Number((((nextCtc - prevCtc) / prevCtc) * 100).toFixed(1)) : 0;
-
           logs.push({
             id: mintId('rev'),
             associateId: a.id,
@@ -1216,7 +1277,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             salaryStructure: nextStruct,
           };
         }
-
         let targetCtc = prevCtc;
         if (mode === 'percent') {
           targetCtc = Math.round(prevCtc * (1 + hikePercent / 100));
@@ -1225,7 +1285,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           const neededCtc = Math.ceil((mwFloor * 100) / safePct);
           targetCtc = Math.max(prevCtc, neededCtc);
         }
-
         const built = buildCtcCompliantStructure({
           targetMonthlyCtc: targetCtc,
           basicPctOfCtc: safePct,
@@ -1243,10 +1302,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           cycle: activeCycle,
           minWagesTable: minWagesConfig.table,
         });
-
         const actualHikePct =
           prevCtc > 0 ? Number((((built.employerCtc - prevCtc) / prevCtc) * 100).toFixed(1)) : 0;
-
         logs.push({
           id: mintId('rev'),
           associateId: a.id,
@@ -1263,7 +1320,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           reason: reason.trim() || (mode === 'vda_snap' ? 'State VDA / Min Wage Revision' : 'Annual Appraisal'),
           approvedOn: todayIso,
         });
-
         return {
           ...a,
           monthlyGross: built.monthlyGross,
@@ -1277,7 +1333,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         };
       })
     );
-
     if (logs.length > 0) {
       setSalaryRevisions((p) => [...logs, ...p]);
       logAudit(
@@ -1290,7 +1345,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       );
     }
   };
-
   const redeployAssociate = (params: {
     associateId: string;
     toClientId: string;
@@ -1307,7 +1361,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       toast('Redeployment Failed', 'Selected associate or destination client was not found.', 'warning');
       return;
     }
-
     const ins = getInsuranceSummary(toCli.insurance);
     const rec: RedeploymentRecord = {
       id: mintId('red'),
@@ -1326,7 +1379,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       revisedBillRate: Math.max(0, Math.round(params.revisedBillRate) || asc.monthlyBillRate),
       notes: params.notes.trim(),
     };
-
     setAssociates((prev) =>
       prev.map((a) =>
         a.id === asc.id
@@ -1357,7 +1409,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       `${asc.fullName} moved to ${toCli.name}. EmpCode, UAN, Continuity DOJ & Leave Balance preserved.`
     );
   };
-
   const flagAssociateDnr = (associateId: string, reason: string): void => {
     const asc = associates.find((a) => a.id === associateId);
     if (!asc) return;
@@ -1380,7 +1431,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     logAudit(activeUser.fullName, `Flagged ${asc.fullName} (${asc.empCode}) as Do-Not-Rehire (DNR): ${cleanReason}`);
     toast('Flagged Do-Not-Rehire (DNR)', `${asc.fullName} added to PAN/Mobile DNR watchlist.`, 'warning');
   };
-
   const removeDnr = (dnrId: string): void => {
     if (!canDeleteRecord(activeUser)) {
       toast('Super Admin Required', 'Only Super Admin can delete DNR watchlist entries.', 'warning');
@@ -1395,7 +1445,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
     toast('DNR Cleared', 'Entry removed from Do-Not-Rehire watchlist.');
   };
-
   const checkDnrMatch = (mobile?: string, pan?: string): DnrBlacklistEntry | null => {
     const cleanMob = normalizeMobile(mobile ?? '');
     const cleanPan = (pan ?? '').trim().toUpperCase();
@@ -1408,11 +1457,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ) ?? null
     );
   };
-
   // ==========================================================================
   // ADVANCES, RECRUITERS & ATS <-> ASSOCIATE 360° BRIDGE
   // ==========================================================================
-
   const addAdvance = (adv: Omit<SalaryAdvance, 'id' | 'recoveredAmount' | 'status'>): void => {
     const principal = Math.max(1, Math.round(adv.principalAmount));
     const emi = Math.min(principal, Math.max(1, Math.round(adv.monthlyEmi)));
@@ -1431,7 +1478,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       `${adv.associateName}: ₹${principal.toLocaleString('en-IN')} (EMI ₹${emi.toLocaleString('en-IN')}/mo).`
     );
   };
-
   const recordAdvanceEmi = (advanceId: string, amountOverride?: number): void => {
     setAdvances((prev) =>
       prev.map((a) => {
@@ -1449,7 +1495,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     );
     toast('EMI Recovery Recorded', 'Advance balance updated.');
   };
-
   const settleAdvance = (advanceId: string): void => {
     setAdvances((prev) =>
       prev.map((a) =>
@@ -1458,7 +1503,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     );
     toast('Advance Marked Settled', 'Remaining balance cleared.');
   };
-
   const addRecruiter = (rawName: string): boolean => {
     const clean = rawName.trim();
     if (isInvalidRecruiter(clean)) {
@@ -1473,7 +1517,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     toast('Recruiter Added', `${clean} added to the ATS recruiter master list.`);
     return true;
   };
-
   const removeRecruiter = (name: string): void => {
     if (!canDeleteRecord(activeUser)) {
       toast('Super Admin Required', 'Only Super Admin can delete recruiters from directory.', 'warning');
@@ -1495,7 +1538,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       'warning'
     );
   };
-
   const mintApplicationRef = (dateIso?: string): string => {
     const yymm = getYearMonthKey(dateIso);
     const used = new Set<number>();
@@ -1521,7 +1563,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setIdSequences(nextSeq);
     return formatApplicationRef(yymm, nextNum);
   };
-
   const mintAssociateId = (): string => {
     const nextId = computeNextUnusedAssociateId(associates, pendingMintedIdsRef.current);
     pendingMintedIdsRef.current.add(nextId);
@@ -1534,7 +1575,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setIdSequences(nextSeq);
     return String(nextId);
   };
-
   const mintCoreTeamId = (existingCodes: string[] = []): string => {
     const existingMax = existingCodes.reduce((acc, code) => {
       const m = /^APX(\d+)$/i.exec(String(code || '').trim());
@@ -1553,7 +1593,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setIdSequences(nextSeq);
     return `APX${nextCoreId}`;
   };
-
   const mintAdvisorId = (existingCodes: string[] = []): string => {
     const existingMax = existingCodes.reduce((acc, code) => {
       const m = /^ADV(\d+)$/i.exec(String(code || '').trim());
@@ -1568,7 +1607,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setIdSequences(nextSeq);
     return `ADV${nextAdvId}`;
   };
-
   const computeNextUnusedDocSeq = (
     docNumbers: string[],
     prefix: string,
@@ -1587,7 +1625,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
     return candidate;
   };
-
   const mintInvoiceNo = (
     category: 'Payroll' | 'Reimbursement' | 'F&F' | 'Advisor',
     cycle: PayrollCycle = activeCycle,
@@ -1615,7 +1652,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setIdSequences(nextSeq);
     return `${st}${stream}${String(nextNum).padStart(5, '0')}${fy}`;
   };
-
   const mintNoteNo = (
     type: 'CN' | 'DN',
     cycle: PayrollCycle = activeCycle,
@@ -1642,7 +1678,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setIdSequences(nextSeq);
     return `${st}${type}${String(nextNum).padStart(5, '0')}${fy}`;
   };
-
   const mintFlagNo = (): string => {
     const used = new Set<number>();
     flags.forEach((f) => {
@@ -1659,7 +1694,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setIdSequences(nextSeq);
     return `FLG-${nextNum}`;
   };
-
   const mintRequisitionCode = (dateIso?: string): string => {
     const yymm = getYearMonthKey(dateIso);
     const prev = idSeqRef.current.reqSeqByMonth?.[yymm] ?? 0;
@@ -1675,7 +1709,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setIdSequences(nextSeq);
     return `REQ-${yymm}-${nextNum}`;
   };
-
   const buildAssociateFromCandidate = (cand: AtsCandidate, existingId?: string): Associate | null => {
     const cli = clients.find((c) => c.id === cand.clientId) ?? clients[0];
     if (!cli) {
@@ -1686,7 +1719,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       );
       return null;
     }
-
     const matchedLoc =
       cli.workLocations.find((l) => l.label === cand.location) ?? cli.workLocations[0];
     const locationLabel = cand.location || matchedLoc?.label || 'Client Site';
@@ -1699,7 +1731,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const salaryMode = cand.salaryMode ?? 'gross';
     const inputAmt = Math.max(0, cand.offeredSalaryAmount ?? cand.expectedMonthlyGross ?? 0);
     const basicPct = Math.min(100, Math.max(51, cand.basicPctOfCtc ?? 51));
-
     const solved = solveSalaryCalculation({
       mode: salaryMode,
       inputAmount: inputAmt,
@@ -1722,7 +1753,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       cycle: activeCycle,
       minWagesTable: minWagesConfig.table,
     });
-
     const monthlyGross = solved.monthlyGross || cand.expectedMonthlyGross;
     const structure = {
       basic: solved.payroll.basic,
@@ -1730,7 +1760,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       specialAllowance: solved.payroll.specialAllowance,
       customComponents: solved.payroll.customComponents,
     };
-
     return {
       id: existingId ?? `asc-pre-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       empCode: '',
@@ -1799,17 +1828,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       clientManager: cli.contactName,
     };
   };
-
   const sendCandidateToPreJoining = (candId: string, silent = false): Associate | null => {
     const cand = candidates.find((c) => c.id === candId);
     if (!cand) return null;
-
     const existing = associates.find(
       (a) =>
         (cand.linkedAssociateId && a.id === cand.linkedAssociateId) ||
         (cand.applicationRef && a.applicationRef === cand.applicationRef)
     );
-
     if (existing) {
       setCandidates((prev) =>
         prev.map((c) =>
@@ -1832,10 +1858,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       return existing;
     }
-
     const draft = buildAssociateFromCandidate(cand);
     if (!draft) return null;
-
     setAssociates((prev) => [draft, ...prev]);
     setCandidates((prev) =>
       prev.map((c) =>
@@ -1849,7 +1873,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           : c
       )
     );
-
     // Auto-render & queue Draft Conditional Offer Letter for Client Portal review
     const renderedOfferText = renderAutoFilledLetter(
       letterTemplates.offer,
@@ -1870,7 +1893,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       issuedText: renderedOfferText,
       note: 'Auto-generated on Pre-Joining handoff from ATS Tracker',
     });
-
     logAudit(
       activeUser.fullName,
       `Queued ${cand.fullName} (${cand.applicationRef}) in Associate 360° → Pre-Joining Queue (+ auto-queued Offer Letter draft)`
@@ -1883,11 +1905,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
     return draft;
   };
-
   const updateCandidate = (candId: string, patch: Partial<AtsCandidate>): void => {
     const prevCand = candidates.find((c) => c.id === candId);
     if (!prevCand) return;
-
     const merged: AtsCandidate = {
       ...prevCand,
       ...patch,
@@ -1896,9 +1916,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           ? normalizeMobile(patch.mobileNumber)
           : prevCand.mobileNumber,
     };
-
     setCandidates((prev) => prev.map((c) => (c.id === candId ? merged : c)));
-
     const linked = associates.find(
       (a) =>
         a.status === 'Pre-Joining' &&
@@ -1941,7 +1959,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         );
       }
     }
-
     toast(
       'Candidate Updated',
       `${merged.fullName} (${merged.applicationRef}) saved${
@@ -1949,7 +1966,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }.`
     );
   };
-
   const confirmDay1Joining = (
     associateId: string,
     actualDoj: string,
@@ -1958,16 +1974,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const existing = associates.find((a) => a.id === associateId);
     const target = existing ?? draftIfNew;
     if (!target) return null;
-
     if (existing && existing.status !== 'Pre-Joining' && existing.empCode) {
       return existing.empCode;
     }
-
     const newEmpCode = mintAssociateId();
     const safeDoj = actualDoj || target.joiningDate || getTodayIso();
     const nextContractEnd =
       target.contractEndDate > safeDoj ? target.contractEndDate : addMonths(safeDoj, 12);
-
     const confirmedRecord: Associate = {
       ...target,
       empCode: newEmpCode,
@@ -1975,13 +1988,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       joiningDate: safeDoj,
       contractEndDate: nextContractEnd,
     };
-
     if (existing) {
       setAssociates((prev) => prev.map((a) => (a.id === associateId ? confirmedRecord : a)));
     } else {
       setAssociates((prev) => [confirmedRecord, ...prev]);
     }
-
     if (target.applicationRef) {
       setCandidates((prev) =>
         prev.map((c) =>
@@ -1991,7 +2002,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         )
       );
     }
-
     logAudit(
       activeUser.fullName,
       `Confirmed Day-1 Joining for ${target.fullName} (${target.applicationRef ?? 'Direct'}) → Allotted Associate ID ${newEmpCode}`
@@ -2002,17 +2012,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     );
     return newEmpCode;
   };
-
   const confirmCandidateDay1 = (candId: string, actualDoj: string): string | null => {
     const cand = candidates.find((c) => c.id === candId);
     if (!cand) return null;
-
     const existing = associates.find(
       (a) =>
         (cand.linkedAssociateId && a.id === cand.linkedAssociateId) ||
         (cand.applicationRef && a.applicationRef === cand.applicationRef)
     );
-
     if (existing) {
       const empId = confirmDay1Joining(existing.id, actualDoj);
       setCandidates((prev) =>
@@ -2022,7 +2029,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       );
       return empId;
     }
-
     const draft = buildAssociateFromCandidate(cand);
     if (!draft) return null;
     const empId = confirmDay1Joining(draft.id, actualDoj, draft);
@@ -2033,11 +2039,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     );
     return empId;
   };
-
   const markPreJoinerNoShow = (associateId: string, reason = 'Day-1 No-Show'): void => {
     const target = associates.find((a) => a.id === associateId);
     if (!target || target.status !== 'Pre-Joining') return;
-
     setAssociates((prev) => prev.filter((a) => a.id !== associateId));
     if (target.applicationRef) {
       setCandidates((prev) =>
@@ -2048,7 +2052,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         )
       );
     }
-
     logAudit(
       activeUser.fullName,
       `Marked Pre-Joiner ${target.fullName} (${target.applicationRef ?? 'Direct'}) as ${reason} — 0 Associate IDs consumed`
@@ -2059,8 +2062,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       'warning'
     );
   };
-
-
   const patchCycleOverride = (
     ascId: string,
     patch: Partial<CycleAssociateOverride>,
@@ -2070,7 +2071,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const lockedGlobal = cycleStatusMap[cycle] === 'Locked';
     const lockedClient = isClientCycleLocked(cycle, ascObj?.clientId);
     const lockedTarget = lockedGlobal || lockedClient;
-
     if (lockedTarget && activeUser.role !== 'Super Admin') {
       toast(
         'Payroll Locked — Super Admin Only',
@@ -2079,7 +2079,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       );
       return;
     }
-
     setCycleOverrides((prev) => ({
       ...prev,
       [cycle]: {
@@ -2090,7 +2089,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         },
       },
     }));
-
+    if (activeDataAdapter.driver === 'http') {
+      void payrollRepo.patchOverride(
+        cycle,
+        ascId,
+        patch,
+        CYCLE_META[cycle].daysInMonth,
+        () => undefined
+      );
+    }
     if (lockedTarget && activeUser.role === 'Super Admin') {
       logAudit(
         activeUser.fullName,
@@ -2098,7 +2105,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       );
     }
   };
-
   const buildSnapshot = (): WorkspaceSnapshot => ({
     version: CURRENT_SCHEMA_VERSION,
     savedAt: new Date().toISOString(),
@@ -2131,7 +2137,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     flags,
     auxiliaryStores: readAuxiliaryStores(),
   });
-
   useEffect(() => {
     try {
       const nowStr = new Date().toLocaleTimeString('en-IN', {
@@ -2218,7 +2223,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     activeUserId,
     flags,
   ]);
-
   const restoreSnapshot = (parsed: Partial<WorkspaceSnapshot>): boolean => {
     const migrated = migrateWorkspaceSnapshot(parsed);
     if (!migrated || !Array.isArray(migrated.clients) || !Array.isArray(migrated.associates)) {
@@ -2305,7 +2309,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     );
     return true;
   };
-
   const resetDemoData = (): void => {
     workspaceAdapter.clear();
     clearAuxiliaryStores(true);
@@ -2339,7 +2342,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setIdSequences(SEED_ID_SEQUENCES);
     toast('Demo Data Restored', 'Workspace reset to initial demo seed state.');
   };
-
   const clearAllData = (): void => {
     const freshCycle = getCurrentCycle();
     setActiveCycle(freshCycle);
@@ -2367,7 +2369,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setNotes([]);
     setCandidates([]);
     setLeavesMap({});
-
     setAdvances([]);
     setFlags([]);
     clearAuxiliaryStores(false);
@@ -2378,7 +2379,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       'All demo clients, associates, ATS & transactions cleared. Users, Apxio Profile & Min Wages preserved.'
     );
   };
-
   const applyExtensions = (
     ids: string[],
     preset: '3m' | '6m' | '12m' | 'custom',
@@ -2390,7 +2390,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setAssociates((p) =>
       p.map((a) => {
         if (!ids.includes(a.id) || a.status === 'Pre-Joining') return a;
-
         const nextEnd =
           preset === '3m'
             ? addMonths(a.contractEndDate, 3)
@@ -2432,23 +2431,18 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       `Extended ${logs.length} associate(s) (${preset.toUpperCase()}). Salary untouched — use Salary Revisions for pay changes.`
     );
   };
-
   const fnfLwdMap = useMemo(() => new Map(fnfs.map((f) => [f.associateId, f.lastWorkingDay])), [fnfs]);
-
   const confirmedAssociates = useMemo(
     () => associates.filter((a) => a.status !== 'Pre-Joining'),
     [associates]
   );
-
   const currentCycleStatus: PayrollCycleStatus = cycleStatusMap[activeCycle] ?? 'Draft';
   const [auxRevision, setAuxRevision] = useState(0);
-
   useEffect(() => {
     const onAux = (): void => setAuxRevision((v) => v + 1);
     window.addEventListener(AUX_UPDATED_EVENT, onAux);
     return () => window.removeEventListener(AUX_UPDATED_EVENT, onAux);
   }, []);
-
   const partialClientLockCount = useMemo(() => {
     void auxRevision;
     if (currentCycleStatus === 'Locked' || clients.length === 0) return 0;
@@ -2479,12 +2473,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return resolved;
     });
   }, [confirmedAssociates, activeCycle, cycleOverrides, fnfLwdMap, auxRevision]);
-
   const resolvedMap = useMemo(
     () => new Map(resolvedAssociates.map((a) => [a.id, a])),
     [resolvedAssociates]
   );
-
   const activeAdvanceEmiMap = useMemo(() => {
     const map = new Map<string, number>();
     advances.forEach((adv) => {
@@ -2496,7 +2488,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
     return map;
   }, [advances]);
-
   const taxTdsOverrideMap = useMemo(() => {
     void auxRevision;
     const decls = readTaxDeclarations();
@@ -2514,7 +2505,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     summary.forEach((row) => map.set(row.associateId, row.tax.recommendedMonthlyTds));
     return map;
   }, [confirmedAssociates, activeCycle, cycleOverrides, fnfLwdMap, minWagesConfig.table, auxRevision]);
-
   const approvedWithPayrollReimbMap = useMemo(() => {
     const map = new Map<string, number>();
     claims.forEach((c) => {
@@ -2524,7 +2514,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
     return map;
   }, [claims]);
-
   const payrollRows = useMemo(() => {
     void auxRevision;
     const activeMasterRules = readMasterRules();
@@ -2566,14 +2555,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     leavesMap,
     auxRevision,
   ]);
-
   const payrollMap = useMemo(
     () => new Map(payrollRows.map((r) => [r.associateId, r])),
     [payrollRows]
   );
-
   const isCycleLocked = currentCycleStatus === 'Locked';
-
   const stats = useMemo<ExecutiveStats>(() => {
     const billing = payrollRows.reduce((s, r) => s + r.billAmount, 0);
     const ctc = payrollRows.reduce((s, r) => s + r.totalEmployerCTC, 0);
@@ -2590,7 +2576,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       active: confirmedAssociates.filter((a) => a.status === 'Active').length,
     };
   }, [payrollRows, confirmedAssociates]);
-
   const value: WorkspaceContextValue = {
     activeCycle,
     setActiveCycle,
@@ -2641,7 +2626,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     getClientBillingOffice,
     users,
     activeUser,
+    impersonatedByUserId,
     setActiveUserId,
+    exitImpersonation,
     effectivePermissions,
     createUser,
     updateUser,
@@ -2680,6 +2667,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     mintNoteNo,
     mintFlagNo,
     mintRequisitionCode,
+    apiDriver: activeDataAdapter.driver,
     storageSaveFailed,
     storageUsage,
     lastBackupAt,
@@ -2704,10 +2692,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     toasts,
     toast,
   };
-
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 };
-
 export const useWorkspace = (): WorkspaceContextValue => {
   const ctx = useContext(WorkspaceContext);
   if (!ctx) {

@@ -3,7 +3,6 @@
 // Trigger & EPFO Arrear ECR (.txt 11-column #~#) Engine
 // 100% Pure TypeScript (Zero React imports — reusable in Node/Cloud Backend)
 // ============================================================================
-
 import type {
   Associate,
   IndianState,
@@ -17,7 +16,9 @@ import {
   getEpfoCeiling,
   parseCycle,
 } from '../config/statutory.config';
-
+import { calculateCodeWages } from './codeWages';
+import { resolveEffectiveMasterRules } from './masterRulesEvaluator.engine';
+import { buildSalaryComponentsForCodeWages } from './leavePolicyLink.engine';
 export interface ArrearMonthDiffRow {
   cycle: PayrollCycle;
   oldBasic: number;
@@ -37,7 +38,6 @@ export interface ArrearMonthDiffRow {
   esicErDiff: number;
   netArrearPayable: number;
 }
-
 export interface RetroArrearsSummary {
   associateId: string;
   empCode: string;
@@ -53,7 +53,6 @@ export interface RetroArrearsSummary {
   totalEsicErDiff: number;
   totalNetPayable: number;
 }
-
 /** Returns chronological inclusive cycles from `fromCycle` to `toCycle` (capped at 24 months) */
 export const listCyclesBetween = (
   fromCycle: PayrollCycle,
@@ -74,7 +73,6 @@ export const listCyclesBetween = (
   }
   return out;
 };
-
 /** Computes exact month-by-month component & statutory EPF/ESIC differentials */
 export const computeRetroArrears = (params: {
   associate: Associate;
@@ -84,6 +82,7 @@ export const computeRetroArrears = (params: {
   revisedHra: number;
   revisedSpecial: number;
   useLegacy15kPreSep2026?: boolean;
+  payableDaysRatio?: number;
 }): RetroArrearsSummary => {
   const {
     associate,
@@ -93,46 +92,75 @@ export const computeRetroArrears = (params: {
     revisedHra,
     revisedSpecial,
     useLegacy15kPreSep2026 = false,
+    payableDaysRatio = 1,
   } = params;
-
+  const ratio = Math.min(1, Math.max(0, Number.isFinite(payableDaysRatio) ? payableDaysRatio : 1));
   const cycles = listCyclesBetween(fromCycle, toCycle);
-  const oldBasic = Math.max(0, Math.round(associate.salaryStructure.basic));
-  const oldHra = Math.max(0, Math.round(associate.salaryStructure.hra));
-  const oldSpecial = Math.max(0, Math.round(associate.salaryStructure.specialAllowance));
-  const oldCustom = associate.salaryStructure.customComponents.reduce((s, c) => s + c.amount, 0);
+  const oldBasic = Math.max(0, Math.round(associate.salaryStructure.basic * ratio));
+  const oldHra = Math.max(0, Math.round(associate.salaryStructure.hra * ratio));
+  const oldSpecial = Math.max(0, Math.round(associate.salaryStructure.specialAllowance * ratio));
+  const oldCustom = Math.round(
+    associate.salaryStructure.customComponents.reduce((s, c) => s + c.amount, 0) * ratio
+  );
   const oldGross = oldBasic + oldHra + oldSpecial + oldCustom;
-
-  const newBasic = Math.max(0, Math.round(revisedBasic));
-  const newHra = Math.max(0, Math.round(revisedHra));
-  const newSpecial = Math.max(0, Math.round(revisedSpecial));
+  const newBasic = Math.max(0, Math.round(revisedBasic * ratio));
+  const newHra = Math.max(0, Math.round(revisedHra * ratio));
+  const newSpecial = Math.max(0, Math.round(revisedSpecial * ratio));
   const newGross = newBasic + newHra + newSpecial + oldCustom;
-
-  const isNaps = associate.category === 'NAPS Apprentice';
-  const uncappedPf = Boolean(associate.pfOnActuals || associate.isInternationalWorker);
-  const esicLimit = associate.isPwd
-    ? STATUTORY_2026.ESIC_PWD_CEILING
-    : STATUTORY_2026.ESIC_GENERAL_CEILING;
-
+  const oldCodeWageFull = Math.round(
+    calculateCodeWages(buildSalaryComponentsForCodeWages(associate, 1)).codeWages
+  );
+  const revisedAssociate: Associate = {
+    ...associate,
+    monthlyGross: Math.max(0, Math.round(revisedBasic) + Math.round(revisedHra) + Math.round(revisedSpecial)),
+    salaryStructure: {
+      ...associate.salaryStructure,
+      basic: Math.max(0, Math.round(revisedBasic)),
+      hra: Math.max(0, Math.round(revisedHra)),
+      specialAllowance: Math.max(0, Math.round(revisedSpecial)),
+    },
+  };
+  const newCodeWageFull = Math.round(
+    calculateCodeWages(buildSalaryComponentsForCodeWages(revisedAssociate, 1)).codeWages
+  );
+  const oldCodeWageProrated = Math.round(oldCodeWageFull * ratio);
+  const newCodeWageProrated = Math.round(newCodeWageFull * ratio);
   const months: ArrearMonthDiffRow[] = cycles.map((cycle) => {
     const meta = getCycleMeta(cycle);
+    const effRules = resolveEffectiveMasterRules({
+      cycle,
+      state: associate.state,
+      clientId: associate.clientId,
+      associateId: associate.id,
+      empCode: associate.empCode,
+    });
+    const isNaps = associate.category === 'NAPS Apprentice' && effRules.eligibility.napsApprenticeExemptStatutory;
+    const uncappedPf = Boolean(
+      associate.pfOnActuals || (associate.isInternationalWorker && effRules.eligibility.iwUncappedPf)
+    );
+    const esicLimit = associate.isPwd
+      ? effRules.esicPwdCeiling || STATUTORY_2026.ESIC_PWD_CEILING
+      : effRules.esicGeneralCeiling || STATUTORY_2026.ESIC_GENERAL_CEILING;
     const isPreSep2026 = meta.firstDayIso < '2026-09-01';
-    const ceiling = getEpfoCeiling(cycle, useLegacy15kPreSep2026 && isPreSep2026);
-
+    const rawCeiling =
+      useLegacy15kPreSep2026 && isPreSep2026
+        ? getEpfoCeiling(cycle, true)
+        : effRules.epfMonthlyCeiling;
+    const ceiling = Math.round(rawCeiling * ratio);
+    const epsCeiling = Math.round(effRules.epsWageCeiling * ratio);
     const oldPfWage = isNaps ? 0 : uncappedPf ? oldBasic : Math.min(ceiling, oldBasic);
     const newPfWage = isNaps ? 0 : uncappedPf ? newBasic : Math.min(ceiling, newBasic);
     const pfWageDiff = Math.max(0, newPfWage - oldPfWage);
-
     const oldEeEpf = Math.round(oldPfWage * 0.12);
     const newEeEpf = Math.round(newPfWage * 0.12);
     const eeEpfDiff = Math.max(0, newEeEpf - oldEeEpf);
-
-    const oldEps = associate.epsEligible ? Math.round(Math.min(ceiling, oldPfWage) * 0.0833) : 0;
-    const newEps = associate.epsEligible ? Math.round(Math.min(ceiling, newPfWage) * 0.0833) : 0;
+    const oldEps = associate.epsEligible ? Math.round(Math.min(epsCeiling, oldPfWage) * effRules.epsRate) : 0;
+    const newEps = associate.epsEligible ? Math.round(Math.min(epsCeiling, newPfWage) * effRules.epsRate) : 0;
     const epsDiff = Math.max(0, newEps - oldEps);
     const erEpfDiff = Math.max(0, eeEpfDiff - epsDiff);
-
-    const oldEsicWage = !isNaps && oldGross <= esicLimit ? oldGross : 0;
-    const newEsicWage = !isNaps && newGross <= esicLimit ? newGross : 0;
+    const esicLocked = Boolean(associate.esicLockedUntil && associate.esicLockedUntil >= meta.lastDayIso);
+    const oldEsicWage = !isNaps && (oldCodeWageFull <= esicLimit || esicLocked) ? oldCodeWageProrated : 0;
+    const newEsicWage = !isNaps && (newCodeWageFull <= esicLimit || esicLocked) ? newCodeWageProrated : 0;
     const esicEeDiff = Math.max(
       0,
       Math.ceil(newEsicWage * 0.0075) - Math.ceil(oldEsicWage * 0.0075)
@@ -141,10 +169,8 @@ export const computeRetroArrears = (params: {
       0,
       Math.ceil(newEsicWage * 0.0325) - Math.ceil(oldEsicWage * 0.0325)
     );
-
     const grossDiff = newGross - oldGross;
     const netArrearPayable = grossDiff - eeEpfDiff - esicEeDiff;
-
     return {
       cycle,
       oldBasic,
@@ -165,7 +191,6 @@ export const computeRetroArrears = (params: {
       netArrearPayable,
     };
   });
-
   return {
     associateId: associate.id,
     empCode: associate.empCode,
@@ -182,7 +207,6 @@ export const computeRetroArrears = (params: {
     totalNetPayable: months.reduce((s, m) => s + m.netArrearPayable, 0),
   };
 };
-
 /** Backdated State VDA Gazette Batch Trigger: finds affected active associates below the new Basic floor */
 export const computeBackdatedVdaBatch = (params: {
   associates: Associate[];
@@ -213,7 +237,6 @@ export const computeBackdatedVdaBatch = (params: {
       })
     );
 };
-
 /** Generates strict 11-column `#~#` EPFO Arrear ECR (.txt) for Unified Portal upload */
 export const buildEpfoArrearEcrTxt = (
   summaries: RetroArrearsSummary[],
@@ -238,7 +261,6 @@ export const buildEpfoArrearEcrTxt = (
     ];
     lines.push(cols.join('#~#'));
   });
-
   const safeTag = label.replace(/[^a-zA-Z0-9_-]+/g, '_');
   return {
     filename: `Apxio_EPFO_Arrear_ECR_${safeTag}.txt`,

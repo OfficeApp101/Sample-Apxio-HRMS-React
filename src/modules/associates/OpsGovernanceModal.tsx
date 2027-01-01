@@ -167,7 +167,7 @@ export const OpsGovernanceModal: React.FC<{
             type="button"
             onClick={() => setTab('naps')}
             className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-bold cursor-pointer ${
-              tab === 'naps' ? 'bg-teal-600 text-white shadow' : `border ${bdr} ${muted}`
+              tab === 'naps' ? 'bg-emerald-600 text-white shadow' : `border ${bdr} ${muted}`
             }`}
           >
             <Wallet className="w-3.5 h-3.5" /> NAPS / NATS DBT ({dbtEntries.length})
@@ -554,7 +554,7 @@ export const OpsGovernanceModal: React.FC<{
               </div>
               <button
                 type="submit"
-                className="inline-flex items-center justify-center gap-1 rounded-xl bg-teal-600 hover:bg-teal-500 px-3 py-1.5 font-bold text-white cursor-pointer"
+                className="inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 font-bold text-white cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" /> Log DBT
               </button>
@@ -600,7 +600,7 @@ export const OpsGovernanceModal: React.FC<{
                                   )
                                 )
                               }
-                              className="rounded-lg bg-teal-600 px-2 py-1 text-[10px] font-bold text-white cursor-pointer"
+                              className="rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-bold text-white cursor-pointer"
                             >
                               {d.claimStatus === 'Pending' ? 'Mark Claimed' : 'Mark Credited'}
                             </button>
@@ -618,4 +618,3 @@ export const OpsGovernanceModal: React.FC<{
     </Modal>
   );
 };
-

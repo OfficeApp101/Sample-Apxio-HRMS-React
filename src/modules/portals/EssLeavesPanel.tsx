@@ -491,7 +491,7 @@ export const EssLeavesPanel: React.FC<EssLeavesPanelProps> = ({
                     }
                     className={`rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${
                       active
-                        ? 'bg-blue-600 text-white shadow'
+                        ? 'bg-indigo-600 text-white shadow'
                         : `border ${bdr} ${muted} hover:border-indigo-500/60 hover:text-indigo-300`
                     }`}
                   >
@@ -519,7 +519,7 @@ export const EssLeavesPanel: React.FC<EssLeavesPanelProps> = ({
                     toDate: addCalendarDaysIso(f.fromDate || getTodayIso(), 181),
                   }))
                 }
-                className="rounded-lg bg-fuchsia-600 hover:bg-fuchsia-500 px-2.5 py-1 text-[10px] font-bold text-white cursor-pointer"
+                className="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-2.5 py-1 text-[10px] font-bold text-white cursor-pointer"
               >
                 Auto-Fill 26 Weeks (182d)
               </button>
@@ -777,5 +777,3 @@ export const EssLeavesPanel: React.FC<EssLeavesPanelProps> = ({
     </div>
   );
 };
-
-

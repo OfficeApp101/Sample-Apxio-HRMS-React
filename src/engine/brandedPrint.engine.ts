@@ -7,7 +7,6 @@
 //   • Live Editable Agency Profile Footer (Address, CIN, GSTIN, HR Email)
 //   • Clickwrap e-Sign Verification Audit Footer
 // ============================================================================
-
 import type { AbscondingCase } from '../services/ops.store';
 import type {
   AgencyProfile,
@@ -30,24 +29,28 @@ import {
 } from '../config/statutory.config';
 import { JOINING_KIT_META, LETTER_META } from '../config/documents.config';
 import type { ClickwrapSignatureRecord } from '../services/clickwrap.store';
+import {
+  buildAbscondingNoticeFilename,
+  buildFnfFilename,
+  buildJoiningKitFilename,
+  buildLetterFilename,
+  buildPayslipFilename,
+  buildSalaryQuoteFilename,
+} from './fileNaming';
 import { escHtml as esc, inr, sumStructure } from './formatters';
 import { normalizeInsuranceTagLabel } from './leavePolicyLink.engine';
 import { computePayroll } from './payroll.engine';
 import { calcFnf } from './fnf.engine';
 import { inrToWords } from './documents.engine';
 import { maskBankAccount } from './validators.engine';
-
-
 /** Safely renders **bold**, __underline__, and *italic* inline markers AFTER HTML escaping */
 const formatInlineRich = (raw: string): string =>
   esc(raw)
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/__([^_]+)__/g, '<u>$1</u>')
     .replace(/(^|[\s(>])\*([^\s*][^*]*?)\*(?=[\s).,;:!?<]|$)/g, '$1<em>$2</em>');
-
 const getOrigin = (): string =>
   typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
-
 const SHARED_A4_CSS = `
   @page { size: A4 portrait; margin: 12mm 14mm 14mm 14mm; }
   * { box-sizing: border-box; }
@@ -322,7 +325,6 @@ const SHARED_A4_CSS = `
     .inner { padding: 10px 6px 12px; }
   }
 `;
-
 const buildLetterheadHeader = (agency: AgencyProfile, deptLabel = 'HUMAN RESOURCES'): string => {
   const origin = getOrigin();
   return `
@@ -338,7 +340,6 @@ const buildLetterheadHeader = (agency: AgencyProfile, deptLabel = 'HUMAN RESOURC
     </div>
   `;
 };
-
 const buildLetterheadFooter = (agency: AgencyProfile, note?: string): string => {
   const cleanField = (v?: string): string => {
     const t = (v ?? '').trim();
@@ -361,7 +362,6 @@ const buildLetterheadFooter = (agency: AgencyProfile, note?: string): string => 
   </div>
 `;
 };
-
 const buildSignatoryBlock = (
   agency: AgencyProfile,
   clickwrap?: ClickwrapSignatureRecord
@@ -389,7 +389,6 @@ const buildSignatoryBlock = (
     }
   `;
 };
-
 const buildAnnexureASalaryHtml = (
   asc: Associate,
   cycle: PayrollCycle,
@@ -414,7 +413,6 @@ const buildAnnexureASalaryHtml = (
     pr.gratuityProvision +
     (pr.lwwProvision ?? 0);
   const totalCtc = gross + erStat + asc.insuranceMonthlyCost;
-
   const partARows = [
     `<tr><td>Basic Salary + DA</td><td class="num">${inr(full.basic)}</td><td class="num">${inr(full.basic * 12)}</td><td>Code on Wages (Base for statutory)</td></tr>`,
     ...(full.hra > 0
@@ -434,7 +432,6 @@ const buildAnnexureASalaryHtml = (
         </tr>`
       ),
   ].join('');
-
   const partBRows = [
     ...(pr.epfEmployer > 0
       ? [`<tr><td>Employer Contribution to EPF (12%)</td><td class="num">${inr(pr.epfEmployer)}</td><td class="num">${inr(pr.epfEmployer * 12)}</td><td>EPFO Statutory Contribution</td></tr>`]
@@ -461,7 +458,6 @@ const buildAnnexureASalaryHtml = (
       ? [`<tr><td>Group Insurance (${esc(asc.insuranceTags.map(normalizeInsuranceTagLabel).join(', ') || 'GMC/GPA')})</td><td class="num">${inr(asc.insuranceMonthlyCost)}</td><td class="num">${inr(asc.insuranceMonthlyCost * 12)}</td><td>100% Employer Funded</td></tr>`]
       : []),
   ].join('');
-
   const partCRows = [
     ...(pr.epfEmployee > 0
       ? [`<tr><td>Employee EPF Contribution (12%)</td><td class="num">${inr(pr.epfEmployee)}</td><td class="num">${inr(pr.epfEmployee * 12)}</td><td>Statutory PF Deduction</td></tr>`]
@@ -482,7 +478,6 @@ const buildAnnexureASalaryHtml = (
       ? [`<tr><td>Estimated Income Tax (TDS)</td><td class="num">${inr(pr.tdsEstimated)}</td><td class="num">${inr(pr.tdsEstimated * 12)}</td><td>Indicative — depends on tax regime</td></tr>`]
       : []),
   ].join('');
-
   return `
     <table class="data-tbl">
       <thead>
@@ -507,7 +502,6 @@ const buildAnnexureASalaryHtml = (
     </table>
   `;
 };
-
 const wrapA4Html = (docTitle: string, innerHtml: string): string => `<!doctype html>
 <html lang="en">
 <head>
@@ -527,7 +521,6 @@ const wrapA4Html = (docTitle: string, innerHtml: string): string => `<!doctype h
   </div>
 </body>
 </html>`;
-
 /** Opens any branded A4 HTML document in a clean preview/print window */
 export const openBrandedPrintWindow = (html: string): void => {
   const win = window.open('', '_blank', 'width=940,height=820');
@@ -541,7 +534,6 @@ export const openBrandedPrintWindow = (html: string): void => {
     // Ignore cross-origin opener restrictions
   }
 };
-
 /**
  * 1. Branded A4 HR Lifecycle Letter (Supports all 12 Apxio templates + edited custom copy)
  */
@@ -558,6 +550,9 @@ export const buildBrandedLetterHtml = (params: {
   customSubtitle?: string;
   customCode?: string;
   requiresAcceptance?: boolean;
+  instanceNo?: number;
+  versionNo?: number;
+  isCoreTeam?: boolean;
 }): string => {
   const {
     letterKey,
@@ -572,8 +567,10 @@ export const buildBrandedLetterHtml = (params: {
     customSubtitle,
     customCode,
     requiresAcceptance,
+    instanceNo,
+    versionNo,
+    isCoreTeam,
   } = params;
-
   const isCustom = typeof letterKey === 'string' && letterKey.startsWith('custom:');
   const matchedMeta = !isCustom ? LETTER_META.find((l) => l.key === letterKey) : undefined;
   const meta = {
@@ -594,7 +591,6 @@ export const buildBrandedLetterHtml = (params: {
   const idValue = isOffer
     ? associate.applicationRef || 'APP-PENDING'
     : associate.empCode || associate.applicationRef || 'PENDING-DAY1';
-
   // Detect ASCII salary table, Markdown pipe tables, callouts (>), checkboxes ([ ]), clauses & inline rich markers
   const salaryHtml = buildAnnexureASalaryHtml(associate, cycle, fnfLwd, minWagesTable);
   const rawLines = renderedText.split('\n');
@@ -602,7 +598,6 @@ export const buildBrandedLetterHtml = (params: {
   let inAsciiTable = false;
   let insertedSalaryTable = false;
   let pipeRows: string[][] = [];
-
   const flushPipeTable = (): void => {
     if (pipeRows.length === 0) return;
     const isTwoColMeta =
@@ -625,12 +620,10 @@ export const buildBrandedLetterHtml = (params: {
     }
     pipeRows = [];
   };
-
   rawLines.forEach((line, idx) => {
     const trimmed = line.trim();
     if (idx === 0 && trimmed === trimmed.toUpperCase() && trimmed.length > 8 && !trimmed.startsWith('|')) return;
     if (/^={8,}$/.test(trimmed)) return;
-
     // 1. Detect ASCII salary table from buildSalaryTableText
     if (/^Component\s+\|\s+Monthly/i.test(trimmed)) {
       flushPipeTable();
@@ -648,7 +641,6 @@ export const buildBrandedLetterHtml = (params: {
       }
       inAsciiTable = false;
     }
-
     // 2. Detect Markdown pipe tables (`| Col 1 | Col 2 |`)
     if (trimmed.startsWith('|') && trimmed.endsWith('|') && trimmed.length > 3) {
       const cells = trimmed
@@ -659,9 +651,7 @@ export const buildBrandedLetterHtml = (params: {
       return;
     }
     flushPipeTable();
-
     if (!trimmed) return;
-
     // 3. Callout box (`> ...`)
     if (trimmed.startsWith('>')) {
       htmlParts.push(`<div class="callout-box">${formatInlineRich(trimmed.replace(/^>\s*/, ''))}</div>`);
@@ -684,7 +674,6 @@ export const buildBrandedLetterHtml = (params: {
     }
   });
   flushPipeTable();
-
   const acceptanceBlock = meta.requiresAcceptanceBlock
     ? `
       <div class="accept-box">
@@ -722,7 +711,6 @@ export const buildBrandedLetterHtml = (params: {
       </div>
     `
     : '';
-
   const inner = `
     ${buildLetterheadHeader(agency, 'HUMAN RESOURCES & PEOPLE OPERATIONS')}
     <div class="doc-banner">
@@ -741,10 +729,18 @@ export const buildBrandedLetterHtml = (params: {
     ${acceptanceBlock}
     ${buildLetterheadFooter(agency, `Ref: APX/${meta.code}/${idValue}`)}
   `;
-
-  return wrapA4Html(`${meta.title} — ${associate.fullName} (${idValue})`, inner);
+  const shortDocName = buildLetterFilename({
+    letterKey: String(letterKey),
+    customTitle,
+    empCodeOrRef: idValue,
+    fullName: associate.fullName,
+    isCoreTeam,
+    isPreJoining: associate.status === 'Pre-Joining',
+    instanceNo,
+    versionNo,
+  });
+  return wrapA4Html(shortDocName, inner);
 };
-
 /**
  * 2. Branded A4 Monthly Payslip (Strict Privacy: Zero Employer CTC or Client Bill Rate)
  */
@@ -755,6 +751,7 @@ export const buildBrandedPayslipHtml = (params: {
   leavesMap: Record<string, AssociateLeaveRecord>;
   clients: ClientAccount[];
   agency?: AgencyProfile;
+  isCoreTeam?: boolean;
 }): string => {
   const {
     associate,
@@ -764,7 +761,6 @@ export const buildBrandedPayslipHtml = (params: {
     clients,
     agency = AGENCY_PROFILE,
   } = params;
-
   const cli = clients.find((c) => c.id === associate.clientId);
   const lv = leavesMap[associate.id] ?? {
     clUsed: 0,
@@ -777,7 +773,6 @@ export const buildBrandedPayslipHtml = (params: {
   const slBal = Math.max(0, (cli?.leavePolicy.sickLeaves ?? 7) - lv.slUsed);
   const elBal = Math.max(0, (cli?.leavePolicy.earnedLeaves ?? 15) - lv.elUsed);
   const lopDays = Math.max(0, pr.totalDays - pr.payableDays);
-
   const earnings: [string, number][] = [
     ['Basic Salary + DA', pr.basic],
     ['House Rent Allowance (HRA)', pr.hra],
@@ -789,7 +784,6 @@ export const buildBrandedPayslipHtml = (params: {
       : []),
     ...(pr.arrearsAmount > 0 ? ([['Retroactive Arrears', pr.arrearsAmount]] as [string, number][]) : []),
   ];
-
   const deductions: [string, number][] = [
     [`Employee EPF (12% on ${inr(pr.pfWage)})`, pr.epfEmployee],
     ...((pr.vpfEmployee ?? 0) > 0
@@ -804,7 +798,6 @@ export const buildBrandedPayslipHtml = (params: {
       ? ([[associate.adhocRecoveryReason || 'Ad-Hoc Recovery', pr.adhocRecovery]] as [string, number][])
       : []),
   ];
-
   const maxLen = Math.max(earnings.length, deductions.length);
   const sideBySideRows = Array.from({ length: maxLen }, (_, i) => {
     const e = earnings[i];
@@ -816,14 +809,12 @@ export const buildBrandedPayslipHtml = (params: {
       <td class="num">${d ? inr(d[1]) : ''}</td>
     </tr>`;
   }).join('');
-
   const inner = `
     ${buildLetterheadHeader(agency, `PAYSLIP • ${cycle.toUpperCase()}`)}
     <div class="doc-banner">
       <div class="doc-title">MONTHLY SALARY SLIP — ${esc(cycle.toUpperCase())}${pr.supplementaryBatch ? ' (BATCH 2 SUPPLEMENTARY)' : ''}</div>
       <div class="doc-sub">CONFIDENTIAL PAYROLL STATEMENT  |  EPF EST: ${esc(agency.epfEstCode)}  |  ESIC: ${esc(agency.esicCode)}</div>
     </div>
-
     <table class="meta-grid">
       <tr>
         <td style="width:26%"><span class="meta-lbl">Associate Name</span><span class="meta-val">${esc(associate.fullName)}</span></td>
@@ -844,7 +835,6 @@ export const buildBrandedPayslipHtml = (params: {
         <td><span class="meta-lbl">Leave Balance</span><span class="meta-val mono">CL ${clBal} • SL ${slBal} • EL ${elBal}</span></td>
       </tr>
     </table>
-
     <table class="data-tbl">
       <thead>
         <tr>
@@ -869,7 +859,6 @@ export const buildBrandedPayslipHtml = (params: {
         </tr>
       </tbody>
     </table>
-
     <div class="net-callout">
       <div>
         <div style="font-size:10px;font-weight:800;text-transform:uppercase;color:#065F46;letter-spacing:0.05em;">
@@ -883,17 +872,21 @@ export const buildBrandedPayslipHtml = (params: {
         ${inr(pr.netTakeHome)}
       </div>
     </div>
-
     <div style="margin-top:12px;font-size:9.5px;color:#64748B;text-align:center;padding:8px;border:1px dashed #CBD5E1;border-radius:6px;">
       This is a computer-generated payslip issued by <strong>${esc(agency.legalName)}</strong> and does not require a physical signature. For payroll queries, contact <strong>${esc(agency.hrEmail)}</strong>.
     </div>
-
     ${buildLetterheadFooter(agency, `Cycle: ${cycle} • Associate ID: ${associate.empCode}`)}
   `;
-
-  return wrapA4Html(`Payslip_${associate.empCode}_${cycle.replace(/\s+/g, '_')}`, inner);
+  return wrapA4Html(
+    buildPayslipFilename({
+      empCode: associate.empCode || associate.id,
+      fullName: associate.fullName,
+      cycle,
+      isCoreTeam: params.isCoreTeam,
+    }),
+    inner
+  );
 };
-
 /**
  * 3. Branded A4 Full & Final Settlement Statement & No-Dues Receipt (Template 10)
  */
@@ -906,7 +899,6 @@ export const buildBrandedFnfHtml = (params: {
   const asc = associates.find((a) => a.id === rec.associateId);
   const c = calcFnf(rec, associates);
   const earnedDue = rec.earnedWagesDueDate ?? addWorkingDaysIso(rec.lastWorkingDay, 2);
-
   const nocGrid = [
     ['1. Client Manager (KT)', rec.clientNocCleared],
     ['2. IT Assets', rec.assetCleared],
@@ -922,14 +914,12 @@ export const buildBrandedFnfHtml = (params: {
         }">${ok ? '✓ Cleared' : 'Pending'}</span></td>`
     )
     .join('');
-
   const inner = `
     ${buildLetterheadHeader(agency, 'FULL & FINAL SETTLEMENT')}
     <div class="doc-banner">
       <div class="doc-title">FULL &amp; FINAL SETTLEMENT STATEMENT &amp; NO-DUES RECEIPT</div>
       <div class="doc-sub">PRIVATE &amp; CONFIDENTIAL  |  TWO-TRACK STATUTORY EXIT SETTLEMENT  |  ASSOCIATE ID RECORD</div>
     </div>
-
     <table class="meta-grid">
       <tr>
         <td style="width:25%"><span class="meta-lbl">Associate ID</span><span class="meta-val mono">${esc(rec.empCode)}</span></td>
@@ -944,7 +934,6 @@ export const buildBrandedFnfHtml = (params: {
         <td><span class="meta-lbl">UAN / Bank A/C</span><span class="meta-val mono">${esc(asc?.uanNumber ?? '—')} / ${esc(maskBankAccount(asc?.bankAccountNumber, asc?.bankAccountLast4))}</span></td>
       </tr>
     </table>
-
     <div class="sec-hdr">1. Full &amp; Final Settlement Computation</div>
     <table class="data-tbl">
       <thead>
@@ -962,17 +951,15 @@ export const buildBrandedFnfHtml = (params: {
         <tr><td>Statutory Gratuity (${asc?.isFixedTerm !== false ? 'FTE ≥1 Yr' : 'Permanent ≥5 Yrs'}${c.gratuityCapped ? ' — ₹20L Cap' : ''})</td><td class="num">${inr(c.gratuity)}</td><td>Exempt u/s 10(10): ${inr(c.gratuityExempt)}</td></tr>
         <tr><td>Approved Pending Reimbursements</td><td class="num">${inr(c.reimb)}</td><td>Verified expense claims</td></tr>
         <tr class="row-sub"><td>Sub-Total Earnings (A)</td><td class="num">${inr(c.earnings)}</td><td></td></tr>
-
         <tr class="row-sub"><td colspan="3">B. Statutory Deductions &amp; Authorized Recoveries</td></tr>
         <tr><td>Exit Month Employee EPF (12%)</td><td class="num">-${inr(c.epf)}</td><td>Remitted to UAN</td></tr>
         ${c.vpf > 0 ? `<tr><td>Exit Month Voluntary PF (VPF)</td><td class="num">-${inr(c.vpf)}</td><td>Employee VPF Contribution</td></tr>` : ''}
         <tr><td>Exit Month Professional Tax</td><td class="num">-${inr(c.pt)}</td><td>State PT Slab</td></tr>
         ${c.tds > 0 ? `<tr><td>Income Tax (TDS) on Final Settlement</td><td class="num">-${inr(c.tds)}</td><td>Sec 192 (Leave Exempt u/s 10(10AA): ${inr(c.leaveExempt)})</td></tr>` : ''}
-        <tr><td>Notice Period Shortfall Recovery (${rec.noticeShortfallDays} Days)</td><td class="num">-${inr(c.notice)}</td><td>${rec.noticeRecoveryWaived ? 'Waived by Management' : 'Per Appointment Clause 11.1'}</td></tr>
+        <tr><td>Notice Period Shortfall Recovery (${rec.noticeShortfallDays} Days)</td><td class="num">-${inr(c.notice)}</td><td>${rec.noticeRecoveryWaived ? 'Waived by Management' : 'Per Appointment Clause 10.1'}</td></tr>
         <tr><td>Unpaid Salary Advance / Field Imprest</td><td class="num">-${inr(c.advanceRecovery)}</td><td>Swept from Advance Ledger</td></tr>
         <tr><td>Additional / Asset Recovery</td><td class="num">-${inr(c.addl)}</td><td>${esc(rec.additionalRecoveryReason || 'None')}</td></tr>
         <tr class="row-sub"><td>Sub-Total Deductions &amp; Recoveries (B)</td><td class="num">-${inr(c.recoveries)}</td><td></td></tr>
-
         <tr class="row-net">
           <td>${c.net >= 0 ? 'NET PAYABLE AMOUNT (A − B)' : 'NET RECOVERABLE FROM ASSOCIATE (B − A)'}</td>
           <td class="num">${inr(Math.abs(c.net))}</td>
@@ -980,7 +967,6 @@ export const buildBrandedFnfHtml = (params: {
         </tr>
       </tbody>
     </table>
-
     <div class="net-callout">
       <div>
         <div style="font-size:10px;font-weight:800;text-transform:uppercase;color:${c.net >= 0 ? '#065F46' : '#9F1239'};">
@@ -992,12 +978,9 @@ export const buildBrandedFnfHtml = (params: {
         ${inr(Math.abs(c.net))}
       </div>
     </div>
-
     <div class="sec-hdr">2. 6-Department No-Dues Clearance Status</div>
     <table class="meta-grid"><tr>${nocGrid}</tr></table>
-
     ${buildSignatoryBlock(agency)}
-
     <div class="accept-box">
       <div style="font-weight:800;font-size:10.5px;color:#0F172A;margin-bottom:4px;">Associate Full &amp; Final Discharge Receipt</div>
       <div style="font-size:10px;color:#475569;margin-bottom:8px;">
@@ -1011,13 +994,13 @@ export const buildBrandedFnfHtml = (params: {
         </tr>
       </table>
     </div>
-
     ${buildLetterheadFooter(agency, `F&F Ref: ${rec.id} • Associate ID: ${rec.empCode}`)}
   `;
-
-  return wrapA4Html(`FnF_Settlement_${rec.empCode}`, inner);
+  return wrapA4Html(
+    buildFnfFilename({ empCode: rec.empCode, fullName: rec.fullName, lwdIso: rec.lastWorkingDay }),
+    inner
+  );
 };
-
 /**
  * 4. Branded A4 Joining Kit Document (Form 2, Form 11, Form F, ESIC Form 1, NDA)
  */
@@ -1032,13 +1015,11 @@ export const buildBrandedJoiningKitHtml = (params: {
   const meta = JOINING_KIT_META.find((k) => k.key === docKey);
   const title = meta?.title ?? 'Joining Kit Form';
   const idVal = associate.empCode || associate.applicationRef || 'PRE-JOIN';
-
   const bodyLines = renderedText
     .split('\n')
     .filter((l) => !/^={8,}$/.test(l.trim()))
     .map((l) => `<div style="margin-bottom:3px;">${esc(l) || '&nbsp;'}</div>`)
     .join('');
-
   const inner = `
     ${buildLetterheadHeader(agency, 'ONBOARDING & STATUTORY COMPLIANCE')}
     <div class="doc-banner">
@@ -1051,14 +1032,14 @@ export const buildBrandedJoiningKitHtml = (params: {
     ${buildSignatoryBlock(agency, clickwrap)}
     ${buildLetterheadFooter(agency, `Joining Kit: ${docKey} • ${idVal}`)}
   `;
-
-  return wrapA4Html(`${title} — ${associate.fullName}`, inner);
+  return wrapA4Html(
+    buildJoiningKitFilename({ empCodeOrRef: idVal, fullName: associate.fullName }),
+    inner
+  );
 };
-
 // ============================================================================
 // 3-Step Absconding Notice Escalation Official PDF Generator (merged from abscondingPrint.engine.ts)
 // ============================================================================
-
 export const buildAbscondingNoticeHtml = (params: {
   absCase: AbscondingCase;
   stage: 1 | 2 | 3;
@@ -1068,33 +1049,37 @@ export const buildAbscondingNoticeHtml = (params: {
   const { absCase, stage, associate, agency } = params;
   const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
   const today = getTodayIso();
-
   const meta =
     stage === 1
       ? {
-          title: 'NOTICE 1 — UNAUTHORIZED ABSENCE REMINDER (3+ DAYS)',
+          title: 'FIRST SHOW-CAUSE NOTICE — UNAUTHORIZED ABSENCE (DAY 3)',
           ref: `APX/ABS-1/${absCase.empCode}`,
-          subject: `Immediate Reporting Reminder — Unapproved Absence Since ${absCase.absentSince}`,
-          body: `Our attendance records show that you have remained absent from your deputed assignment at <strong>${esc(absCase.clientName)}</strong> since <strong>${esc(absCase.absentSince)}</strong> without prior written sanction or medical intimation. Please report for duty or write to <strong>${esc(agency.hrEmail)}</strong> within <strong>48 hours</strong> explaining your absence.`,
-          action: 'Failure to resume duty or respond may lead to formal disciplinary escalation under Clause 5.2 of your Appointment Letter.',
+          subject: `First Show-Cause Notice — Continuous Unapproved Absence Since ${absCase.absentSince}`,
+          body: `Our attendance records show that you have remained absent from your deputed assignment at <strong>${esc(absCase.clientName)}</strong> since <strong>${esc(absCase.absentSince)}</strong> for 3 consecutive working days without prior written sanction or medical intimation. Please report for duty or submit a satisfactory written explanation to <strong>${esc(agency.hrEmail)}</strong> <strong>prior to the 7th day</strong>.`,
+          action: 'Failure to resume duty or respond prior to the 7th day will result in a Second & Final Show-Cause Notice under Clause 4.2 of your Appointment Letter.',
         }
       : stage === 2
       ? {
-          title: 'NOTICE 2 — FORMAL SHOW-CAUSE NOTICE (7+ DAYS ABSENT)',
+          title: 'SECOND & FINAL SHOW-CAUSE NOTICE (DAY 7 — 48 HOURS FINAL WINDOW)',
           ref: `APX/ABS-2/${absCase.empCode}`,
           subject: `Second & Final Show-Cause Notice — Continuous Absence Since ${absCase.absentSince}`,
-          body: `Further to Notice 1 (${esc(absCase.notice1Date || 'prior reminder')}), you continue to remain absent from duty at <strong>${esc(absCase.clientName)}</strong> since <strong>${esc(absCase.absentSince)}</strong> without authorization. In accordance with principles of natural justice, you are hereby directed to show written cause within <strong>3 working days</strong> as to why your employment should not be treated as voluntary abandonment of service under Clause 5.2.`,
-          action: 'Attach any valid medical certificate or supporting proof in your reply to HR Operations. Failing response, the Company shall proceed ex-parte.',
+          body: `Further to First Show-Cause Notice (${esc(absCase.notice1Date || 'Day 3 notice')}), you continue to remain absent from duty at <strong>${esc(absCase.clientName)}</strong> since <strong>${esc(absCase.absentSince)}</strong> without authorization. In accordance with principles of natural justice, you are granted a final window of <strong>48 hours</strong> to report for duty or show satisfactory written cause as to why your employment should not be terminated for voluntary abandonment under Clause 4.2.`,
+          action: 'Attach any valid registered medical certificate or supporting proof in your reply to HR Operations. Failing response, the Company shall proceed ex-parte on the 9th day.',
         }
       : {
-          title: 'FINAL NOTICE — VOLUNTARY ABANDONMENT OF SERVICE',
+          title: 'TERMINATION FOR CAUSE — VOLUNTARY ABANDONMENT OF SERVICE (DAY 9)',
           ref: `APX/ABS-3/${absCase.empCode}`,
-          subject: `Separation Notice (Voluntary Abandonment) — Associate ID: ${absCase.empCode}`,
-          body: `Despite Notice 1 (${esc(absCase.notice1Date || 'issued')}) and Show-Cause Notice 2 (${esc(absCase.notice2Date || 'issued')}), you have neither resumed duty nor submitted a satisfactory explanation for your unauthorized absence since <strong>${esc(absCase.absentSince)}</strong>. Consequently, your engagement with <strong>${esc(agency.legalName)}</strong> stands closed as <strong>Voluntary Abandonment of Service (Absconding)</strong> under Clause 5.2 / Clause 11.3 of your Appointment Letter.`,
-          action: 'You are directed to return all Company/Client assets (laptop, charger, ID/access badge) immediately. Your Full & Final settlement shall be processed per applicable Indian labour laws subject to authorized recoveries. Surviving Confidentiality, IP & Non-Solicitation covenants remain enforceable.',
+          subject: `Termination for Cause (Voluntary Abandonment) — Associate ID: ${absCase.empCode}`,
+          body: `Despite our First Show-Cause Notice (${esc(absCase.notice1Date || 'Day 3')}) and Second & Final Show-Cause Notice (${esc(absCase.notice2Date || 'Day 7')}), you have neither resumed duty nor submitted a satisfactory explanation for your unauthorized absence since <strong>${esc(absCase.absentSince)}</strong>. Consequently, your employment with <strong>${esc(agency.legalName)}</strong> stands terminated immediately for Cause on the 9th day as <strong>Voluntary Abandonment of Service</strong> under Clause 4.2 and Clause 10.3 of your Appointment Letter.`,
+          action: 'You are directed to return all Company/Client assets (laptop, charger, ID/access badge) within 48 hours. Your Full & Final settlement (only applicable statutory dues, less authorized recoveries) shall be processed subject to asset clearance. Surviving Confidentiality (Clause 5), IP (Clause 6) & Non-Solicitation (Clause 7.2) covenants remain enforceable.',
         };
-
-  return `<!doctype html><html><head><title>${esc(meta.title)} — ${esc(absCase.empCode)}</title>
+  const shortAbsTitle = buildAbscondingNoticeFilename({
+    stage,
+    empCode: absCase.empCode,
+    fullName: associate?.fullName || absCase.associateName,
+    dateIso: getTodayIso(),
+  });
+  return `<!doctype html><html><head><title>${esc(shortAbsTitle)}</title>
     <style>
       @page{size:A4 portrait;margin:14mm}
       body{font-family:Inter,system-ui,sans-serif;color:#1e293b;background:#f1f5f9;margin:0;padding:18px;font-size:11.5px;line-height:1.55}
@@ -1154,7 +1139,6 @@ export const buildAbscondingNoticeHtml = (params: {
     </div>
   </body></html>`;
 };
-
 /**
  * 6. Branded A4 Salary Quote & Offer Annexure PDF (Replaces raw plain-text printout)
  */
@@ -1218,7 +1202,6 @@ export interface BrandedSalaryQuoteParams {
   gstAmount: number;
   clientBillInclGst: number;
 }
-
 export const buildBrandedSalaryQuoteHtml = (params: BrandedSalaryQuoteParams): string => {
   const agency = params.agency ?? AGENCY_PROFILE;
   const p = params.payroll;
@@ -1228,14 +1211,11 @@ export const buildBrandedSalaryQuoteHtml = (params: BrandedSalaryQuoteParams): s
     ? 'Compensation Structure — Offer Annexure A'
     : '2026 Staffing Salary & Commercial Quote';
   const docRef = `${isAnnexure ? 'ANX' : 'QTE'}-${today.replace(/-/g, '')}-v${params.rulesVersion}`;
-
   const row = (label: string, monthly: number, annual: number, cls = '', prefix = ''): string =>
     `<tr class="${cls}"><td>${label}</td><td class="num">${prefix}${inr(monthly)}</td><td class="num">${prefix}${inr(annual)}</td></tr>`;
-
   const customRows = p.customComponents
     .map((cc) => row(esc(cc.name), cc.amount, cc.amount * 12))
     .join('');
-
   const billingRows = params.showCommercialBilling
     ? `
       <tr class="row-part-hdr"><td colspan="3">Part D — Client Commercial Billing &amp; GST Summary</td></tr>
@@ -1245,7 +1225,6 @@ export const buildBrandedSalaryQuoteHtml = (params: BrandedSalaryQuoteParams): s
       ${row('TOTAL CLIENT INVOICE (INCL. GST)', params.clientBillInclGst, params.clientBillInclGst * 12, 'row-total')}
     `
     : '';
-
   const inner = `
     ${buildLetterheadHeader(agency, isAnnexure ? 'COMPENSATION & OFFER ANNEXURE' : 'COMMERCIAL & PAYROLL DESK')}
     <div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #4F46E5;padding-bottom:6px;margin:10px 0 12px;">
@@ -1261,7 +1240,6 @@ export const buildBrandedSalaryQuoteHtml = (params: BrandedSalaryQuoteParams): s
         <strong>Master Rules Snapshot:</strong> v${params.rulesVersion} (Effective ${esc(params.rulesEffectiveFrom)}) • ${esc(params.rulesGazetteRef)}
       </div>
     </div>
-
     <table class="sal-table" style="width:100%;border-collapse:collapse;font-size:10.5px;">
       <thead>
         <tr>
@@ -1277,7 +1255,6 @@ export const buildBrandedSalaryQuoteHtml = (params: BrandedSalaryQuoteParams): s
         ${row('Special Allowance', p.specialAllowance, p.specialAllowance * 12)}
         ${customRows}
         ${row(`Total Monthly Gross (A) • Statutory Wage u/s 2(y): ${inr(p.statutoryWage)}`, p.earnedGross, p.earnedGross * 12, 'row-sub')}
-
         <tr class="row-part-hdr"><td colspan="3">Part B — Employee Statutory Deductions</td></tr>
         ${row(`Employee EPF (12% on ${inr(p.pfWage)} • Cap ${inr(p.pfCeilingApplied)})`, p.epfEmployee, p.epfEmployee * 12, '', '-')}
         ${row(`Voluntary PF (VPF ${params.vpfPercent}% on ${inr(p.pfWage)})`, p.vpfEmployee ?? 0, (p.vpfEmployee ?? 0) * 12, '', '-')}
@@ -1287,7 +1264,6 @@ export const buildBrandedSalaryQuoteHtml = (params: BrandedSalaryQuoteParams): s
         ${row('Est. Income Tax TDS (FY26-27 Sec 115BAC)', p.tdsEstimated, p.tdsEstimated * 12, '', '-')}
         ${row('Total Employee Deductions (B)', p.totalDeductions, p.totalDeductions * 12, 'row-sub', '-')}
         ${row('NET IN-HAND TAKE-HOME PAY (A − B)', p.netTakeHome, p.netTakeHome * 12, 'row-net')}
-
         <tr class="row-part-hdr"><td colspan="3">Part C — Employer Statutory Contributions, Insurance &amp; CTC</td></tr>
         ${row(`Employer EPS (Pension ${params.epsRatePct}% on ${inr(p.epsWage)})`, p.epsEmployer, p.epsEmployer * 12)}
         ${row('Employer EPF Differential (Balance of 12% ER EPF)', p.epfDiffEmployer, p.epfDiffEmployer * 12)}
@@ -1301,14 +1277,14 @@ export const buildBrandedSalaryQuoteHtml = (params: BrandedSalaryQuoteParams): s
         ${billingRows}
       </tbody>
     </table>
-
     <p style="margin-top:10px;font-size:9.5px;color:#475569;line-height:1.45;">
       <strong>Statutory Notes:</strong> Computed under the 2026 Indian Labour Codes (50% Wage Rule u/s 2(y), EPF S.O. 5109(E), ESIC Sec. 2(88) Code Wages, and FY 2026–27 New Tax Regime Sec. 115BAC). Net Take-Home is indicative and subject to actual attendance, investment declarations, and statutory changes.
     </p>
-
     ${isAnnexure ? buildSignatoryBlock(agency) : ''}
     ${buildLetterheadFooter(agency, `Rules v${params.rulesVersion} • ${params.state} (${params.skillLevel})`)}
   `;
-
-  return wrapA4Html(`${docTitle} — ${params.clientName}`, inner);
+  return wrapA4Html(
+    buildSalaryQuoteFilename({ clientName: params.clientName, dateIso: getTodayIso() }),
+    inner
+  );
 };

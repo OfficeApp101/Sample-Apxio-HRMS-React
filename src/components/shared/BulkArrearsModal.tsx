@@ -163,7 +163,7 @@ export const BulkArrearsModal: React.FC<BulkArrearsModalProps> = ({
               type="button"
               onClick={() => setTab('paste')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-bold cursor-pointer ${
-                tab === 'paste' ? 'bg-cyan-600 text-white shadow' : muted
+                tab === 'paste' ? 'bg-indigo-600 text-white shadow' : muted
               }`}
             >
               <Upload className="w-3.5 h-3.5" /> Bulk Paste (CSV / Excel)

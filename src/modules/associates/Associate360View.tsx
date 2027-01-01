@@ -112,6 +112,7 @@ import {
   validateUan,
 } from '../../engine/validators.engine';
 import { readMasterRules } from '../../services/masterRules.store';
+import { consumeDeepLinkSubTab } from '../../utils/deepLinkNav';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { useMasterRules } from '../../services/masterRules.store';
 import { ActionMenu } from '../../components/ui/ActionMenu';
@@ -356,7 +357,13 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
   };
 
   // 5-Tab Workspace Navigation & Filters
-  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>('confirmed');
+  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>(() => {
+    const dl = consumeDeepLinkSubTab('associates');
+    if (dl === 'prejoining' || dl === 'salaries' || dl === 'extensions' || dl === 'letters' || dl === 'confirmed') {
+      return dl;
+    }
+    return 'confirmed';
+  });
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, 180);
   const [clientFilter, setClientFilter] = useState('ALL');
@@ -1210,7 +1217,7 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                   `Opened 5 official A4 forms for ${targetAsc.fullName} (Print / Save PDF).`
                 );
               }}
-              className="inline-flex items-center gap-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" /> Full Kit (Print / PDF)
             </button>
@@ -1339,7 +1346,7 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                   requiresConsent: true,
                 })
               }
-              className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 px-3 py-1.5 text-[11px] font-bold text-white shadow cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 px-3 py-1.5 text-[11px] font-bold text-white shadow cursor-pointer"
             >
               + New / Upload Custom Letter
             </button>
@@ -1637,7 +1644,7 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                         }}
                         className={`rounded-lg px-2 py-1 text-[11px] font-bold text-white cursor-pointer ${
                           lt.key === 'offer' && targetAsc.status === 'Pre-Joining'
-                            ? 'bg-violet-600 hover:bg-violet-500'
+                            ? 'bg-indigo-600 hover:bg-indigo-500'
                             : 'bg-emerald-600 hover:bg-emerald-500'
                         }`}
                       >
@@ -1689,7 +1696,7 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                               `Total times issued: ${next.issueCount ?? 1}× for ${targetAsc.fullName}.`
                             );
                           }}
-                          className="rounded-lg bg-violet-600 hover:bg-violet-500 px-2 py-1 text-[11px] font-bold text-white cursor-pointer"
+                          className="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-2 py-1 text-[11px] font-bold text-white cursor-pointer"
                           title="Log a brand-new issuance of this letter (increments Issue Count & resets version to v1)"
                         >
                           Issue New (#{latestOccNo + 1})
@@ -1772,7 +1779,7 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                                   })
                                 )
                               }
-                              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-mono font-bold hover:border-indigo-500 cursor-pointer ${bdr}`}
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-mono font-bold hover:border-indigo-500 cursor-pointer ${bdr}`}
                               title={`Print ${lt.title} #${oNo} (v${occ.version} • ${occ.status})`}
                             >
                               <Printer className="w-2.5 h-2.5 text-indigo-400" />
@@ -3013,7 +3020,7 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                     type="button"
                     onClick={() => setStudioSubTab('vault')}
                     className={`rounded-lg px-3 py-1.5 font-bold cursor-pointer ${
-                      studioSubTab === 'vault' ? 'bg-cyan-600 text-white shadow' : muted
+                      studioSubTab === 'vault' ? 'bg-indigo-600 text-white shadow' : muted
                     }`}
                   >
                     Document Vault (KYC)
@@ -3146,7 +3153,7 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                                   }}
                                   className={`rounded-lg px-2.5 py-1 text-[10px] font-bold text-white cursor-pointer ${
                                     wf.letterKey === 'offer' && targetAsc.status === 'Pre-Joining'
-                                      ? 'bg-violet-600 hover:bg-violet-500'
+                                      ? 'bg-indigo-600 hover:bg-indigo-500'
                                       : 'bg-emerald-600 hover:bg-emerald-500'
                                   }`}
                                 >
@@ -5699,7 +5706,7 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                         );
                       }
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 px-4 py-2 font-bold text-white shadow cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 font-bold text-white shadow cursor-pointer"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />{' '}
                     {(() => {

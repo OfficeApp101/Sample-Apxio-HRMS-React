@@ -246,7 +246,7 @@ export const DpdpPrivacyPanel: React.FC<{ dark: boolean }> = ({ dark }) => {
                 );
                 toast('Data Dossier Exported', `Saved ${dossier.filename} & logged to Audit Trail.`);
               }}
-              className="inline-flex items-center gap-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 px-3 py-1 text-[10px] font-bold text-white cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3 py-1 text-[10px] font-bold text-white cursor-pointer"
             >
               <Download className="w-3 h-3" /> Export Access Dossier (.json)
             </button>

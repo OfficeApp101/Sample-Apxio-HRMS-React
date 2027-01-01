@@ -47,6 +47,7 @@ import { useSalaryRevisionApprovals } from '../../services/approvals.store';
 import { useMasterRules } from '../../services/masterRules.store';
 import { evaluateHealthCheckupDueList, evaluateIsmwEligibleList } from '../../engine/nlcOshwc.engine';
 import { ClraLicencesPanel } from './ClraLicencesPanel';
+import { consumeDeepLinkSubTab } from '../../utils/deepLinkNav';
 import { InsuranceDeskPanel } from './InsuranceDeskPanel';
 import { LiveCompliancePanel } from './LiveCompliancePanel';
 import { useCoreTeamCycleContext } from '../coreTeam/useCoreTeamCycleContext';
@@ -54,7 +55,6 @@ import { useInternalStaff } from '../../services/internalStaff.store';
 import { useConsultants } from '../../services/consultants.store';
 import { buildConsultantPayoutCsv, computeConsultantPayout } from '../../engine/internalAndConsultant.engine';
 import { NumberInput } from '../../components/ui/NumberInput';
-
 export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const {
     activeCycle,
@@ -76,9 +76,7 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
     toast,
   } = useWorkspace();
   const { card, bdr, muted, inp } = getThemeClasses(dark);
-
   const canSeeCompliance = effectivePermissions.canManageCompliance;
-
   const {
     resolvedMembers: coreResolvedMembers,
     payrollRows: corePayrollRows,
@@ -87,19 +85,16 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const { updateBundle: updateCoreStaffBundle } = useInternalStaff();
   const { advisors } = useConsultants();
   const [compScope, setCompScope] = useState<'all' | 'associates' | 'coreTeam'>('all');
-
   const scopedMembers = useMemo(() => {
     if (compScope === 'associates') return resolvedAssociates;
     if (compScope === 'coreTeam') return coreResolvedMembers;
     return [...resolvedAssociates, ...coreResolvedMembers];
   }, [compScope, resolvedAssociates, coreResolvedMembers]);
-
   const scopedPayrollRows = useMemo(() => {
     if (compScope === 'associates') return payrollRows;
     if (compScope === 'coreTeam') return corePayrollRows;
     return [...payrollRows, ...corePayrollRows];
   }, [compScope, payrollRows, corePayrollRows]);
-
   const scopedFnfLwdMap = useMemo(() => {
     if (compScope === 'associates') return fnfLwdMap;
     if (compScope === 'coreTeam') return coreFnfLwdMap;
@@ -107,15 +102,19 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
     coreFnfLwdMap.forEach((v, k) => merged.set(k, v));
     return merged;
   }, [compScope, fnfLwdMap, coreFnfLwdMap]);
-
   const scopeLabel =
     compScope === 'all'
       ? 'Combined (Associates + Core Team)'
       : compScope === 'coreTeam'
       ? 'Core Team'
       : 'External Associates';
-  const [hubTab, setHubTab] = useState<'exports' | 'wages' | 'lwf_challans' | 'clra' | 'insurance'>('exports');
-
+  const [hubTab, setHubTab] = useState<'exports' | 'wages' | 'lwf_challans' | 'clra' | 'insurance'>(() => {
+    const dl = consumeDeepLinkSubTab('compliance');
+    if (dl === 'exports' || dl === 'wages' || dl === 'lwf_challans' || dl === 'clra' || dl === 'insurance') {
+      return dl;
+    }
+    return 'exports';
+  });
   const [auditPackClientId, setAuditPackClientId] = useState<string>(clients[0]?.id ?? '');
   const [showAllStates, setShowAllStates] = useState(false);
   const [stateSearch, setStateSearch] = useState('');
@@ -130,7 +129,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const { revisions: pendingSalRevList, enqueueSalaryRevisions } = useSalaryRevisionApprovals();
   const { rules: masterRules } = useMasterRules();
   const pendingClientRevCount = pendingSalRevList.filter((r) => r.status === 'Pending Client Approval').length;
-
   const [challanScope, setChallanScope] = useState<'cycle' | 'all'>('cycle');
   const [challanStatusFilter, setChallanStatusFilter] = useState<'ALL' | 'Pending' | 'Filed'>('ALL');
   const [challanSearch, setChallanSearch] = useState('');
@@ -141,9 +139,7 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
       return `${st},${row.Unskilled},${row['Semi-Skilled']},${row.Skilled},${row['Highly Skilled']}`;
     }).join('\n')
   );
-
   const epfCeiling = getEpfoCeiling(activeCycle);
-
   const deployedStates = new Set<IndianState>(scopedMembers.map((a) => a.state));
   const visibleStates = STATES.filter((st) => {
     if (stateSearch.trim()) {
@@ -152,7 +148,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
     if (showAllStates || deployedStates.size === 0) return true;
     return deployedStates.has(st);
   });
-
   const runPortalExport = (res: ReturnType<typeof buildEpfoEcrV2>, label: string): void => {
     downloadFile(res.filename, res.content, res.mimeType);
     logAudit(activeUser.fullName, `Exported statutory file: ${label} (${res.filename}, ${res.rowCount} rows)`);
@@ -162,7 +157,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
       toast(`${label} Exported`, `${res.rowCount} validated rows downloaded.`);
     }
   };
-
   const impactedAssociates = scopedMembers
     .filter((a) => a.status !== 'Pre-Joining')
     .map((a) => {
@@ -180,7 +174,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
       };
     })
     .filter((x) => x.shortfall > 0 || x.hraShortfall > 0);
-
   const impactedStateSummary = useMemo(() => {
     const map = new Map<IndianState, number>();
     impactedAssociates.forEach((x) => {
@@ -188,7 +181,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
     });
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
   }, [impactedAssociates]);
-
   const filteredShortfalls = useMemo(() => {
     const q = shortfallSearch.trim().toLowerCase();
     return impactedAssociates.filter((x) => {
@@ -199,7 +191,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
         .includes(q);
     });
   }, [impactedAssociates, shortfallSearch, shortfallStateFilter]);
-
   const SHORTFALL_PAGE_SIZE = 20;
   const shortfallTotalPages = Math.max(1, Math.ceil(filteredShortfalls.length / SHORTFALL_PAGE_SIZE));
   const safeShortfallPage = Math.min(shortfallPage, shortfallTotalPages);
@@ -207,7 +198,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
     (safeShortfallPage - 1) * SHORTFALL_PAGE_SIZE,
     safeShortfallPage * SHORTFALL_PAGE_SIZE
   );
-
   const exportShortfallCsv = (): void => {
     if (impactedAssociates.length === 0) return;
     const headers = [
@@ -248,21 +238,18 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
     );
     toast('Shortfall Audit Exported', `Downloaded ${impactedAssociates.length} flagged associate row(s).`);
   };
-
   const autoFixShortfallAssociates = (targetIds: string[]): void => {
     const idSet = new Set(targetIds);
     const fixMap = new Map(
       impactedAssociates.filter((x) => idSet.has(x.asc.id)).map((x) => [x.asc.id, x])
     );
     if (fixMap.size === 0) return;
-
     const modeLabels: Record<typeof shortfallFixMode, string> = {
       keep_ctc: 'Keep CTC Same',
       keep_gross: 'Keep Gross Same',
       keep_nth: 'Keep Net Take-Home Same',
       top_up: 'Top-Up Salary',
     };
-
     let floorLiftedCount = 0;
     const immediateUpdates = new Map<
       string,
@@ -277,7 +264,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
       newGross: number;
     }> = [];
     const coreIdSet = new Set(coreResolvedMembers.map((m) => m.id));
-
     scopedMembers.forEach((a) => {
       const hit = fixMap.get(a.id);
       if (!hit) return;
@@ -285,12 +271,10 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
       const cli = isCoreMember ? null : (clients.find((c) => c.id === a.clientId) ?? null);
       const customComps = a.salaryStructure.customComponents ?? [];
       const customSum = customComps.reduce((s, c) => s + (c.amount || 0), 0);
-
       let nextBasic = Math.max(a.salaryStructure.basic, hit.floor);
       let nextHra = Math.max(a.salaryStructure.hra, getMandatoryHra(a.state, nextBasic));
       let nextSpecial = a.salaryStructure.specialAllowance;
       let nextGross = nextBasic + nextHra + nextSpecial + customSum;
-
       if (shortfallFixMode === 'keep_gross') {
         const neededDelta =
           (nextBasic - a.salaryStructure.basic) + (nextHra - a.salaryStructure.hra);
@@ -333,7 +317,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
           floorLiftedCount += 1;
         }
       }
-
       const nextAsc = {
         ...a,
         monthlyGross: nextGross,
@@ -358,7 +341,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
               )
             )
         : a.monthlyBillRate;
-
       const billIncreased = !isCoreMember && nextBill > a.monthlyBillRate;
       const coreCostIncreased = isCoreMember && nextGross > a.monthlyGross;
       if (requireClientApproval && coreCostIncreased) {
@@ -404,7 +386,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
         });
       }
     });
-
     if (immediateUpdates.size > 0) {
       setAssociates((prev) =>
         prev.map((a) => {
@@ -441,11 +422,9 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
         }),
       }));
     }
-
     if (queuedForClient.length > 0) {
       enqueueSalaryRevisions(queuedForClient);
     }
-
     if (queuedForInternalApproval.length > 0) {
       queuedForInternalApproval.forEach(({ member, newBasic, newHra, newSpecial, newGross }) => {
         raiseFlag({
@@ -462,13 +441,11 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
         });
       });
     }
-
     logAudit(
       activeUser.fullName,
       `MW/HRA Auto-Fix (${modeLabels[shortfallFixMode]}): applied ${immediateUpdates.size} immediately, routed ${queuedForClient.length} to Client Portal, routed ${queuedForInternalApproval.length} Core Team revision(s) to Super Admin / HR Head (${activeCycle})`
     );
     setConfirmAutoFixAll(false);
-
     const totalRouted = queuedForClient.length + queuedForInternalApproval.length;
     toast(
       queuedForInternalApproval.length > 0 && queuedForClient.length === 0
@@ -487,7 +464,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
         : `Restructured ${immediateUpdates.size} member(s) cleanly under "${modeLabels[shortfallFixMode]}" mode.`
     );
   };
-
   const isChallanForCycle = (act: string, dueDate: string, cycle: string): boolean => {
     if (act.toLowerCase().includes(cycle.toLowerCase())) return true;
     const { monthIndex, year } = parseCycle(cycle);
@@ -496,7 +472,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
     const prefix = `${dueYear}-${String(dueMonth).padStart(2, '0')}`;
     return Boolean(dueDate && dueDate.startsWith(prefix));
   };
-
   const filteredChallans = useMemo(() => {
     const q = challanSearch.trim().toLowerCase();
     return compliance.filter((c) => {
@@ -506,7 +481,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
       return `${c.act} ${c.jurisdiction} ${c.dueDate} ${c.challanRef}`.toLowerCase().includes(q);
     });
   }, [compliance, challanScope, activeCycle, challanStatusFilter, challanSearch]);
-
   const CHALLAN_PAGE_SIZE = 15;
   const challanTotalPages = Math.max(1, Math.ceil(filteredChallans.length / CHALLAN_PAGE_SIZE));
   const safeChallanPage = Math.min(challanPage, challanTotalPages);
@@ -514,20 +488,19 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
     (safeChallanPage - 1) * CHALLAN_PAGE_SIZE,
     safeChallanPage * CHALLAN_PAGE_SIZE
   );
-
   const updateSingleWage = (st: IndianState, sk: SkillLevel, rawVal: string): void => {
     const val = Math.max(0, Math.round(Number(rawVal) || 0));
     if (val <= 0) return;
     setMinWagesConfig((prev) => ({
       ...prev,
-      lastUpdatedBy: 'Compliance Manager (Inline)',
+      lastUpdatedBy: `${activeUser.fullName} (Inline)`,
       table: {
         ...prev.table,
         [st]: { ...(prev.table[st] ?? DEFAULT_MIN_WAGES_TABLE[st]), [sk]: val },
       },
     }));
+    logAudit(activeUser.fullName, `Updated Minimum Wage (${st} • ${sk}) to ${inr(val)}`);
   };
-
   const simulateGazetteVdaCheck = (): void => {
     const draftTable = {} as MinWagesTable;
     STATES.forEach((st) => {
@@ -553,8 +526,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
       'Review the pending Apr 2027 VDA update below and click Activate to apply safely.'
     );
   };
-
-
   const renderCompScopeSwitch = () => (
     <div
       className={`inline-flex flex-wrap items-center gap-1 rounded-2xl border p-1 mb-2 ${
@@ -583,7 +554,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
       ))}
     </div>
   );
-
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -604,7 +574,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
         </div>
         {renderCompScopeSwitch()}
       </div>
-
       <div className="flex flex-wrap items-center justify-start gap-2">
         <div className={`flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar items-center gap-1 rounded-xl border p-1 max-w-full ${bdr}`}>
           {canSeeCompliance && (
@@ -663,7 +632,7 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 onClick={() => setHubTab('insurance')}
                 className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
                   hubTab === 'insurance'
-                    ? 'bg-gradient-to-r from-rose-600 to-indigo-600 text-white shadow'
+                    ? 'bg-rose-600 text-white shadow'
                     : muted
                 }`}
               >
@@ -671,11 +640,8 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
               </button>
             </>
           )}
-
         </div>
       </div>
-
-
       {/* ====================================================================
           TAB 1: COMPLIANCE, LWF & EDITABLE MINIMUM WAGES
          ==================================================================== */}
@@ -684,7 +650,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
           Statutory Compliance Hub is restricted to Compliance &amp; Super Admin roles. Use the <strong>Calculator icon</strong> in the top bar for instant salary quotes.
         </div>
       )}
-
       {canSeeCompliance && hubTab === 'exports' && (
         <div className="space-y-5">
           <div className={`rounded-2xl border p-5 flex flex-wrap items-center justify-between gap-4 ${card}`}>
@@ -734,7 +699,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
               )}
             </div>
           </div>
-
           {(() => {
             const activePool = scopedMembers.filter((a) => a.status !== 'Pre-Joining' && a.category !== 'NAPS Apprentice');
             const uanOk = activePool.filter((a) => (a.uanNumber || '').replace(/\D/g, '').length === 12).length;
@@ -773,7 +737,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
               </div>
             );
           })()}
-
           <div className={`rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3 ${card}`}>
             <div>
               <div className="text-sm font-extrabold">
@@ -829,11 +792,9 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
               </button>
             </div>
           </div>
-
           <LiveCompliancePanel dark={dark} scopedAssociates={scopedMembers} scopedPayrollRows={scopedPayrollRows} scopeLabel={scopeLabel} />
         </div>
       )}
-
       {/* TAB 2: MINIMUM WAGES & VDA MASTER */}
       {canSeeCompliance && hubTab === 'wages' && (
         <div className="space-y-4">
@@ -865,7 +826,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
               className={`w-56 rounded-lg border px-2.5 py-1.5 outline-none ${inp}`}
             />
           </div>
-
           <div className={`rounded-2xl border p-5 space-y-4 ${card}`}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -893,7 +853,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </button>
               </div>
             </div>
-
             {minWagesConfig.pendingDraft && (
               <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div>
@@ -917,9 +876,10 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                         table: draft.table,
                         effectiveDate: draft.effectiveDate,
                         gazetteRef: draft.gazetteRef,
-                        lastUpdatedBy: 'Approved Staged Gazette Sync',
+                        lastUpdatedBy: `${activeUser.fullName} (Gazette Sync)`,
                         pendingDraft: null,
                       });
+                      logAudit(activeUser.fullName, `Activated Staged Gazette VDA Update (${draft.gazetteRef}, effective ${draft.effectiveDate})`);
                       toast('Minimum Wages Activated', `Applied ${draft.gazetteRef} across Payroll, Associate 360° & Calculator.`);
                     }}
                     className="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3.5 py-1.5 font-bold text-white cursor-pointer"
@@ -929,7 +889,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </div>
               </div>
             )}
-
             {impactedAssociates.length > 0 ? (
               <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3.5 text-xs space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -983,7 +942,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 ✓ All confirmed associates meet their State Basic+DA Minimum Wage &amp; Mandatory HRA floors.
               </div>
             )}
-
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className={`border-b ${bdr} ${muted}`}>
@@ -1025,14 +983,11 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
               </table>
             </div>
           </div>
-
         </div>
       )}
-
       {/* TAB 4: CLRA LABOUR LICENCE & SITE HEADCOUNT COMPLIANCE */}
       {canSeeCompliance && hubTab === 'clra' && <ClraLicencesPanel dark={dark} scopedAssociates={scopedMembers} compScope={compScope} scopeLabel={scopeLabel} />}
       {canSeeCompliance && hubTab === 'insurance' && <InsuranceDeskPanel dark={dark} />}
-
       {/* TAB 3: LWF REGISTER & STATUTORY CHALLAN FILINGS */}
       {canSeeCompliance && hubTab === 'lwf_challans' && (
         <div className="space-y-4">
@@ -1064,7 +1019,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
               className={`w-56 rounded-lg border px-2.5 py-1.5 outline-none ${inp}`}
             />
           </div>
-
           <div className={`rounded-2xl border p-5 space-y-3 ${card}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1077,7 +1031,7 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
               </div>
               <button
                 onClick={() => runPortalExport(buildLwfFormA1Csv(scopedPayrollRows, activeCycle), `LWF Form A-1 — ${scopeLabel}`)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" /> Export LWF Form A-1 (.csv)
               </button>
@@ -1137,7 +1091,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
               </div>
             </div>
           </div>
-
           <div className={`rounded-2xl border overflow-hidden ${card}`}>
             <div className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2.5 ${bdr}`}>
               <div className="flex flex-wrap items-center gap-2">
@@ -1151,7 +1104,7 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                       setChallanScope('cycle');
                       setChallanPage(1);
                     }}
-                    className={`rounded-md px-2.5 py-1 font-bold cursor-pointer ${
+                    className={`rounded-lg px-2.5 py-1 font-bold cursor-pointer ${
                       challanScope === 'cycle' ? 'bg-indigo-600 text-white' : muted
                     }`}
                   >
@@ -1163,7 +1116,7 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                       setChallanScope('all');
                       setChallanPage(1);
                     }}
-                    className={`rounded-md px-2.5 py-1 font-bold cursor-pointer ${
+                    className={`rounded-lg px-2.5 py-1 font-bold cursor-pointer ${
                       challanScope === 'all' ? 'bg-indigo-600 text-white' : muted
                     }`}
                   >
@@ -1171,7 +1124,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </button>
                 </div>
               </div>
-
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative">
                   <Search className={`w-3.5 h-3.5 absolute left-2.5 top-2 ${muted}`} />
@@ -1200,7 +1152,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </select>
               </div>
             </div>
-
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className={`border-b ${bdr} ${muted}`}>
@@ -1238,15 +1189,17 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                           ) : (
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
+                                const trrn = `TRRN-${Math.floor(100000 + Math.random() * 899999)}`;
                                 setCompliance((p) =>
                                   p.map((x) =>
                                     x.id === c.id
-                                      ? { ...x, status: 'Filed', challanRef: `TRRN-${Math.floor(100000 + Math.random() * 899999)}` }
+                                      ? { ...x, status: 'Filed', challanRef: trrn }
                                       : x
                                   )
-                                )
-                              }
+                                );
+                                logAudit(activeUser.fullName, `Marked statutory challan Filed: ${c.act} (${c.jurisdiction}, Ref: ${trrn})`);
+                              }}
                               className="rounded bg-indigo-500/15 px-2.5 py-1 font-bold text-indigo-400 cursor-pointer"
                             >
                               Mark Filed
@@ -1259,7 +1212,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </tbody>
               </table>
             </div>
-
             {challanTotalPages > 1 && (
               <div className={`px-4 py-2.5 border-t flex items-center justify-between text-[11px] ${bdr}`}>
                 <span className={muted}>
@@ -1293,7 +1245,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         </div>
       )}
-
       {mwBulkOpen && (
         <Modal
           title="Bulk Update State Minimum Wages (CSV)"
@@ -1314,7 +1265,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 const nextTable: MinWagesTable = { ...minWagesConfig.table };
                 let validRows = 0;
                 const errors: string[] = [];
-
                 mwBulkCsv
                   .split('\n')
                   .map((l) => l.trim())
@@ -1338,17 +1288,16 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     };
                     validRows += 1;
                   });
-
                 if (errors.length > 0 || validRows === 0) {
                   toast('Validation Failed — Active Table Kept Safe', errors[0] ?? 'No valid rows found.', 'warning');
                   return;
                 }
-
                 setMinWagesConfig((prev) => ({
                   ...prev,
                   table: nextTable,
-                  lastUpdatedBy: 'Bulk CSV Upload',
+                  lastUpdatedBy: `${activeUser.fullName} (Bulk CSV)`,
                 }));
+                logAudit(activeUser.fullName, `Bulk updated Minimum Wages via CSV (${validRows} state rows)`);
                 setMwBulkOpen(false);
                 toast('Minimum Wages Updated', `Validated & applied ${validRows} state rows.`);
               }}
@@ -1359,7 +1308,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         </Modal>
       )}
-
       {shortfallModalOpen && (
         <Modal
           title={`Minimum Wage & Mandatory HRA Shortfalls (${filteredShortfalls.length})`}
@@ -1428,7 +1376,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 )}
               </label>
             </div>
-
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative">
@@ -1498,7 +1445,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </button>
               </div>
             </div>
-
             <div className={`rounded-xl border overflow-hidden ${bdr}`}>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
@@ -1557,7 +1503,6 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </table>
               </div>
             </div>
-
             {shortfallTotalPages > 1 && (
               <div className="flex items-center justify-between text-[11px]">
                 <span className={muted}>

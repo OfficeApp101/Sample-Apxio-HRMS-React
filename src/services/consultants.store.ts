@@ -3,14 +3,11 @@
 // Stored separately in `apxio_consultants_v1` (bundled in JSON Backup).
 // Supports monthly invoice submission, payout ledger & quarterly Form 16A.
 // ============================================================================
-
 import { useEffect, useState } from 'react';
 import type { Associate, PayrollCycle } from '../types/hrms.types';
 import { AUX_UPDATED_EVENT, notifyAuxStoreChanged } from './auxiliaryStore';
 import { storageRepo } from './storageRepository';
-
 export const CONSULTANTS_STORAGE_KEY = 'apxio_consultants_v1';
-
 export interface AdvisorInvoiceRecord {
   id: string;
   advisorId: string;
@@ -38,15 +35,12 @@ export interface AdvisorInvoiceRecord {
   form16AQuarter?: string;
   form16AStatus?: 'Pending' | 'Issued';
 }
-
-
 export type AdvisorReimbursementCategory =
   | 'Travel & Conveyance'
   | 'Hotel & Stay'
   | 'Client Meal / Per Diem'
   | 'Telecom & Data'
   | 'Miscellaneous';
-
 export interface AdvisorReimbursementRecord {
   id: string;
   advisorId: string;
@@ -69,19 +63,16 @@ export interface AdvisorReimbursementRecord {
   paidOn?: string;
   utrRef?: string;
 }
-
 export interface ConsultantsBundle {
   advisors: Associate[];
   invoices: AdvisorInvoiceRecord[];
   reimbursements: AdvisorReimbursementRecord[];
 }
-
 const EMPTY_BUNDLE: ConsultantsBundle = {
   advisors: [],
   invoices: [],
   reimbursements: [],
 };
-
 export const readConsultantsBundle = (): ConsultantsBundle => {
   try {
     const raw = storageRepo.getItem(CONSULTANTS_STORAGE_KEY);
@@ -96,19 +87,41 @@ export const readConsultantsBundle = (): ConsultantsBundle => {
     return { ...EMPTY_BUNDLE };
   }
 };
-
+const dedupeActiveAdvisorInvoices = (
+  invoices: AdvisorInvoiceRecord[]
+): AdvisorInvoiceRecord[] => {
+  const rank: Record<AdvisorInvoiceRecord['status'], number> = {
+    Paid: 3,
+    Approved: 2,
+    Submitted: 1,
+    Rejected: 0,
+  };
+  const bestByKey = new Map<string, AdvisorInvoiceRecord>();
+  invoices.forEach((inv) => {
+    if (inv.status === 'Rejected') return;
+    const key = `${inv.advisorId}::${inv.cycle.trim().toLowerCase()}`;
+    const prev = bestByKey.get(key);
+    if (!prev || rank[inv.status] > rank[prev.status]) {
+      bestByKey.set(key, inv);
+    }
+  });
+  const keepIds = new Set(Array.from(bestByKey.values()).map((i) => i.id));
+  return invoices.filter((inv) => inv.status === 'Rejected' || keepIds.has(inv.id));
+};
 export const writeConsultantsBundle = (bundle: ConsultantsBundle): void => {
   try {
-    storageRepo.setItem(CONSULTANTS_STORAGE_KEY, JSON.stringify(bundle));
+    const cleanBundle: ConsultantsBundle = {
+      ...bundle,
+      invoices: dedupeActiveAdvisorInvoices(bundle.invoices ?? []),
+    };
+    storageRepo.setItem(CONSULTANTS_STORAGE_KEY, JSON.stringify(cleanBundle));
     notifyAuxStoreChanged(CONSULTANTS_STORAGE_KEY);
   } catch {
     // Ignore storage quota errors
   }
 };
-
 export const useConsultants = () => {
   const [bundle, setBundle] = useState<ConsultantsBundle>(() => readConsultantsBundle());
-
   useEffect(() => {
     const onAux = (e: Event) => {
       const detail = (e as CustomEvent<{ key?: string }>).detail;
@@ -119,7 +132,6 @@ export const useConsultants = () => {
     window.addEventListener(AUX_UPDATED_EVENT, onAux);
     return () => window.removeEventListener(AUX_UPDATED_EVENT, onAux);
   }, []);
-
   const updateBundle = (updater: (prev: ConsultantsBundle) => ConsultantsBundle): void => {
     setBundle((prev) => {
       const next = updater(prev);
@@ -127,7 +139,6 @@ export const useConsultants = () => {
       return next;
     });
   };
-
   return {
     bundle,
     advisors: bundle.advisors,

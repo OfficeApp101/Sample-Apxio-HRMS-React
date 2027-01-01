@@ -184,7 +184,7 @@ export const ClientHolidayCalendarPanel: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setUploadOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-3.5 py-1.5 text-xs font-bold text-white cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-1.5 text-xs font-bold text-white cursor-pointer"
             >
               <Upload className="w-3.5 h-3.5" /> Upload Holiday CSV
             </button>
@@ -319,7 +319,7 @@ export const ClientHolidayCalendarPanel: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleSaveCsv}
-                className="rounded-xl bg-cyan-600 hover:bg-cyan-500 px-5 py-2 font-bold text-white cursor-pointer"
+                className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-5 py-2 font-bold text-white cursor-pointer"
               >
                 Save Holiday Calendar
               </button>

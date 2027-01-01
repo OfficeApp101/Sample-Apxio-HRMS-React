@@ -52,8 +52,9 @@ export const BulkDispatchModal: React.FC<{
   }, [scopedAssociates, selectedIds, useSelectedOnly]);
 
   const stats = useMemo(() => computeDispatchStats(queue), [queue]);
+  const isActionableFailure = (st: string): boolean => st === 'Failed' || st === 'Bounced';
   const visibleQueue = useMemo(
-    () => (filterFailedOnly ? queue.filter((q) => q.status === 'Failed') : queue),
+    () => (filterFailedOnly ? queue.filter((q) => isActionableFailure(q.status)) : queue),
     [queue, filterFailedOnly]
   );
 
@@ -117,7 +118,7 @@ export const BulkDispatchModal: React.FC<{
     const nowIso = new Date().toISOString();
     updateQueue((prev) =>
       prev.map((item) => {
-        if (item.status !== 'Failed') return item;
+        if (!isActionableFailure(item.status)) return item;
         const asc = ascMap.get(item.associateId);
         if (!asc) return item;
         const check = validateDispatchContact(asc, item.channel);
@@ -318,7 +319,7 @@ export const BulkDispatchModal: React.FC<{
                   </tr>
                 ) : (
                   visibleQueue.map((item) => (
-                    <tr key={item.id} className={item.status === 'Failed' ? 'bg-rose-500/5' : ''}>
+                    <tr key={item.id} className={isActionableFailure(item.status) ? 'bg-rose-500/5' : ''}>
                       <td className="px-3 py-2">
                         <div className="font-bold">{item.associateName}</div>
                         <div className={`font-mono text-[10px] ${muted}`}>{item.empCode} • {item.clientName}</div>
@@ -331,9 +332,11 @@ export const BulkDispatchModal: React.FC<{
                       <td className="px-2 py-2">
                         <span
                           className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${
-                            item.status === 'Sent'
-                              ? 'bg-emerald-500/20 text-emerald-400'
-                              : item.status === 'Failed'
+                            item.status === 'Delivered'
+                              ? 'bg-emerald-500/25 text-emerald-300'
+                              : item.status === 'Sent'
+                              ? 'bg-cyan-500/20 text-cyan-300'
+                              : isActionableFailure(item.status)
                               ? 'bg-rose-500/20 text-rose-300'
                               : 'bg-amber-500/20 text-amber-300'
                           }`}
@@ -345,7 +348,7 @@ export const BulkDispatchModal: React.FC<{
                         )}
                       </td>
                       <td className="px-3 py-2 text-right">
-                        {item.status === 'Failed' && (
+                        {isActionableFailure(item.status) && (
                           <button
                             type="button"
                             onClick={() => {

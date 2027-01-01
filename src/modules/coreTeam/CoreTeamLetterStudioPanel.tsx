@@ -474,7 +474,7 @@ export const CoreTeamLetterStudioPanel: React.FC<CoreTeamLetterStudioPanelProps>
               type="button"
               onClick={() => setSubTab('vault')}
               className={`rounded-lg px-3 py-1.5 font-bold cursor-pointer ${
-                subTab === 'vault' ? 'bg-cyan-600 text-white shadow' : muted
+                subTab === 'vault' ? 'bg-indigo-600 text-white shadow' : muted
               }`}
             >
               Document Vault (KYC)
@@ -568,7 +568,7 @@ export const CoreTeamLetterStudioPanel: React.FC<CoreTeamLetterStudioPanelProps>
                         })
                       )
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
                   >
                     <Printer className="w-3.5 h-3.5" /> Full Kit (Print / PDF)
                   </button>
@@ -716,7 +716,7 @@ export const CoreTeamLetterStudioPanel: React.FC<CoreTeamLetterStudioPanelProps>
                     onClick={() => setCustomModalOpen(true)}
                     className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-bold text-white shadow ${
                       canApprove
-                        ? 'bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 cursor-pointer'
+                        ? 'bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 cursor-pointer'
                         : 'bg-slate-700 opacity-50 cursor-not-allowed'
                     }`}
                   >
@@ -888,7 +888,7 @@ export const CoreTeamLetterStudioPanel: React.FC<CoreTeamLetterStudioPanelProps>
                             onClick={() => issueCardLetterOneClick(meta.key, 'issue_or_reissue')}
                             className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-bold text-white cursor-pointer ${
                               meta.key === 'offer' && isPreJoining
-                                ? 'bg-violet-600 hover:bg-violet-500'
+                                ? 'bg-indigo-600 hover:bg-indigo-500'
                                 : 'bg-emerald-600 hover:bg-emerald-500'
                             }`}
                           >
@@ -1278,7 +1278,7 @@ export const CoreTeamLetterStudioPanel: React.FC<CoreTeamLetterStudioPanelProps>
                         type="button"
                         disabled={!canApprove}
                         onClick={() => issueLetterToEss('new_occurrence')}
-                        className="inline-flex items-center gap-1 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 px-3 py-2 text-xs font-bold text-white cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 px-3 py-2 text-xs font-bold text-white cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" /> Issue #{latestRelease.occurrenceNo + 1}
                       </button>

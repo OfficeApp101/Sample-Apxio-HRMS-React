@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Calculator,
+  ChevronDown,
   Copy,
   Edit3,
   Lock,
@@ -46,7 +47,6 @@ import {
 import { useMasterRules } from '../../services/masterRules.store';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { NumberInput } from './NumberInput';
-
 export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: string }> = ({ dark, lockedClientId }) => {
   const {
     activeCycle,
@@ -60,7 +60,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
   const basicFloorPct = Math.max(50, rules.statutory.basicPctOfCtcFloor || 51);
   const { card, bdr, muted, inp } = getThemeClasses(dark);
   const canSeeMargins = effectivePermissions.viewCommercialMargins && !lockedClientId;
-
   // Bidirectional Salary Calculator State (0-Client Safe + >=51% of CTC Customizable Basic)
   const [calcClientId, setCalcClientId] = useState<string>(clients[0]?.id ?? '');
   const [calcState, setCalcState] = useState<IndianState>(
@@ -90,13 +89,12 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
   const [manualSpecial, setManualSpecial] = useState<number>(5_300);
   const [manualCustom, setManualCustom] = useState<CustomComponent[]>([]);
   const [compareOpen, setCompareOpen] = useState<boolean>(false);
+  const [advancedOpen, setAdvancedOpen] = useState<boolean>(false);
   const [scenarioBMode, setScenarioBMode] = useState<SalaryCalcMode>('ctc');
   const [scenarioBAmount, setScenarioBAmount] = useState<number>(45_000);
-
   const effectiveClientId = lockedClientId || calcClientId;
   const selectedCalcClient =
     clients.find((c) => c.id === effectiveClientId) ?? clients[0] ?? DEFAULT_BENCHMARK_CLIENT;
-
   useEffect(() => {
     if (!lockedClientId) return;
     setCalcClientId(lockedClientId);
@@ -106,7 +104,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
     }
   }, [lockedClientId, clients]);
   const epfCeiling = getEpfoCeiling(activeCycle);
-
   const calcInput = useMemo(
     () => ({
       mode: calcMode,
@@ -161,7 +158,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
       agencyProfile.state,
     ]
   );
-
   const autoCalcResult = useMemo(() => solveSalaryCalculation(calcInput), [calcInput]);
   const calcResult = useMemo(
     () =>
@@ -178,7 +174,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
         : autoCalcResult,
     [manualCalcMode, manualBasic, manualHra, manualSpecial, manualCustom, calcInput, autoCalcResult]
   );
-
   /** Produces a Candidate-Safe quote (strips Agency Fee & Client Bill lines when margin-masked) */
   const getSafeQuoteText = (): string => {
     const full = buildSalaryQuoteText(calcInput, calcResult, agencyProfile);
@@ -191,7 +186,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
       '========================================================================',
     ].join('\n');
   };
-
   const scenarioBResult = useMemo(
     () =>
       compareOpen
@@ -203,7 +197,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
         : null,
     [compareOpen, calcInput, scenarioBMode, scenarioBAmount]
   );
-
   const openBrandedCalcPdf = (docKind: 'quote' | 'annexure'): void => {
     const html = buildBrandedSalaryQuoteHtml({
       docKind,
@@ -243,9 +236,7 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
       `Opened branded A4 PDF (Master Rules v${rules.version}) — click Print / Save PDF.`
     );
   };
-
   const fieldLabelCls = `block text-[11px] font-bold mb-1 ${dark ? 'text-slate-300' : 'text-slate-700'}`;
-
         const p = calcResult.payroll;
         const insSummary = getInsuranceSummary(selectedCalcClient.insurance);
         const minWageFloor = calcResult.minWageFloor;
@@ -255,7 +246,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
         const isBelow51Ctc =
           calcResult.effectiveEmployerCtc > 0 &&
           p.basic < Math.floor(calcResult.effectiveEmployerCtc * (basicFloorPct / 100));
-
         return (
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
             {/* LEFT PANEL: INPUTS */}
@@ -274,7 +264,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                   </p>
                 </div>
               </div>
-
               {/* 3-Way Calculation Mode Switcher */}
               <div>
                 <label className={fieldLabelCls}>Calculation Direction</label>
@@ -307,7 +296,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                   ))}
                 </div>
               </div>
-
               {/* Target Amount + 2 Compliant Min Wage Snap Presets */}
               <div className="space-y-2">
                 <label className="block text-[11px] font-bold text-emerald-400">
@@ -373,7 +361,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                   </div>
                 </div>
               </div>
-
               {/* Client, State, Skill & Engagement */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="sm:col-span-2">
@@ -415,7 +402,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                     </select>
                   )}
                 </div>
-
                 <div>
                   <label className={fieldLabelCls}>Deployment State (PT / LWF / HRA / MW)</label>
                   <select
@@ -430,7 +416,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                     ))}
                   </select>
                 </div>
-
                 <div>
                   <label className={fieldLabelCls}>Skill Level (Basic+DA Min Wage)</label>
                   <select
@@ -448,7 +433,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                     })}
                   </select>
                 </div>
-
                 <div>
                   <label className={fieldLabelCls}>Engagement Model</label>
                   <select
@@ -460,7 +444,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                     <option value="Transfer">Transfer / Payrolling</option>
                   </select>
                 </div>
-
                 <div>
                   <label className={fieldLabelCls}>Gender (MH Women PT ≤₹25k)</label>
                   <select
@@ -474,7 +457,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                   </select>
                 </div>
               </div>
-
               {/* Basic Basis (% of CTC vs % of Gross) + >=51% Customizable Slider & Number Input */}
               <div className={`rounded-xl border p-3.5 space-y-2.5 text-xs ${bdr}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -483,7 +465,7 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                     <button
                       type="button"
                       onClick={() => setCalcBasicBasis('ctc')}
-                      className={`rounded-md px-2.5 py-0.5 text-[10px] font-bold cursor-pointer ${
+                      className={`rounded-lg px-2.5 py-0.5 text-[10px] font-bold cursor-pointer ${
                         calcBasicBasis === 'ctc' ? 'bg-indigo-600 text-white' : muted
                       }`}
                     >
@@ -492,7 +474,7 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                     <button
                       type="button"
                       onClick={() => setCalcBasicBasis('gross')}
-                      className={`rounded-md px-2.5 py-0.5 text-[10px] font-bold cursor-pointer ${
+                      className={`rounded-lg px-2.5 py-0.5 text-[10px] font-bold cursor-pointer ${
                         calcBasicBasis === 'gross' ? 'bg-indigo-600 text-white' : muted
                       }`}
                     >
@@ -500,7 +482,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                     </button>
                   </div>
                 </div>
-
                 <div className="flex items-center justify-between">
                   <span className={muted}>
                     Target Basic: <strong className="font-mono text-indigo-400">{calcBasicPct}% of {calcBasicBasis.toUpperCase()}</strong>
@@ -509,7 +490,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                     Actual: {calcResult.effectiveBasicPctCtc}% CTC / {calcResult.effectiveBasicPctGross}% Gross
                   </span>
                 </div>
-
                 <div className="flex items-center gap-2.5">
                   <input
                     type="range"
@@ -535,7 +515,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                     <span className="font-mono font-bold text-indigo-400">%</span>
                   </div>
                 </div>
-
                 <div className="space-y-1.5 pb-1.5 border-b border-inherit">
                   <label className="flex items-center gap-2 font-semibold text-emerald-400 cursor-pointer">
                     <input
@@ -554,7 +533,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                     Enforce Mandatory State HRA {stateHraAct ? `(${calcState}: 5% Min)` : '(N/A in State)'}
                   </label>
                 </div>
-
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2.5 pt-1">
                   <label className="flex items-start gap-2 cursor-pointer leading-snug">
                     <input
@@ -580,77 +558,114 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                       <span className={`block text-[10px] ${muted}`}>Uncheck if exempt / age ≥ {rules.regulatoryOps.epsCutoffAge}</span>
                     </span>
                   </label>
-                  <label className="flex items-start gap-2 cursor-pointer leading-snug">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 shrink-0"
-                      checked={calcConveyanceExcl}
-                      onChange={(e) => setCalcConveyanceExcl(e.target.checked)}
-                    />
-                    <span>Conveyance ₹1,600 (ESIC Excl.)</span>
-                  </label>
-                  <label className="flex items-start gap-2 cursor-pointer leading-snug">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 shrink-0"
-                      checked={calcIncludeBonus}
-                      onChange={(e) => setCalcIncludeBonus(e.target.checked)}
-                    />
-                    <span>+ Monthly Bonus ({rules.statutory.bonusMinRatePct}%)</span>
-                  </label>
-                  <label className="flex items-start gap-2 cursor-pointer leading-snug">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 shrink-0"
-                      checked={calcIncludeGratuity}
-                      onChange={(e) => setCalcIncludeGratuity(e.target.checked)}
-                    />
-                    <span>+ Provisional Gratuity ({rules.statutory.gratuityMonthlyRatePct}%)</span>
-                  </label>
-                  <label className="flex items-start gap-2 cursor-pointer leading-snug">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 shrink-0"
-                      checked={calcExGratia}
-                      onChange={(e) => setCalcExGratia(e.target.checked)}
-                    />
-                    <span>Ex-Gratia 8.33% (&gt;₹21k Basic)</span>
-                  </label>
-                  <label className="flex items-start gap-2 cursor-pointer leading-snug">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 shrink-0"
-                      checked={calcIsIw}
-                      onChange={(e) => setCalcIsIw(e.target.checked)}
-                    />
-                    <span>Intl. Worker (Uncapped PF)</span>
-                  </label>
-                  <label className="flex items-start gap-2 cursor-pointer leading-snug">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 shrink-0"
-                      checked={calcIsPwd}
-                      onChange={(e) => setCalcIsPwd(e.target.checked)}
-                    />
-                    <span>PwD (ESIC Cap ₹25,000)</span>
-                  </label>
                 </div>
-
-                <div className={`flex items-center justify-between gap-2 border-t pt-2.5 ${bdr}`}>
-                  <div>
-                    <span className="font-bold">Voluntary PF (VPF %)</span>
-                    <span className={`ml-1.5 text-[10px] ${muted}`}>Optional employee contribution (0–100%)</span>
-                  </div>
-                  <NumberInput
-                    min={0}
-                    max={100}
-                    value={calcVpfPct}
-                    onValueChange={(v) => setCalcVpfPct(Math.min(100, Math.max(0, v)))}
-                    className={`w-20 rounded-lg border px-2 py-1 font-mono font-bold text-center apx-tabular ${inp}`}
-                  />
-                </div>
+                {(() => {
+                  const advActiveCount = [
+                    calcConveyanceExcl,
+                    calcIncludeBonus,
+                    calcIncludeGratuity,
+                    calcExGratia,
+                    calcIsIw,
+                    calcIsPwd,
+                    calcVpfPct > 0,
+                  ].filter(Boolean).length;
+                  return (
+                    <div className={`border-t pt-2.5 space-y-2.5 ${bdr}`}>
+                      <button
+                        type="button"
+                        onClick={() => setAdvancedOpen((v) => !v)}
+                        aria-expanded={advancedOpen}
+                        className="w-full flex items-center justify-between gap-2 text-left text-[11px] font-bold text-indigo-400 hover:underline cursor-pointer"
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <span>Advanced Statutory Options (Bonus, Gratuity, VPF, IW, PwD)</span>
+                          {advActiveCount > 0 && (
+                            <span className="rounded-full bg-indigo-500/20 px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-indigo-300">
+                              {advActiveCount} active
+                            </span>
+                          )}
+                        </span>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 transition-transform ${advancedOpen ? 'rotate-180' : ''}`}
+                        />
+                      </button>
+                      {advancedOpen && (
+                        <div className="space-y-2.5 pt-1">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2.5">
+                            <label className="flex items-start gap-2 cursor-pointer leading-snug">
+                              <input
+                                type="checkbox"
+                                className="mt-0.5 shrink-0"
+                                checked={calcConveyanceExcl}
+                                onChange={(e) => setCalcConveyanceExcl(e.target.checked)}
+                              />
+                              <span>Conveyance ₹1,600 (ESIC Excl.)</span>
+                            </label>
+                            <label className="flex items-start gap-2 cursor-pointer leading-snug">
+                              <input
+                                type="checkbox"
+                                className="mt-0.5 shrink-0"
+                                checked={calcIncludeBonus}
+                                onChange={(e) => setCalcIncludeBonus(e.target.checked)}
+                              />
+                              <span>+ Monthly Bonus ({rules.statutory.bonusMinRatePct}%)</span>
+                            </label>
+                            <label className="flex items-start gap-2 cursor-pointer leading-snug">
+                              <input
+                                type="checkbox"
+                                className="mt-0.5 shrink-0"
+                                checked={calcIncludeGratuity}
+                                onChange={(e) => setCalcIncludeGratuity(e.target.checked)}
+                              />
+                              <span>+ Provisional Gratuity ({rules.statutory.gratuityMonthlyRatePct}%)</span>
+                            </label>
+                            <label className="flex items-start gap-2 cursor-pointer leading-snug">
+                              <input
+                                type="checkbox"
+                                className="mt-0.5 shrink-0"
+                                checked={calcExGratia}
+                                onChange={(e) => setCalcExGratia(e.target.checked)}
+                              />
+                              <span>Ex-Gratia 8.33% (&gt;₹21k Basic)</span>
+                            </label>
+                            <label className="flex items-start gap-2 cursor-pointer leading-snug">
+                              <input
+                                type="checkbox"
+                                className="mt-0.5 shrink-0"
+                                checked={calcIsIw}
+                                onChange={(e) => setCalcIsIw(e.target.checked)}
+                              />
+                              <span>Intl. Worker (Uncapped PF)</span>
+                            </label>
+                            <label className="flex items-start gap-2 cursor-pointer leading-snug">
+                              <input
+                                type="checkbox"
+                                className="mt-0.5 shrink-0"
+                                checked={calcIsPwd}
+                                onChange={(e) => setCalcIsPwd(e.target.checked)}
+                              />
+                              <span>PwD (ESIC Cap ₹25,000)</span>
+                            </label>
+                          </div>
+                          <div className={`flex items-center justify-between gap-2 border-t pt-2.5 ${bdr}`}>
+                            <div>
+                              <span className="font-bold">Voluntary PF (VPF %)</span>
+                              <span className={`ml-1.5 text-[10px] ${muted}`}>Optional employee contribution (0–100%)</span>
+                            </div>
+                            <NumberInput
+                              min={0}
+                              max={100}
+                              value={calcVpfPct}
+                              onValueChange={(v) => setCalcVpfPct(Math.min(100, Math.max(0, v)))}
+                              className={`w-20 rounded-lg border px-2 py-1 font-mono font-bold text-center apx-tabular ${inp}`}
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
-
               <div className="rounded-xl border border-fuchsia-500/30 bg-fuchsia-500/10 p-3 text-xs flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="font-bold text-fuchsia-300">
@@ -665,7 +680,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                 </span>
               </div>
             </div>
-
             {/* RIGHT PANEL: LIVE BREAKUP, GUARDRAILS & MARGIN-MASKED BILL RATE */}
             <div className="xl:col-span-7 space-y-4">
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -712,7 +726,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                   </div>
                 )}
               </div>
-
               {calcResult.belowMinWage && (
                 <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300 font-semibold flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-2">
@@ -734,7 +747,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                   </button>
                 </div>
               )}
-
               {calcResult.belowMandatoryHra && stateHraAct && (
                 <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-300 font-semibold flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-2">
@@ -755,7 +767,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                   </button>
                 </div>
               )}
-
               {isBelow51Ctc && (
                 <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-300 font-semibold flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-2">
@@ -774,14 +785,12 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                   </button>
                 </div>
               )}
-
               {calcResult.cliffWarning && (
                 <div className="rounded-xl border border-cyan-500/40 bg-cyan-500/10 p-3 text-xs text-cyan-300 font-semibold flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 text-cyan-400 shrink-0" />
                   {calcResult.cliffWarning}
                 </div>
               )}
-
               <div className={`rounded-2xl border overflow-hidden ${card}`}>
                 <div className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b ${bdr}`}>
                   <div className="flex flex-wrap items-center gap-2">
@@ -848,10 +857,8 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                     >
                       <Scale className="w-3 h-3" /> {compareOpen ? 'Hide Compare' : 'Compare A vs B'}
                     </button>
-
                   </div>
                 </div>
-
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs font-mono apx-tabular">
                     <thead className={`border-b font-sans ${bdr} ${muted}`}>
@@ -991,12 +998,11 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                           <tr key={cc.id}><td className="px-4 py-2 font-sans">{cc.name}</td><td className="px-3 py-2 text-right">{inr(cc.amount)}</td><td className="px-4 py-2 text-right">{inr(cc.amount * 12)}</td></tr>
                         ))
                       )}
-                      <tr className="bg-slate-800/30 font-extrabold">
+                      <tr className={`${dark ? 'bg-slate-800/30' : 'bg-slate-100'} font-extrabold`}>
                         <td className="px-4 py-2.5 font-sans">Total Monthly Gross (A) • Statutory Wage u/s 2(y) incl. ER PF: {inr(p.statutoryWage)}</td>
                         <td className="px-3 py-2.5 text-right">{inr(p.earnedGross)}</td>
                         <td className="px-4 py-2.5 text-right">{inr(p.earnedGross * 12)}</td>
                       </tr>
-
                       <tr className="text-rose-300"><td className="px-4 py-2 font-sans">Less: Employee EPF (12% on {inr(p.pfWage)} • Cap {inr(p.pfCeilingApplied)})</td><td className="px-3 py-2 text-right">-{inr(p.epfEmployee)}</td><td className="px-4 py-2 text-right">-{inr(p.epfEmployee * 12)}</td></tr>
                       <tr className="text-rose-300"><td className="px-4 py-2 font-sans">Less: Voluntary PF (VPF {calcVpfPct}% on {inr(p.pfWage)})</td><td className="px-3 py-2 text-right">-{inr(p.vpfEmployee ?? 0)}</td><td className="px-4 py-2 text-right">-{inr((p.vpfEmployee ?? 0) * 12)}</td></tr>
                       <tr className="text-rose-300"><td className="px-4 py-2 font-sans">Less: Employee ESIC (0.75% on {inr(p.esicWage)}{p.esicEmployee === 0 ? ' — N/A' : ''})</td><td className="px-3 py-2 text-right">-{inr(p.esicEmployee)}</td><td className="px-4 py-2 text-right">-{inr(p.esicEmployee * 12)}</td></tr>
@@ -1013,7 +1019,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                         <td className="px-3 py-2.5 text-right">{inr(p.netTakeHome)}</td>
                         <td className="px-4 py-2.5 text-right">{inr(p.netTakeHome * 12)}</td>
                       </tr>
-
                       <tr><td className="px-4 py-2 font-sans">Employer EPS (Pension {rules.statutory.epsRatePct}% on {inr(p.epsWage)})</td><td className="px-3 py-2 text-right">{inr(p.epsEmployer)}</td><td className="px-4 py-2 text-right">{inr(p.epsEmployer * 12)}</td></tr>
                       <tr><td className="px-4 py-2 font-sans">Employer EPF Differential (Balance of 12% ER EPF)</td><td className="px-3 py-2 text-right">{inr(p.epfDiffEmployer)}</td><td className="px-4 py-2 text-right">{inr(p.epfDiffEmployer * 12)}</td></tr>
                       <tr><td className="px-4 py-2 font-sans">Employer EDLI &amp; Admin Charges (1% on {inr(p.edliWage)})</td><td className="px-3 py-2 text-right">{inr(p.edliAndAdmin)}</td><td className="px-4 py-2 text-right">{inr(p.edliAndAdmin * 12)}</td></tr>
@@ -1027,7 +1032,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                         <td className="px-3 py-2.5 text-right">{inr(calcResult.effectiveEmployerCtc)}</td>
                         <td className="px-4 py-2.5 text-right">{inr(calcResult.effectiveEmployerCtc * 12)}</td>
                       </tr>
-
                       {canSeeMargins && (
                         <>
                           <tr><td className="px-4 py-2 font-sans text-indigo-300">Agency Service Fee ({calcResult.serviceFeeLabel})</td><td className="px-3 py-2 text-right text-indigo-300">{inr(calcResult.agencyServiceFee)}</td><td className="px-4 py-2 text-right text-indigo-300">{inr(calcResult.agencyServiceFee * 12)}</td></tr>
@@ -1044,7 +1048,6 @@ export const SalaryCalculatorPanel: React.FC<{ dark: boolean; lockedClientId?: s
                   </table>
                 </div>
               </div>
-
               {compareOpen && scenarioBResult && (
                 <div className={`rounded-2xl border p-4 space-y-3 ${card}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">

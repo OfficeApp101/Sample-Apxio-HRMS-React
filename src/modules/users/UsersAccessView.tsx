@@ -33,7 +33,9 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const {
     users,
     activeUser,
+    impersonatedByUserId,
     setActiveUserId,
+    exitImpersonation,
     clients,
     candidates,
     flags,
@@ -48,6 +50,11 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const { card, bdr, muted, inp } = getThemeClasses(dark);
   const canAddExternalUser = isSuperAdmin(activeUser);
   const canCreateCoreUser = canAddExternalUser || activeUser.role === 'HR Head';
+  const canManageUser = (target: UserAccount): boolean => {
+    if (isSuperAdmin(activeUser)) return true;
+    if (activeUser.role === 'HR Head' && target.role !== 'Super Admin') return true;
+    return false;
+  };
   const activeCoreMembers = useMemo(
     () => coreTeamStaff.filter((m) => m.status !== 'Exited' && m.fullName.trim().length > 0),
     [coreTeamStaff]
@@ -186,6 +193,26 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
         )}
       </div>
 
+      {/* Active Audited Impersonation Banner (Phase F3) */}
+      {impersonatedByUserId && (
+        <div className="rounded-2xl border border-amber-500/45 bg-amber-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2 text-amber-200">
+            <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>
+              <strong>Audited View-As Session Active:</strong> Previewing as{' '}
+              <strong>{activeUser.fullName}</strong> ({activeUser.role}). All actions record your Super Admin ID in the audit trail.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={exitImpersonation}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 px-3.5 py-1.5 font-bold text-white cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> Exit Preview
+          </button>
+        </div>
+      )}
+
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard label="Active Staff Accounts" value={`${activeCount}`} sub={`${users.length} total accounts`} accent="text-emerald-400" cardCls={card} mutedCls={muted} />
@@ -244,7 +271,9 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
             <tbody className={`divide-y ${dark ? 'divide-slate-800/50' : 'divide-slate-200'}`}>
               {filteredUsers.map((u) => {
                 const eff = getEffectivePermissions(u);
-                const atsOwned = candidates.filter((c) => c.recruiterName === u.fullName).length;
+                const atsOwned = candidates.filter(
+                  (c) => c.recruiterUserId === u.id || (!c.recruiterUserId && c.recruiterName === u.fullName)
+                ).length;
                 const openFlags = flags.filter(
                   (f) =>
                     (f.raisedByUserId === u.id || f.assignedToUserId === u.id) &&
@@ -304,59 +333,63 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     </td>
                     <td className="px-4 py-3.5 text-right">
                       <div className="inline-flex flex-wrap justify-end items-center gap-1.5">
-                        {u.status === 'Active' && !isCurrent && (
+                        {isSuperAdmin(activeUser) && u.status === 'Active' && !isCurrent && (
                           <button
                             type="button"
                             onClick={() => setActiveUserId(u.id)}
                             className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 px-2 py-1 text-[10px] font-bold text-emerald-400 cursor-pointer"
-                            title="Preview app as this user"
+                            title="Super Admin: Preview app as this user"
                           >
                             <UserCheck className="w-3 h-3" /> Preview
                           </button>
                         )}
-                        {u.status !== 'Archived' ? (
-                          <>
+                        {canManageUser(u) ? (
+                          u.status !== 'Archived' ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(u)}
+                                className="rounded-lg bg-indigo-600 hover:bg-indigo-500 p-1.5 text-white cursor-pointer"
+                                title="Edit Role, Scope & Permission Overrides"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => toggleSuspendUser(u.id)}
+                                className={`rounded-lg p-1.5 cursor-pointer ${
+                                  u.status === 'Active'
+                                    ? 'bg-amber-500/15 text-amber-400 hover:bg-amber-500/25'
+                                    : 'bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25'
+                                }`}
+                                title={u.status === 'Active' ? 'Suspend User' : 'Reactivate User'}
+                              >
+                                {u.status === 'Active' ? (
+                                  <PauseCircle className="w-3.5 h-3.5" />
+                                ) : (
+                                  <PlayCircle className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openDeleteDialog(u)}
+                                className="rounded-lg bg-rose-500/15 hover:bg-rose-500/25 p-1.5 text-rose-400 cursor-pointer"
+                                title="Safe Delete / Handover & Archive"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          ) : (
                             <button
                               type="button"
-                              onClick={() => openEditModal(u)}
-                              className="rounded-lg bg-indigo-600 hover:bg-indigo-500 p-1.5 text-white cursor-pointer"
-                              title="Edit Role, Scope & Permission Overrides"
+                              onClick={() => restoreUser(u.id)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 px-2.5 py-1 text-[11px] font-bold text-indigo-400 cursor-pointer"
                             >
-                              <Edit3 className="w-3.5 h-3.5" />
+                              <RotateCcw className="w-3 h-3" /> Restore
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => toggleSuspendUser(u.id)}
-                              className={`rounded-lg p-1.5 cursor-pointer ${
-                                u.status === 'Active'
-                                  ? 'bg-amber-500/15 text-amber-400 hover:bg-amber-500/25'
-                                  : 'bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25'
-                              }`}
-                              title={u.status === 'Active' ? 'Suspend User' : 'Reactivate User'}
-                            >
-                              {u.status === 'Active' ? (
-                                <PauseCircle className="w-3.5 h-3.5" />
-                              ) : (
-                                <PlayCircle className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openDeleteDialog(u)}
-                              className="rounded-lg bg-rose-500/15 hover:bg-rose-500/25 p-1.5 text-rose-400 cursor-pointer"
-                              title="Safe Delete / Handover & Archive"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </>
+                          )
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => restoreUser(u.id)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 px-2.5 py-1 text-[11px] font-bold text-indigo-400 cursor-pointer"
-                          >
-                            <RotateCcw className="w-3 h-3" /> Restore
-                          </button>
+                          <span className={`text-[10px] ${muted}`}>View Only</span>
                         )}
                       </div>
                     </td>
@@ -636,11 +669,15 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
       {/* SAFE DELETE & MANDATORY HANDOVER MODAL */}
       {deleteModal && (() => {
         const u = deleteModal.user;
-        const ownedCands = candidates.filter((c) => c.recruiterName === u.fullName).length;
+        const ownedCands = candidates.filter(
+          (c) => c.recruiterUserId === u.id || (!c.recruiterUserId && c.recruiterName === u.fullName)
+        ).length;
         const ownedFlags = flags.filter(
           (f) => f.raisedByUserId === u.id || f.assignedToUserId === u.id
         ).length;
-        const hasAudit = auditLogs.some((a) => a.actor === u.fullName);
+        const hasAudit = auditLogs.some(
+          (a) => a.actorUserId === u.id || (!a.actorUserId && a.actor === u.fullName)
+        );
         const needsHandover = ownedCands > 0 || ownedFlags > 0 || hasAudit;
         const eligibleTargets = users.filter((x) => x.id !== u.id && x.status === 'Active');
 
@@ -714,4 +751,3 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
     </>
   );
 };
-

@@ -3,12 +3,9 @@
 // Zero secrets in frontend: every provider proxies via VITE_API_BASE_URL
 // Degrades gracefully to local CSV/Clickwrap/IndexedDB when offline/unconfigured
 // ============================================================================
-
 import type { ApiResult } from '../types/api.types';
 import { storageRepo } from './storageRepository';
-
 export const API_HUB_STORAGE_KEY = 'apxio_api_connectors_v1';
-
 export type ConnectorCategory =
   | 'Backend & DB'
   | 'Vault Storage'
@@ -20,9 +17,7 @@ export type ConnectorCategory =
   | 'BGV / EPFO'
   | 'Aadhaar eSign'
   | 'Payouts';
-
 export type ConnectorMode = 'Sandbox' | 'Live';
-
 export interface ConnectorConfig {
   id: string;
   name: string;
@@ -46,7 +41,6 @@ export interface ConnectorConfig {
   /** Recent test ping history entries */
   pingLog?: Array<{ at: string; ok: boolean; detail: string }>;
 }
-
 export const DEFAULT_CONNECTORS: ConnectorConfig[] = [
   {
     id: 'conn-backend',
@@ -179,7 +173,6 @@ export const DEFAULT_CONNECTORS: ConnectorConfig[] = [
     lastStatus: 'Ready',
   },
 ];
-
 export const loadConnectorConfigs = (): ConnectorConfig[] => {
   const saved = storageRepo.getJson<Partial<ConnectorConfig>[]>(API_HUB_STORAGE_KEY, []);
   if (!Array.isArray(saved) || saved.length === 0) return DEFAULT_CONNECTORS;
@@ -194,15 +187,30 @@ export const loadConnectorConfigs = (): ConnectorConfig[] => {
       mode: prev.mode === 'Live' ? 'Live' : 'Sandbox',
       lastTestedAt: typeof prev.lastTestedAt === 'string' ? prev.lastTestedAt : def.lastTestedAt,
       lastStatus: prev.lastStatus ?? def.lastStatus,
+      extraFields:
+        prev.extraFields && typeof prev.extraFields === 'object'
+          ? { ...(def.extraFields ?? {}), ...prev.extraFields }
+          : def.extraFields,
+      templateMap:
+        prev.templateMap && typeof prev.templateMap === 'object'
+          ? { ...(def.templateMap ?? {}), ...prev.templateMap }
+          : def.templateMap,
+      dailyRateCap:
+        typeof prev.dailyRateCap === 'number' && Number.isFinite(prev.dailyRateCap)
+          ? prev.dailyRateCap
+          : def.dailyRateCap,
+      secretConfiguredInVault:
+        typeof prev.secretConfiguredInVault === 'boolean'
+          ? prev.secretConfiguredInVault
+          : def.secretConfiguredInVault,
+      pingLog: Array.isArray(prev.pingLog) ? prev.pingLog.slice(0, 10) : def.pingLog,
     };
   });
 };
-
 export const isConnectorEnabled = (connectorId: string): boolean => {
   const found = loadConnectorConfigs().find((c) => c.id === connectorId);
   return Boolean(found?.enabled);
 };
-
 export const getBackendEnvTemplate = (): string =>
   [
     '# ==========================================================================',
@@ -250,11 +258,9 @@ export const getBackendEnvTemplate = (): string =>
     'PAYOUT_KEY_SECRET=',
     'PAYOUT_WEBHOOK_SECRET=',
   ].join('\n');
-
 // ============================================================================
 // TYPED REQUEST / RESPONSE CONTRACTS
 // ============================================================================
-
 export interface EmailMessageRequest {
   to: string;
   subject: string;
@@ -262,25 +268,21 @@ export interface EmailMessageRequest {
   bodyHtml?: string;
   attachmentName?: string;
 }
-
 export interface WhatsAppMessageRequest {
   phoneE164: string;
   templateName: string;
   variables: string[];
 }
-
 export interface SmsMessageRequest {
   phoneE164: string;
   dltTemplateId: string;
   message: string;
 }
-
 export interface KycVerificationRequest {
   kind: 'PAN' | 'GSTIN' | 'BANK_PENNY_DROP' | 'AADHAAR_OKYC' | 'UAN' | 'UAN_HISTORY';
   identifier: string;
   secondaryIdentifier?: string;
 }
-
 export interface KycVerificationResponse {
   verified: boolean;
   registeredName?: string;
@@ -288,7 +290,6 @@ export interface KycVerificationResponse {
   employmentCount?: number;
   overlapDetected?: boolean;
 }
-
 export interface PresignedUrlRequest {
   entityId: string;
   docKey: string;
@@ -296,13 +297,11 @@ export interface PresignedUrlRequest {
   contentType: string;
   sizeBytes: number;
 }
-
 export interface PresignedUrlResponse {
   uploadUrl: string;
   objectKey: string;
   expiresInSeconds: number;
 }
-
 export interface AadhaarESignRequest {
   memberId: string;
   signerName: string;
@@ -312,13 +311,11 @@ export interface AadhaarESignRequest {
   documentHash: string;
   mode: 'aadhaar_esign' | 'standard_esign';
 }
-
 export interface AadhaarESignResponse {
   requestId: string;
   signingUrl: string;
   status: 'INITIATED' | 'SIGNED' | 'EXPIRED' | 'REJECTED';
 }
-
 export interface PayoutBatchItem {
   empCode: string;
   beneficiaryName: string;
@@ -328,74 +325,59 @@ export interface PayoutBatchItem {
   mode: 'NEFT' | 'IMPS' | 'RTGS' | 'UPI';
   narration: string;
 }
-
 export interface PayoutBatchRequest {
   cycle: string;
   batchRef: string;
   dryRun?: boolean;
   items: PayoutBatchItem[];
 }
-
 export interface PayoutBatchResponse {
   batchId: string;
   acceptedCount: number;
   totalAmountInr: number;
   status: 'DRY_RUN_OK' | 'QUEUED' | 'PROCESSING' | 'COMPLETED';
 }
-
 export interface BackendHealthResponse {
   status: 'ok' | 'degraded';
   database: 'connected' | 'disconnected';
   serverTimeIso: string;
 }
-
 export interface DeliveryReceipt {
   messageId: string;
   acceptedAtIso: string;
 }
-
 export interface IEmailProvider {
   send(req: EmailMessageRequest): Promise<ApiResult<DeliveryReceipt>>;
 }
-
 export interface IWhatsAppProvider {
   send(req: WhatsAppMessageRequest): Promise<ApiResult<DeliveryReceipt>>;
 }
-
 export interface ISmsProvider {
   send(req: SmsMessageRequest): Promise<ApiResult<DeliveryReceipt>>;
 }
-
 export interface IKycVerificationProvider {
   verify(req: KycVerificationRequest): Promise<ApiResult<KycVerificationResponse>>;
 }
-
 export interface IVaultStorageProvider {
   getPresignedUploadUrl(req: PresignedUrlRequest): Promise<ApiResult<PresignedUrlResponse>>;
   getPresignedDownloadUrl(objectKey: string): Promise<ApiResult<{ downloadUrl: string; expiresInSeconds: number }>>;
 }
-
 export interface IESignProvider {
   initiate(req: AadhaarESignRequest): Promise<ApiResult<AadhaarESignResponse>>;
   getStatus(requestId: string): Promise<ApiResult<AadhaarESignResponse>>;
 }
-
 export interface IPayoutProvider {
   disburseBatch(req: PayoutBatchRequest): Promise<ApiResult<PayoutBatchResponse>>;
   getBatchStatus(batchId: string): Promise<ApiResult<PayoutBatchResponse>>;
 }
-
 export interface IBackendHealthProvider {
   ping(): Promise<ApiResult<BackendHealthResponse>>;
 }
-
 const readEnv = (key: string): string => {
   const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
   return (env?.[key] ?? '').trim();
 };
-
 export const getIntegrationBaseUrl = (): string => readEnv('VITE_API_BASE_URL');
-
 const requestIntegration = async <TRes>(
   method: 'GET' | 'POST',
   path: string,
@@ -411,7 +393,6 @@ const requestIntegration = async <TRes>(
       },
     };
   }
-
   try {
     const res = await fetch(`${baseUrl.replace(/\/+$/, '')}${path}`, {
       method,
@@ -440,11 +421,9 @@ const requestIntegration = async <TRes>(
     };
   }
 };
-
 export const backendHealthProvider: IBackendHealthProvider = {
   ping: () => requestIntegration<BackendHealthResponse>('GET', '/health'),
 };
-
 export const vaultStorageProvider: IVaultStorageProvider = {
   getPresignedUploadUrl: (req) =>
     requestIntegration<PresignedUrlResponse>('POST', '/integrations/storage/presign-upload', req),
@@ -455,29 +434,23 @@ export const vaultStorageProvider: IVaultStorageProvider = {
       { objectKey }
     ),
 };
-
 export const emailProvider: IEmailProvider = {
   send: (req) => requestIntegration<DeliveryReceipt>('POST', '/integrations/email/send', req),
 };
-
 export const whatsAppProvider: IWhatsAppProvider = {
   send: (req) => requestIntegration<DeliveryReceipt>('POST', '/integrations/whatsapp/send', req),
 };
-
 export const smsProvider: ISmsProvider = {
   send: (req) => requestIntegration<DeliveryReceipt>('POST', '/integrations/sms/send', req),
 };
-
 export const kycVerificationProvider: IKycVerificationProvider = {
   verify: (req) => requestIntegration<KycVerificationResponse>('POST', '/integrations/kyc/verify', req),
 };
-
 export const eSignProvider: IESignProvider = {
   initiate: (req) => requestIntegration<AadhaarESignResponse>('POST', '/integrations/esign/initiate', req),
   getStatus: (requestId) =>
     requestIntegration<AadhaarESignResponse>('GET', `/integrations/esign/status/${encodeURIComponent(requestId)}`),
 };
-
 export const payoutProvider: IPayoutProvider = {
   disburseBatch: (req) => requestIntegration<PayoutBatchResponse>('POST', '/integrations/payouts/disburse', req),
   getBatchStatus: (batchId) =>

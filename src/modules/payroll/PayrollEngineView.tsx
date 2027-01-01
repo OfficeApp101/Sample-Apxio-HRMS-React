@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   CheckCircle2,
   GitCommitHorizontal,
   RotateCcw,
@@ -8,7 +7,6 @@ import {
   ChevronRight,
   Download,
   FileSpreadsheet,
-  Flag,
   Layers,
   Lock,
   PauseCircle,
@@ -19,7 +17,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
-  Trash2,
   Unlock,
   Upload,
   Wallet,
@@ -44,8 +41,11 @@ import {
   parseCycle,
 } from '../../config/statutory.config';
 import { downloadFile, inr } from '../../engine/formatters';
+import { getInvoiceWorkflowStage } from '../../engine/billing.engine';
 import { computePayroll, resolveCycleAssociate } from '../../engine/payroll.engine';
-import { scanPayrollAnomalies } from '../../engine/anomalyRadar.engine';
+import { ClientLockManagerModal } from './ClientLockManagerModal';
+import { PrePayrollExceptionGateModal } from './PrePayrollExceptionGateModal';
+import { AdvisorPayoutsPanel } from './AdvisorPayoutsPanel';
 import { buildPayslipText } from '../../engine/documents.engine';
 import { buildBrandedPayslipHtml, openBrandedPrintWindow } from '../../engine/brandedPrint.engine';
 import {
@@ -81,10 +81,10 @@ import { getLeaveTypeMeta, useLeaveRequests } from '../../services/approvals.sto
 import { NumberInput } from '../../components/ui/NumberInput';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { SmartBulkUploadModal } from '../../components/ui/SmartBulkUploadModal';
-import { isCoreTeamApprover, canApproveEntity } from '../../config/rbac.config';
+import { isCoreTeamApprover } from '../../config/rbac.config';
 import { CoreTeamPayrollPanel } from '../coreTeam/CoreTeamPayrollPanel';
 import { useConsultants } from '../../services/consultants.store';
-import { buildConsultantPayoutCsv, computeConsultantPayout } from '../../engine/internalAndConsultant.engine';
+import { computeConsultantPayout } from '../../engine/internalAndConsultant.engine';
 import {
   PAYROLL_BULK_SCHEMA,
   parseBoolCell,
@@ -143,7 +143,7 @@ export const PayrollEngineView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const { card, bdr, muted, inp } = getThemeClasses(dark);
 
   const [payoutScope, setPayoutScope] = useState<'associates' | 'coreTeam' | 'advisors'>('associates');
-  const { advisors, invoices: advisorInvoices, updateBundle: updateConsultants } = useConsultants();
+  const { advisors } = useConsultants();
   const [tab, setTab] = useState<
     'register' | 'timesheets' | 'daily' | 'leaves' | 'formxx' | 'advances' | 'tax' | 'variance'
   >('register');
@@ -206,12 +206,8 @@ export const PayrollEngineView: React.FC<{ dark: boolean }> = ({ dark }) => {
     allowOverride: boolean;
   }>({ open: false, targetClientId: 'ALL', allowOverride: false });
 
-  // Enterprise-Scale Client Lock Manager Modal (supports 2,500+ clients cleanly)
+  // Enterprise-Scale Client Lock Manager Modal (extracted to ClientLockManagerModal.tsx)
   const [lockMgrOpen, setLockMgrOpen] = useState(false);
-  const [lockMgrSearch, setLockMgrSearch] = useState('');
-  const [lockMgrStatusFilter, setLockMgrStatusFilter] = useState<'ALL' | 'Draft' | 'Verified' | 'Locked'>('ALL');
-  const [lockMgrPage, setLockMgrPage] = useState(1);
-  const [lockMgrSelectedIds, setLockMgrSelectedIds] = useState<string[]>([]);
 
   // Salary Advance / Field Imprest Modal State
   const [advModalOpen, setAdvModalOpen] = useState(false);
@@ -257,23 +253,16 @@ export const PayrollEngineView: React.FC<{ dark: boolean }> = ({ dark }) => {
     return { total: clients.length, locked, verified, draft };
   }, [clients, getClientCycleStatus]);
 
-  const filteredLockClients = useMemo(() => {
-    const q = lockMgrSearch.trim().toLowerCase();
-    return clients.filter((c) => {
-      const st = getClientCycleStatus(c.id);
-      if (lockMgrStatusFilter !== 'ALL' && st !== lockMgrStatusFilter) return false;
-      if (!q) return true;
-      return `${c.name} ${c.clientCode ?? ''} ${c.state} ${c.gstin}`.toLowerCase().includes(q);
+  // Precomputed O(1) client headcount map (eliminates O(N*M) filter loops across 2,500+ clients)
+  const headcountByClientId = useMemo(() => {
+    const map = new Map<string, number>();
+    resolvedAssociates.forEach((a) => {
+      if (a.status !== 'Pre-Joining') {
+        map.set(a.clientId, (map.get(a.clientId) ?? 0) + 1);
+      }
     });
-  }, [clients, getClientCycleStatus, lockMgrSearch, lockMgrStatusFilter]);
-
-  const LOCK_MGR_PAGE_SIZE = 20;
-  const lockMgrTotalPages = Math.max(1, Math.ceil(filteredLockClients.length / LOCK_MGR_PAGE_SIZE));
-  const safeLockMgrPage = Math.min(lockMgrPage, lockMgrTotalPages);
-  const pagedLockClients = filteredLockClients.slice(
-    (safeLockMgrPage - 1) * LOCK_MGR_PAGE_SIZE,
-    safeLockMgrPage * LOCK_MGR_PAGE_SIZE
-  );
+    return map;
+  }, [resolvedAssociates]);
 
   // Auto-generate 5 standard monthly statutory challan placeholders for activeCycle
   const syncCycleComplianceChallans = (silent = false): number => {
@@ -362,31 +351,41 @@ export const PayrollEngineView: React.FC<{ dark: boolean }> = ({ dark }) => {
     ];
 
     const missing: ComplianceFiling[] = [];
+    const pendingUpdates = new Map<string, number>();
     templates.forEach(({ matchKey, item }) => {
       if (item.amount <= 0 && matchKey === 'lwf') return;
-      const alreadyExists = compliance.some(
+      const existing = compliance.find(
         (c) =>
           c.act.toLowerCase().includes(cycleLower) && c.act.toLowerCase().includes(matchKey)
       );
-      if (!alreadyExists) missing.push(item);
+      if (!existing) {
+        missing.push(item);
+      } else if (existing.status === 'Pending' && existing.amount !== item.amount) {
+        pendingUpdates.set(existing.id, item.amount);
+      }
     });
 
-    if (missing.length > 0) {
-      setCompliance((prev) => [...missing, ...prev]);
+    if (missing.length > 0 || pendingUpdates.size > 0) {
+      setCompliance((prev) => [
+        ...missing,
+        ...prev.map((c) =>
+          pendingUpdates.has(c.id) ? { ...c, amount: pendingUpdates.get(c.id)! } : c
+        ),
+      ]);
       logAudit(
         activeUser.fullName,
-        `Auto-generated ${missing.length} statutory challan placeholder(s) for ${activeCycle}`
+        `Synced statutory challans for ${activeCycle}: ${missing.length} created, ${pendingUpdates.size} pending updated`
       );
       if (!silent) {
         toast(
           'Cycle Challans Synced',
-          `Created ${missing.length} statutory filing row(s) for ${activeCycle} in Compliance Hub.`
+          `Created ${missing.length} • Updated ${pendingUpdates.size} pending filing row(s) for ${activeCycle}.`
         );
       }
     } else if (!silent) {
-      toast('Challans Already Synced', `All statutory challan rows for ${activeCycle} already exist.`);
+      toast('Challans Up to Date', `All statutory challan rows for ${activeCycle} match current payroll.`);
     }
-    return missing.length;
+    return missing.length + pendingUpdates.size;
   };
 
   // Filtered Payroll Rows (Client + Batch + Search)
@@ -685,179 +684,15 @@ export const PayrollEngineView: React.FC<{ dark: boolean }> = ({ dark }) => {
   }
 
   if (payoutScope === 'advisors') {
-    const canApproveAdv = canApproveEntity(activeUser, 'advisor');
-    const isSa = activeUser.role === 'Super Admin';
-    const totRet = advisorPayoutPreviews.reduce((s, p) => s + p.retainerFee, 0);
-    const totTds = advisorPayoutPreviews.reduce((s, p) => s + p.tds194jAmount, 0);
-    const totNet = advisorPayoutPreviews.reduce((s, p) => s + p.netPayable, 0);
-
-    // Detect duplicate non-Rejected invoices for the same advisor in activeCycle
-    const cycleNonRej = advisorInvoices.filter((i) => i.cycle === activeCycle && i.status !== 'Rejected');
-    const seenAdv = new Set<string>();
-    const dupInvIds = new Set<string>();
-    const statusRank = { Paid: 3, Approved: 2, Submitted: 1, Rejected: 0 } as const;
-    const sortedCycle = [...cycleNonRej].sort(
-      (a, b) => (statusRank[b.status] ?? 0) - (statusRank[a.status] ?? 0)
-    );
-    for (const inv of sortedCycle) {
-      if (seenAdv.has(inv.advisorId)) dupInvIds.add(inv.id);
-      else seenAdv.add(inv.advisorId);
-    }
-
     return (
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-extrabold">Payroll &amp; Payouts — Advisor Retainers (194J)</h1>
-            <p className={`text-xs ${muted}`}>
-              Isolated independent consultant payouts for {activeCycle} — TDS u/s 194J &amp; Form 16A (zero EPF/ESIC/Client Billing leak).
-            </p>
-          </div>
-          {renderUnifiedScopeBar()}
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <KpiCard label="Monthly Retainer Pool" value={inr(totRet)} sub={`${advisorPayoutPreviews.length} active advisor(s)`} cardCls={card} mutedCls={muted} />
-          <KpiCard label="TDS u/s 194J" value={inr(totTds)} sub="Quarterly 26Q / Form 16A" accent="text-amber-400" cardCls={card} mutedCls={muted} />
-          <KpiCard label="Net Advisor Payout" value={inr(totNet)} sub="Post-TDS bank NEFT payable" accent="text-emerald-400" cardCls={card} mutedCls={muted} />
-        </div>
-
-        <div className={`rounded-2xl border overflow-hidden ${card}`}>
-          <div className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2 ${bdr}`}>
-            <span className="text-xs font-extrabold text-cyan-400">Advisor Retainer &amp; Invoice Payout Ledger ({activeCycle})</span>
-            <div className="flex flex-wrap items-center gap-2">
-              {dupInvIds.size > 0 && (canApproveAdv || isSa) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    updateConsultants((prev) => ({
-                      ...prev,
-                      invoices: prev.invoices.filter((x) => !dupInvIds.has(x.id)),
-                    }));
-                    toast(
-                      'Duplicate Invoices Cleaned',
-                      `Removed ${dupInvIds.size} duplicate invoice(s) for ${activeCycle} (kept 1 active invoice per advisor).`
-                    );
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" /> Clean {dupInvIds.size} Duplicate{dupInvIds.size === 1 ? '' : 's'}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  const csv = buildConsultantPayoutCsv(advisorPayoutPreviews, activeCycle);
-                  downloadFile(csv.filename, csv.content, 'text/csv;charset=utf-8;');
-                  toast('Advisor Payout CSV Exported', `${advisorPayoutPreviews.length} advisor row(s) downloaded.`);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" /> Export 194J Payout CSV
-              </button>
-            </div>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className={`border-b ${bdr} ${muted}`}>
-                <tr>
-                  <th className="px-4 py-3">Advisor &amp; ID</th>
-                  <th className="px-3 py-3 text-right whitespace-nowrap">Retainer</th>
-                  <th className="px-3 py-3 text-right whitespace-nowrap">GST</th>
-                  <th className="px-3 py-3 text-right whitespace-nowrap">TDS 194J</th>
-                  <th className="px-3 py-3 text-right whitespace-nowrap">Net Payable</th>
-                  <th className="px-4 py-3 text-right">Submitted Invoices ({activeCycle})</th>
-                </tr>
-              </thead>
-              <tbody className={`divide-y ${dark ? 'divide-slate-800/50' : 'divide-slate-200'} font-mono`}>
-                {advisorPayoutPreviews.length === 0 ? (
-                  <tr><td colSpan={6} className={`px-4 py-8 text-center font-sans ${muted}`}>No active advisors registered yet. Add consultants under Workforce &amp; Clients → Advisors.</td></tr>
-                ) : (
-                  advisorPayoutPreviews.map((p) => {
-                    const invs = advisorInvoices.filter((i) => i.advisorId === p.associateId && i.cycle === activeCycle && !dupInvIds.has(i.id));
-                    return (
-                      <tr key={p.associateId} className="align-top">
-                        <td className="px-4 py-3 font-sans">
-                          <div className="font-bold">{p.fullName}</div>
-                          <div className={`font-mono text-[10px] ${muted}`}>{p.empCode} • {p.department}</div>
-                        </td>
-                        <td className="px-3 py-3 text-right whitespace-nowrap">{inr(p.retainerFee)}</td>
-                        <td className="px-3 py-3 text-right whitespace-nowrap">{inr(p.gstAmount)}</td>
-                        <td className="px-3 py-3 text-right whitespace-nowrap text-amber-400">-{inr(p.tds194jAmount)}</td>
-                        <td className="px-3 py-3 text-right whitespace-nowrap font-extrabold text-emerald-400">{inr(p.netPayable)}</td>
-                        <td className="px-4 py-3 text-right font-sans">
-                          {invs.length === 0 ? (
-                            <span className={muted}>No invoice for {activeCycle}</span>
-                          ) : (
-                            <div className="flex flex-col items-end gap-1.5">
-                              {invs.map((inv) => (
-                                <div key={inv.id} className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                                  <span className={`font-mono text-[10px] ${muted}`}>{inv.invoiceNo}</span>
-                                  <StatusPill status={inv.status} />
-                                  {inv.status === 'Submitted' && canApproveAdv && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        updateConsultants((prev) => ({
-                                          ...prev,
-                                          invoices: prev.invoices.map((x) =>
-                                            x.id === inv.id ? { ...x, status: 'Approved' } : x
-                                          ),
-                                        }));
-                                        toast('Advisor Invoice Approved', `${inv.invoiceNo} approved.`);
-                                      }}
-                                      className="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-white cursor-pointer"
-                                    >
-                                      Approve
-                                    </button>
-                                  )}
-                                  {inv.status === 'Approved' && canApproveAdv && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        updateConsultants((prev) => ({
-                                          ...prev,
-                                          invoices: prev.invoices.map((x) =>
-                                            x.id === inv.id ? { ...x, status: 'Paid', paidOn: getTodayIso() } : x
-                                          ),
-                                        }));
-                                        toast('Advisor Invoice Paid', `${inv.invoiceNo} marked Paid.`);
-                                      }}
-                                      className="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-2 py-0.5 text-[10px] font-bold text-white cursor-pointer"
-                                    >
-                                      Mark Paid
-                                    </button>
-                                  )}
-                                  {isSa && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        updateConsultants((prev) => ({
-                                          ...prev,
-                                          invoices: prev.invoices.filter((x) => x.id !== inv.id),
-                                        }));
-                                        toast('Invoice Removed', `Removed ${inv.invoiceNo}.`, 'warning');
-                                      }}
-                                      title="Delete Invoice (Super Admin only)"
-                                      className="rounded-lg bg-rose-500/15 hover:bg-rose-500/25 p-1 text-rose-400 cursor-pointer"
-                                    >
-                                      <Trash2 className="w-3 h-3" />
-                                    </button>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+      <AdvisorPayoutsPanel
+        dark={dark}
+        activeCycle={activeCycle}
+        activeUser={activeUser}
+        advisorPayoutPreviews={advisorPayoutPreviews}
+        headerSlot={renderUnifiedScopeBar()}
+        onToast={toast}
+      />
     );
   }
 
@@ -1045,7 +880,7 @@ export const PayrollEngineView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   <button
                     type="button"
                     onClick={() => setClientCycleStatus(selectedClientObj.id, 'Verified')}
-                    className="rounded-lg bg-cyan-600 hover:bg-cyan-500 px-3 py-1.5 font-bold text-white cursor-pointer"
+                    className="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 font-bold text-white cursor-pointer"
                   >
                     Mark Client Verified
                   </button>
@@ -1104,7 +939,7 @@ export const PayrollEngineView: React.FC<{ dark: boolean }> = ({ dark }) => {
                       logAudit(activeUser.fullName, `Verified global ${activeCycle} register`);
                       toast('Cycle Verified', `${activeCycle} moved to Verified.`);
                     }}
-                    className="rounded-lg bg-cyan-600 hover:bg-cyan-500 px-3 py-1.5 font-bold text-white cursor-pointer"
+                    className="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 font-bold text-white cursor-pointer"
                   >
                     Verify All
                   </button>
@@ -1212,11 +1047,7 @@ export const PayrollEngineView: React.FC<{ dark: boolean }> = ({ dark }) => {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setLockMgrPage(1);
-                  setLockMgrSelectedIds([]);
-                  setLockMgrOpen(true);
-                }}
+                onClick={() => setLockMgrOpen(true)}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3 py-1 text-[11px] font-bold text-white cursor-pointer"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" /> Manage Client Locks ({clients.length})
@@ -2582,184 +2413,38 @@ export const PayrollEngineView: React.FC<{ dark: boolean }> = ({ dark }) => {
       })()}
       {tab === 'formxx' && <LeaveWithWagesPanel dark={dark} clientFilter={clientFilter} />}
       {tab === 'tax' && <TaxYtdPanel dark={dark} clientFilter={clientFilter} />}
-      {/* ====================================================================
-          PRE-PAYROLL EXCEPTION GATE MODAL ("ZERO-ERROR CHECKLIST")
-         ==================================================================== */}
-      {gateModal.open && (() => {
-        const report = getExceptionsForScope(gateModal.targetClientId);
-        const targetCli = clients.find((c) => c.id === gateModal.targetClientId);
-        const label = targetCli ? targetCli.name : `All Clients (${activeCycle})`;
-        const scopedRows = targetCli
-          ? enrichedPayrollRows.filter((r) => r.clientName === targetCli.name)
-          : enrichedPayrollRows;
-        const scopedAssociates = targetCli
-          ? associates.filter((a) => a.clientId === targetCli.id)
-          : associates;
-        const anomalyReport = scanPayrollAnomalies({
-          cycle: activeCycle,
-          currentRows: scopedRows,
-          associates: scopedAssociates,
-          regularizations,
-        });
-        const hasBlockers = report.blockers.length > 0 || anomalyReport.criticalCount > 0;
-
-        return (
-          <Modal
-            title={`Pre-Payroll Exception Gate — ${label}`}
-            subtitle="Automated zero-error scan before locking payroll, posting Advance EMIs & settling With-Payroll reimbursements"
-            onClose={() => setGateModal({ open: false, targetClientId: 'ALL', allowOverride: false })}
-            dark={dark}
-            maxW="max-w-2xl"
-          >
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3">
-                  <div className="text-[10px] font-bold uppercase text-rose-300">Red Blockers</div>
-                  <div className="font-mono text-xl font-extrabold text-rose-400 mt-0.5">
-                    {report.blockers.length}
-                  </div>
-                  <div className="text-[10px] text-rose-200">Bank A/C, 12-Digit UAN, F&amp;F Double-Pay</div>
-                </div>
-                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
-                  <div className="text-[10px] font-bold uppercase text-amber-300">Amber Warnings</div>
-                  <div className="font-mono text-xl font-extrabold text-amber-400 mt-0.5">
-                    {report.warnings.length}
-                  </div>
-                  <div className="text-[10px] text-amber-200">Timesheet, Min Wage, HRA, Margin &amp; Variance</div>
-                </div>
-              </div>
-
-              {/* Pre-Lock Payroll Anomaly Radar Summary */}
-              <div
-                className={`rounded-xl border p-3 text-xs ${
-                  anomalyReport.criticalCount > 0
-                    ? 'border-rose-500/40 bg-rose-500/10'
-                    : anomalyReport.warningCount > 0
-                    ? 'border-amber-500/40 bg-amber-500/10'
-                    : 'border-emerald-500/30 bg-emerald-500/10'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 font-bold">
-                  <span>Pre-Lock Anomaly Radar ({anomalyReport.scannedCount} rows scanned)</span>
-                  <span className="font-mono text-[11px]">
-                    {anomalyReport.criticalCount} Critical • {anomalyReport.warningCount} Warning
-                  </span>
-                </div>
-                {anomalyReport.findings.length > 0 ? (
-                  <ul className="mt-2 space-y-1 text-[11px] opacity-90">
-                    {anomalyReport.findings.slice(0, 4).map((f) => (
-                      <li key={f.id}>
-                        <span className="font-bold">{f.empCode}</span> ({f.fullName}): {f.message}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <div className="mt-1 text-[11px] text-emerald-300">
-                    No duplicate bank accounts, negative net pay, or unapproved regularizations detected.
-                  </div>
-                )}
-              </div>
-
-              {report.items.length === 0 ? (
-                <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-xs text-emerald-300 font-bold flex items-center gap-2">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-                  100% Clean! Zero blockers and zero warnings detected for {label}. Ready to lock payroll.
-                </div>
-              ) : (
-                <div className="max-h-64 overflow-y-auto space-y-2">
-                  {report.items.map((item) => (
-                    <div
-                      key={item.id}
-                      className={`rounded-xl border p-2.5 text-xs flex items-start justify-between gap-2 ${
-                        item.severity === 'blocker'
-                          ? 'border-rose-500/40 bg-rose-500/5'
-                          : 'border-amber-500/30 bg-amber-500/5'
-                      }`}
-                    >
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-1.5 font-bold">
-                          <AlertTriangle
-                            className={`w-3.5 h-3.5 shrink-0 ${
-                              item.severity === 'blocker' ? 'text-rose-400' : 'text-amber-400'
-                            }`}
-                          />
-                          <span>
-                            {item.fullName} <span className="font-mono text-indigo-400">({item.empCode})</span>
-                          </span>
-                          <span className={`text-[10px] font-normal ${muted}`}>• {item.clientName}</span>
-                        </div>
-                        <div className={muted}>{item.message}</div>
-                      </div>
-                      {effectivePermissions.canRaiseFlags && (
-                        <button
-                          type="button"
-                          onClick={() => flagExceptionItem(item)}
-                          className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 px-2 py-1 text-[10px] font-bold text-amber-300 cursor-pointer"
-                        >
-                          <Flag className="w-3 h-3" /> Flag
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-              {/* Manual Override Fallback (Audited + Auto 🚩 Flag) */}
-              {hasBlockers && effectivePermissions.canLockPayroll && (
-                <label className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5"
-                    checked={gateModal.allowOverride}
-                    onChange={(e) => setGateModal((g) => ({ ...g, allowOverride: e.target.checked }))}
-                  />
-                  <span>
-                    <strong>Manual Override Fallback:</strong> Proceed with Lock despite {report.blockers.length} Red Blocker(s). Automatically raises an Urgent 🚩 Audit Flag in Support &amp; Escalations.
-                  </span>
-                </label>
-              )}
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-inherit">
-                <button
-                  type="button"
-                  onClick={() => setGateModal({ open: false, targetClientId: 'ALL', allowOverride: false })}
-                  className={`rounded-xl border px-4 py-2 font-bold cursor-pointer ${bdr}`}
-                >
-                  Close
-                </button>
-                {effectivePermissions.canLockPayroll && (
-                  <button
-                    type="button"
-                    disabled={hasBlockers && !gateModal.allowOverride}
-                    onClick={() => {
-                      if (targetCli) {
-                        const ok = lockClientPayroll(targetCli.id, gateModal.allowOverride);
-                        if (ok) {
-                          setGateModal({ open: false, targetClientId: 'ALL', allowOverride: false });
-                        }
-                      } else {
-                        // Lock every client cleanly + global cycle lock + auto-generate cycle challans
-                        clients.forEach((c) => lockClientPayroll(c.id, gateModal.allowOverride));
-                        setCycleStatusMap((m) => ({ ...m, [activeCycle]: 'Locked' }));
-                        syncCycleComplianceChallans(true);
-                        logAudit(activeUser.fullName, `Locked global ${activeCycle} payroll cycle`);
-                        setGateModal({ open: false, targetClientId: 'ALL', allowOverride: false });
-                      }
-                    }}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-5 py-2 font-bold text-white ${
-                      hasBlockers && !gateModal.allowOverride
-                        ? 'bg-slate-700 opacity-45 cursor-not-allowed'
-                        : 'bg-emerald-600 hover:bg-emerald-500 cursor-pointer'
-                    }`}
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                    {targetCli ? `Confirm & Lock ${targetCli.name.split(' ')[0]}` : `Confirm & Lock ${activeCycle}`}
-                  </button>
-                )}
-              </div>
-            </div>
-          </Modal>
-        );
-      })()}
+      {gateModal.open && (
+        <PrePayrollExceptionGateModal
+          dark={dark}
+          activeCycle={activeCycle}
+          targetClientId={gateModal.targetClientId}
+          allowOverride={gateModal.allowOverride}
+          clients={clients}
+          associates={associates}
+          enrichedPayrollRows={enrichedPayrollRows}
+          regularizations={regularizations}
+          report={getExceptionsForScope(gateModal.targetClientId)}
+          canLockPayroll={effectivePermissions.canLockPayroll}
+          canRaiseFlags={effectivePermissions.canRaiseFlags}
+          onToggleOverride={(next) => setGateModal((g) => ({ ...g, allowOverride: next }))}
+          onFlagItem={flagExceptionItem}
+          onConfirmLock={(targetCli, allowOverride) => {
+            if (targetCli) {
+              const ok = lockClientPayroll(targetCli.id, allowOverride);
+              if (ok) {
+                setGateModal({ open: false, targetClientId: 'ALL', allowOverride: false });
+              }
+            } else {
+              clients.forEach((c) => lockClientPayroll(c.id, allowOverride));
+              setCycleStatusMap((m) => ({ ...m, [activeCycle]: 'Locked' }));
+              syncCycleComplianceChallans(true);
+              logAudit(activeUser.fullName, `Locked global ${activeCycle} payroll cycle`);
+              setGateModal({ open: false, targetClientId: 'ALL', allowOverride: false });
+            }
+          }}
+          onClose={() => setGateModal({ open: false, targetClientId: 'ALL', allowOverride: false })}
+        />
+      )}
 
       {/* ====================================================================
           MONTHLY ADJUSTMENTS MODAL (VARIABLE PAY, ARREARS, RECOVERY & BATCH 2)
@@ -2857,7 +2542,7 @@ export const PayrollEngineView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     checked={adjForm.raiseDebitNote}
                     onChange={(e) => setAdjForm({ ...adjForm, raiseDebitNote: e.target.checked })}
                   />
-                  <span>Auto-raise Linked Client Debit Note for Arrears (+12% margin + 18% GST)</span>
+                  <span>Auto-raise Linked Client Debit Note for Arrears (Client Rate Card Fee + Applicable GST)</span>
                 </label>
               )}
 
@@ -2882,17 +2567,37 @@ export const PayrollEngineView: React.FC<{ dark: boolean }> = ({ dark }) => {
                       supplementaryBatch: adjForm.supplementaryBatch,
                     });
                     if (adjForm.raiseDebitNote && adjForm.arrearsAmount > 0 && cli) {
-                      const targetInv = invoices.find((i) => i.clientId === cli.id);
+                      const targetInv =
+                        invoices.find(
+                          (i) =>
+                            i.clientId === cli.id &&
+                            i.category === 'Payroll' &&
+                            i.billingMonth === activeCycle &&
+                            getInvoiceWorkflowStage(i) !== 'Cancelled'
+                        ) ??
+                        invoices.find(
+                          (i) =>
+                            i.clientId === cli.id &&
+                            i.category === 'Payroll' &&
+                            getInvoiceWorkflowStage(i) !== 'Cancelled'
+                        );
                       if (!targetInv) {
                         toast(
                           'Debit Note Skipped — No Client Invoice',
-                          `Adjustments saved, but no existing invoice was found for ${cli.name} to link a Debit Note.`,
+                          `Adjustments saved, but no active Payroll invoice was found for ${cli.name} to link a Debit Note.`,
                           'warning'
                         );
                       } else {
-                        const taxable = Math.round(adjForm.arrearsAmount * 1.12);
+                        const isTransfer = asc.engagementType === 'Transfer';
+                        const feePct =
+                          cli.serviceFeeType === 'Fixed Fee / Associate'
+                            ? 0
+                            : isTransfer
+                            ? cli.transferMarkupPercent
+                            : cli.markupPercent;
+                        const taxable = Math.round(adjForm.arrearsAmount * (1 + Math.max(0, feePct) / 100));
                         const isSez = targetInv.gstType === 'SEZ-LUT (0%)';
-                        const gstRate = isSez ? 0 : 18;
+                        const gstRate = isSez ? 0 : targetInv.gstRate || 18;
                         const gst = Math.round((taxable * gstRate) / 100);
                         const noteNo = mintNoteNo('DN', activeCycle, cli.state || cli.gstin);
                         setNotes((p) => [
@@ -2912,7 +2617,7 @@ export const PayrollEngineView: React.FC<{ dark: boolean }> = ({ dark }) => {
                             gstRate,
                             gstAmount: gst,
                             totalAmount: taxable + gst,
-                            irnStatus: 'IRN Generated',
+                            irnStatus: 'Pending IRN',
                             poNumber: targetInv.poNumber,
                           },
                           ...p,
@@ -2926,7 +2631,7 @@ export const PayrollEngineView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     setAdjModalAscId(null);
                     toast('Adjustments Saved', `Updated ${asc.fullName} for ${activeCycle}.`);
                   }}
-                  className="rounded-xl bg-cyan-600 hover:bg-cyan-500 px-5 py-2 font-bold text-white cursor-pointer"
+                  className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-5 py-2 font-bold text-white cursor-pointer"
                 >
                   Save Adjustments
                 </button>
@@ -3427,7 +3132,7 @@ export const PayrollEngineView: React.FC<{ dark: boolean }> = ({ dark }) => {
             id: c.id,
             name: c.name,
             isLocked: isCycleLocked || getClientCycleStatus(c.id) === 'Locked',
-            headcount: associates.filter((a) => a.clientId === c.id && a.status !== 'Pre-Joining').length,
+            headcount: headcountByClientId.get(c.id) ?? 0,
           }))}
           onClose={() => setPublishCtrlOpen(false)}
         />
@@ -3444,246 +3149,31 @@ export const PayrollEngineView: React.FC<{ dark: boolean }> = ({ dark }) => {
         />
       )}
 
-      {/* ENTERPRISE CLIENT LOCK MANAGER MODAL (SCALES TO 2,500+ CLIENTS) */}
       {lockMgrOpen && (
-        <Modal
-          title={`Client Payroll Lock Manager — ${activeCycle}`}
-          subtitle={`Locked: ${clientLockSummary.locked} • Verified: ${clientLockSummary.verified} • Draft: ${clientLockSummary.draft} (${clientLockSummary.total} total clients)`}
-          onClose={() => setLockMgrOpen(false)}
+        <ClientLockManagerModal
           dark={dark}
-          maxW="max-w-4xl"
-        >
-          <div className="space-y-3 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
-                  <Search className={`w-3.5 h-3.5 absolute left-2.5 top-2 ${muted}`} />
-                  <input
-                    value={lockMgrSearch}
-                    onChange={(e) => {
-                      setLockMgrSearch(e.target.value);
-                      setLockMgrPage(1);
-                    }}
-                    placeholder="Search client name, code, state..."
-                    className={`w-56 rounded-lg border pl-8 pr-2.5 py-1.5 text-xs outline-none ${inp}`}
-                  />
-                </div>
-                <select
-                  aria-label="Filter Clients by Lock Status"
-                  value={lockMgrStatusFilter}
-                  onChange={(e) => {
-                    setLockMgrStatusFilter(e.target.value as 'ALL' | 'Draft' | 'Verified' | 'Locked');
-                    setLockMgrPage(1);
-                  }}
-                  className={`rounded-lg border px-2.5 py-1.5 text-xs outline-none ${inp}`}
-                >
-                  <option value="ALL">All Statuses ({clientLockSummary.total})</option>
-                  <option value="Draft">Draft ({clientLockSummary.draft})</option>
-                  <option value="Verified">Verified ({clientLockSummary.verified})</option>
-                  <option value="Locked">Locked ({clientLockSummary.locked})</option>
-                </select>
-              </div>
-
-              {lockMgrSelectedIds.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-bold text-indigo-300">{lockMgrSelectedIds.length} selected:</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      lockMgrSelectedIds.forEach((cid) => setClientCycleStatus(cid, 'Verified'));
-                      setLockMgrSelectedIds([]);
-                      toast('Clients Verified', `Marked ${lockMgrSelectedIds.length} client(s) Verified.`);
-                    }}
-                    className="rounded-lg bg-cyan-600 hover:bg-cyan-500 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
-                  >
-                    Verify
-                  </button>
-                  {effectivePermissions.canLockPayroll && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        let okCnt = 0;
-                        lockMgrSelectedIds.forEach((cid) => {
-                          if (lockClientPayroll(cid, false)) okCnt += 1;
-                        });
-                        setLockMgrSelectedIds([]);
-                        toast('Bulk Lock Complete', `Locked ${okCnt} of ${lockMgrSelectedIds.length} client(s).`);
-                      }}
-                      className="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
-                    >
-                      Lock
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={!isSuperAdmin || isCycleLocked}
-                    title={isSuperAdmin ? 'Super Admin: Unlock selected clients' : 'Super Admin Only'}
-                    onClick={() => {
-                      if (!isSuperAdmin) return;
-                      lockMgrSelectedIds.forEach((cid) => setClientCycleStatus(cid, 'Draft'));
-                      setLockMgrSelectedIds([]);
-                      toast('Clients Unlocked', `Reopened ${lockMgrSelectedIds.length} client(s) in Draft.`, 'warning');
-                    }}
-                    className="rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-40 disabled:cursor-not-allowed px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
-                  >
-                    Unlock
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <div className={`rounded-xl border overflow-hidden ${bdr}`}>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className={`border-b ${bdr} ${muted}`}>
-                    <tr>
-                      <th className="pl-3 py-2.5 w-8">
-                        <input
-                          type="checkbox"
-                          checked={
-                            pagedLockClients.length > 0 &&
-                            pagedLockClients.every((c) => lockMgrSelectedIds.includes(c.id))
-                          }
-                          onChange={(e) =>
-                            setLockMgrSelectedIds(
-                              e.target.checked ? pagedLockClients.map((c) => c.id) : []
-                            )
-                          }
-                        />
-                      </th>
-                      <th className="px-3 py-2.5">Client &amp; State</th>
-                      <th className="px-3 py-2.5 text-right">Headcount</th>
-                      <th className="px-3 py-2.5">Lock Status</th>
-                      <th className="px-3 py-2.5 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className={`divide-y ${dark ? 'divide-slate-800/50' : 'divide-slate-200'}`}>
-                    {pagedLockClients.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className={`px-4 py-8 text-center ${muted}`}>
-                          No clients match your search or status filter.
-                        </td>
-                      </tr>
-                    ) : (
-                      pagedLockClients.map((cli) => {
-                        const st = getClientCycleStatus(cli.id);
-                        const hc = resolvedAssociates.filter((a) => a.clientId === cli.id).length;
-                        return (
-                          <tr key={cli.id} className="hover:bg-indigo-500/5">
-                            <td className="pl-3 py-2.5">
-                              <input
-                                type="checkbox"
-                                checked={lockMgrSelectedIds.includes(cli.id)}
-                                onChange={(e) =>
-                                  setLockMgrSelectedIds((prev) =>
-                                    e.target.checked
-                                      ? [...prev, cli.id]
-                                      : prev.filter((id) => id !== cli.id)
-                                  )
-                                }
-                              />
-                            </td>
-                            <td className="px-3 py-2.5">
-                              <div className="font-bold">
-                                {cli.name}{' '}
-                                {cli.clientCode && (
-                                  <span className={`font-mono text-[10px] ${muted}`}>({cli.clientCode})</span>
-                                )}
-                              </div>
-                              <div className={`text-[10px] ${muted}`}>{cli.state} • Cut-Off Day {cli.attendanceCycleStartDay ?? 1}</div>
-                            </td>
-                            <td className="px-3 py-2.5 text-right font-mono font-bold">{hc}</td>
-                            <td className="px-3 py-2.5">
-                              <span
-                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                  st === 'Locked'
-                                    ? 'bg-emerald-500/15 text-emerald-400'
-                                    : st === 'Verified'
-                                    ? 'bg-cyan-500/15 text-cyan-300'
-                                    : 'bg-amber-500/15 text-amber-300'
-                                }`}
-                              >
-                                {st === 'Locked' && <Lock className="w-2.5 h-2.5" />}
-                                {st}
-                              </span>
-                            </td>
-                            <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                              <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setClientFilter(cli.id);
-                                    setPage(1);
-                                    setLockMgrOpen(false);
-                                  }}
-                                  className={`rounded-lg border px-2 py-1 text-[10px] font-bold cursor-pointer ${bdr} hover:border-indigo-500 text-indigo-300`}
-                                >
-                                  View Payroll
-                                </button>
-                                {st !== 'Locked' ? (
-                                  <button
-                                    type="button"
-                                    disabled={!effectivePermissions.canLockPayroll}
-                                    onClick={() => {
-                                      setLockMgrOpen(false);
-                                      setGateModal({ open: true, targetClientId: cli.id, allowOverride: false });
-                                    }}
-                                    className="rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 px-2 py-1 text-[10px] font-bold text-white cursor-pointer"
-                                  >
-                                    Lock
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    disabled={!isSuperAdmin || isCycleLocked}
-                                    title={isSuperAdmin ? 'Super Admin: Unlock client payroll' : 'Super Admin Only'}
-                                    onClick={() => {
-                                      if (!isSuperAdmin) return;
-                                      setClientCycleStatus(cli.id, 'Draft');
-                                    }}
-                                    className="rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-40 disabled:cursor-not-allowed px-2 py-1 text-[10px] font-bold text-white cursor-pointer"
-                                  >
-                                    {isSuperAdmin ? 'Unlock' : 'Locked'}
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {lockMgrTotalPages > 1 && (
-              <div className="flex items-center justify-between text-[11px]">
-                <span className={muted}>
-                  Page {safeLockMgrPage} of {lockMgrTotalPages} ({filteredLockClients.length} clients)
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={safeLockMgrPage <= 1}
-                    onClick={() => setLockMgrPage((p) => Math.max(1, p - 1))}
-                    className={`rounded-lg border px-2.5 py-1 font-bold disabled:opacity-40 cursor-pointer ${bdr}`}
-                  >
-                    Prev
-                  </button>
-                  <button
-                    type="button"
-                    disabled={safeLockMgrPage >= lockMgrTotalPages}
-                    onClick={() => setLockMgrPage((p) => Math.min(lockMgrTotalPages, p + 1))}
-                    className={`rounded-lg border px-2.5 py-1 font-bold disabled:opacity-40 cursor-pointer ${bdr}`}
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </Modal>
+          activeCycle={activeCycle}
+          clients={clients}
+          headcountByClientId={headcountByClientId}
+          clientLockSummary={clientLockSummary}
+          isSuperAdmin={isSuperAdmin}
+          isCycleLocked={isCycleLocked}
+          canLockPayroll={effectivePermissions.canLockPayroll}
+          getClientCycleStatus={getClientCycleStatus}
+          setClientCycleStatus={setClientCycleStatus}
+          lockClientPayroll={lockClientPayroll}
+          onSelectClientView={(cid) => {
+            setClientFilter(cid);
+            setPage(1);
+            setLockMgrOpen(false);
+          }}
+          onOpenGateForClient={(cid) => {
+            setLockMgrOpen(false);
+            setGateModal({ open: true, targetClientId: cid, allowOverride: false });
+          }}
+          onToast={toast}
+          onClose={() => setLockMgrOpen(false)}
+        />
       )}
 
       {lineageAsc && (

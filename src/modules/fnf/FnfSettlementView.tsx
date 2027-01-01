@@ -26,6 +26,8 @@ import {
 import type { FnfRecord } from '../../types/hrms.types';
 import { addWorkingDaysIso, getTodayIso } from '../../config/statutory.config';
 import { computeFnfTwoClockSla } from '../../engine/fnfSla.engine';
+import { buildFnfFilename } from '../../engine/fileNaming';
+import { consumeDeepLinkSubTab } from '../../utils/deepLinkNav';
 import { downloadFile, inr } from '../../engine/formatters';
 import {
   autoFetchFnf,
@@ -33,6 +35,7 @@ import {
   calcFnf,
   evaluateSourcingClawback,
   fnfStatementText,
+  isFnfEligibleForSettlement,
   isSixDeptNocComplete,
 } from '../../engine/fnf.engine';
 import { renderAutoFilledLetter } from '../../engine/documents.engine';
@@ -127,7 +130,13 @@ export const FnfSettlementView: React.FC<{ dark: boolean }> = ({ dark }) => {
 
   const [fnfScope, setFnfScope] = useState<'associates' | 'coreTeam'>('associates');
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
-  const [fnfTab, setFnfTab] = useState<FnfTabKey>('all');
+  const [fnfTab, setFnfTab] = useState<FnfTabKey>(() => {
+    const dl = consumeDeepLinkSubTab('fnf');
+    if (dl === 'all' || dl === 'resignations' || dl === 'replacements' || dl === 'track1' || dl === 'noc' || dl === 'settled') {
+      return dl;
+    }
+    return 'all';
+  });
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, 180);
   const [clientFilter, setClientFilter] = useState('ALL');
@@ -190,6 +199,8 @@ export const FnfSettlementView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const [editFnfId, setEditFnfId] = useState<string | null>(null);
   const [viewFnfId, setViewFnfId] = useState<string | null>(null);
   const [nocModalId, setNocModalId] = useState<string | null>(null);
+  const [exParteReason, setExParteReason] = useState<string>('');
+  const [exParteRef, setExParteRef] = useState<string>('');
   const [initFnfOpen, setInitFnfOpen] = useState(false);
   const [bulkFnf, setBulkFnf] = useState<{ open: boolean; csv: string }>({ open: false, csv: '' });
   const [fnfSheetOpen, setFnfSheetOpen] = useState(false);
@@ -1048,7 +1059,7 @@ export const FnfSettlementView: React.FC<{ dark: boolean }> = ({ dark }) => {
                             );
                             toast('Revocation Approved', `${req.associateName} restored to active employment.`);
                           }}
-                          className="rounded-lg bg-cyan-600 hover:bg-cyan-500 px-2.5 py-1 text-[10px] font-bold text-white cursor-pointer"
+                          className="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-2.5 py-1 text-[10px] font-bold text-white cursor-pointer"
                         >
                           Approve Revoke
                         </button>
@@ -1088,7 +1099,7 @@ export const FnfSettlementView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 );
                 toast('Track-1 Wages Paid', `Marked 2-working-day earned wages paid for ${selFnfIds.length} exit(s).`);
               }}
-              className="rounded-lg bg-cyan-600 hover:bg-cyan-500 px-3 py-1.5 font-bold text-white cursor-pointer"
+              className="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 font-bold text-white cursor-pointer"
             >
               Mark Track-1 Paid
             </button>
@@ -1210,7 +1221,7 @@ export const FnfSettlementView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   pagedFnfs.map((rec) => {
                     const c = calcFnf(rec, associates);
                     const nocCount = getNocClearedCount(rec);
-                    const nocDone = isSixDeptNocComplete(rec);
+                    const nocDone = isFnfEligibleForSettlement(rec);
                     const claw = evaluateSourcingClawback(rec, associates, clients);
                     const earnedDue = rec.earnedWagesDueDate ?? addWorkingDaysIso(rec.lastWorkingDay, 2);
                     const track1Paid = Boolean(rec.earnedWagesSettled || rec.status === 'Settled');
@@ -1383,11 +1394,11 @@ export const FnfSettlementView: React.FC<{ dark: boolean }> = ({ dark }) => {
                                 },
                                 {
                                   label: 'Download Statement (.txt)',
-                                  subtitle: `Apxio_FnF_${rec.empCode}.txt`,
+                                  subtitle: buildFnfFilename({ empCode: rec.empCode, fullName: rec.fullName, lwdIso: rec.lastWorkingDay, ext: 'txt' }),
                                   icon: <Download className="w-3.5 h-3.5 text-emerald-400" />,
                                   onClick: () => {
                                     downloadFile(
-                                      `Apxio_FnF_${rec.empCode}.txt`,
+                                      buildFnfFilename({ empCode: rec.empCode, fullName: rec.fullName, lwdIso: rec.lastWorkingDay, ext: 'txt' }),
                                       fnfStatementText(rec, associates, getClientBillingOffice(clients.find((c) => c.name === rec.clientName)?.id)),
                                       'text/plain'
                                     );
@@ -1402,7 +1413,7 @@ export const FnfSettlementView: React.FC<{ dark: boolean }> = ({ dark }) => {
                                         icon: <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />,
                                         onClick: () => {
                                           downloadFile(
-                                            `Apxio_Recovery_Notice_${rec.empCode}.txt`,
+                                            buildFnfFilename({ empCode: rec.empCode, fullName: rec.fullName, lwdIso: rec.lastWorkingDay, isRecoveryNotice: true, ext: 'txt' }),
                                             buildRecoveryDemandNoticeText(rec, associates, getClientBillingOffice(clients.find((c) => c.name === rec.clientName)?.id)),
                                             'text/plain'
                                           );
@@ -1417,7 +1428,9 @@ export const FnfSettlementView: React.FC<{ dark: boolean }> = ({ dark }) => {
                                       ? 'Factual Service Certificate (T17)'
                                       : 'Print Clean Relieving Letter (T16)',
                                   subtitle: nocDone
-                                    ? '6/6 NOCs verified'
+                                    ? rec.exParteNocClosed
+                                      ? 'Ex-Parte Closed (Factual Cert. T17 Only)'
+                                      : '6/6 NOCs verified'
                                     : `Locked — ${nocCount}/6 NOCs cleared`,
                                   icon: <FileCheck className="w-3.5 h-3.5 text-cyan-400" />,
                                   disabled: !nocDone || !claw.associate,
@@ -1540,7 +1553,7 @@ export const FnfSettlementView: React.FC<{ dark: boolean }> = ({ dark }) => {
         <div className="space-y-4">
           {pagedFnfs.map((rec) => {
             const c = calcFnf(rec, associates);
-            const nocDone = isSixDeptNocComplete(rec);
+            const nocDone = isFnfEligibleForSettlement(rec);
             const nocCount = getNocClearedCount(rec);
             const claw = evaluateSourcingClawback(rec, associates, clients);
             const earnedDue = rec.earnedWagesDueDate ?? addWorkingDaysIso(rec.lastWorkingDay, 2);
@@ -1631,7 +1644,7 @@ export const FnfSettlementView: React.FC<{ dark: boolean }> = ({ dark }) => {
                       <button
                         type="button"
                         onClick={() => startFreeReplacement(rec, claw.client!, claw.tenureDays)}
-                        className="rounded-lg bg-cyan-600 hover:bg-cyan-500 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
+                        className="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
                       >
                         Start Free Replacement
                       </button>
@@ -1748,6 +1761,71 @@ export const FnfSettlementView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   );
                 })}
               </div>
+
+              {(rec.exitMode === 'Termination' || rec.exitMode === 'Absconding') && (
+                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 space-y-2.5 text-xs">
+                  <div className="font-extrabold text-amber-300">
+                    Ex-Parte NOC Closure ({rec.exitMode}) — Unlocks 2-Working-Day Wage Settlement
+                  </div>
+                  <p className={`text-[11px] ${muted}`}>
+                    Use when Client refuses KT/NOC sign-off on a disciplinary or abandonment exit. Unlocks F&amp;F settlement (after deducting recorded asset/notice recoveries) while keeping <strong>Template 16 Clean Relieving permanently locked</strong> (Template 17 Factual Cert. only).
+                  </p>
+                  {rec.exParteNocClosed ? (
+                    <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2.5 text-[11px] text-emerald-300 space-y-1">
+                      <div className="font-bold">✓ Ex-Parte NOC Closed by {rec.exParteNocBy || 'HR Head'} on {rec.exParteNocOn || getTodayIso()}</div>
+                      <div>Reason: {rec.exParteNocReason}</div>
+                      {rec.exParteNocRef && <div>Ref: {rec.exParteNocRef}</div>}
+                    </div>
+                  ) : (activeUser.role === 'Super Admin' || activeUser.role === 'HR Head') ? (
+                    <div className="space-y-2">
+                      <input
+                        value={exParteReason}
+                        onChange={(e) => setExParteReason(e.target.value)}
+                        placeholder="Mandatory justification (e.g. Client refused KT after misconduct / 9th-day abandonment closure)..."
+                        className={`w-full rounded-xl border px-3 py-1.5 text-xs ${inp}`}
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          value={exParteRef}
+                          onChange={(e) => setExParteRef(e.target.value)}
+                          placeholder="Optional Client Email / Ticket Ref"
+                          className={`flex-1 rounded-xl border px-3 py-1.5 text-xs ${inp}`}
+                        />
+                        <button
+                          type="button"
+                          disabled={!exParteReason.trim()}
+                          onClick={() => {
+                            patchFnfRecord(rec.id, {
+                              exParteNocClosed: true,
+                              exParteNocReason: exParteReason.trim(),
+                              exParteNocRef: exParteRef.trim() || undefined,
+                              exParteNocBy: `${activeUser.fullName} (${activeUser.role})`,
+                              exParteNocOn: getTodayIso(),
+                            });
+                            logAudit(
+                              activeUser.fullName,
+                              `Recorded Ex-Parte NOC Closure for ${rec.fullName} (${rec.empCode}, ${rec.exitMode}): ${exParteReason.trim()}`
+                            );
+                            toast(
+                              'Ex-Parte NOC Closed',
+                              `${rec.fullName} unlocked for F&F Settlement (Template 17 Factual Cert. only).`
+                            );
+                            setExParteReason('');
+                            setExParteRef('');
+                          }}
+                          className="rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-40 px-3.5 py-1.5 text-xs font-bold text-white cursor-pointer"
+                        >
+                          Approve Ex-Parte Closure
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-[11px] font-bold text-amber-300">
+                      Restricted to HR Head or Super Admin for Ex-Parte NOC override.
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="flex items-center justify-between pt-2 border-t border-inherit">
                 <button

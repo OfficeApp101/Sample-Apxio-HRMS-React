@@ -9,6 +9,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { NavSection, PortalMode } from './types/hrms.types';
+import { setDeepLinkSubTab } from './utils/deepLinkNav';
 import { canAccessNav } from './config/rbac.config';
 import { useWorkspace } from './store/WorkspaceContext';
 import { Sidebar } from './components/layout/Sidebar';
@@ -257,8 +258,26 @@ export default function App(): React.ReactElement {
           <Suspense fallback={null}>
           {portal === 'agency' && (
             <>
-              {nav === 'command' && <CommandCenterView dark={dark} onNavigate={(section) => { if (canAccessNav(activeUser, section)) setNav(section); }} />}
-              {nav === 'mis' && <MisReportsHubView dark={dark} onNavigate={(section) => { if (canAccessNav(activeUser, section)) setNav(section); }} />}
+              {nav === 'command' && (
+                <CommandCenterView
+                  dark={dark}
+                  onNavigate={(section, subTab) => {
+                    if (!canAccessNav(activeUser, section)) return;
+                    setDeepLinkSubTab(section, subTab);
+                    setNav(section);
+                  }}
+                />
+              )}
+              {nav === 'mis' && (
+                <MisReportsHubView
+                  dark={dark}
+                  onNavigate={(section, subTab) => {
+                    if (!canAccessNav(activeUser, section)) return;
+                    setDeepLinkSubTab(section, subTab);
+                    setNav(section);
+                  }}
+                />
+              )}
               {nav === 'clients' && <Client360View dark={dark} />}
               {nav === 'associates' && <Associate360View dark={dark} />}
               {nav === 'coreTeam' && <CoreTeamView dark={dark} />}

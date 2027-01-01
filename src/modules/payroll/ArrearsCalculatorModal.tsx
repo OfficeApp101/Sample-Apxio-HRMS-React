@@ -9,6 +9,7 @@ import {
   getTodayIso,
 } from '../../config/statutory.config';
 import { downloadFile, inr } from '../../engine/formatters';
+import { getInvoiceWorkflowStage } from '../../engine/billing.engine';
 import { calcSuggestedBillRate, computePayroll, resolveCycleAssociate } from '../../engine/payroll.engine';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { Modal } from '../../components/ui/Modal';
@@ -307,11 +308,29 @@ export const ArrearsCalculatorModal: React.FC<ArrearsCalculatorModalProps> = ({
     patchCycleOverride(activeAsc.id, {
       arrearsAmount: Math.round(totals.grossDiff),
       arrearsReason: detailSummary,
+      arrearsEpfEeDiff: Math.round(totals.eeEpfDiff),
+      arrearsEpfErDiff: Math.round(totals.erEpfDiff),
+      arrearsEsicEeDiff: Math.round(totals.eeEsicDiff),
+      arrearsEsicErDiff: Math.round(totals.erEsicDiff),
+      arrearsPtDiff: Math.round(totals.ptDiff),
     });
 
     if (!isInternal && autoRaiseDebitNote && totals.billDiff > 0) {
       const cli = clients.find((c) => c.id === activeAsc.clientId);
-      const targetInv = invoices.find((i) => i.clientId === activeAsc.clientId);
+      const targetInv =
+        invoices.find(
+          (i) =>
+            i.clientId === activeAsc.clientId &&
+            i.category === 'Payroll' &&
+            i.billingMonth === activeCycle &&
+            getInvoiceWorkflowStage(i) !== 'Cancelled'
+        ) ??
+        invoices.find(
+          (i) =>
+            i.clientId === activeAsc.clientId &&
+            i.category === 'Payroll' &&
+            getInvoiceWorkflowStage(i) !== 'Cancelled'
+        );
       if (cli && !targetInv) {
         toast(
           'Debit Note Skipped — No Client Invoice',
@@ -341,7 +360,7 @@ export const ArrearsCalculatorModal: React.FC<ArrearsCalculatorModalProps> = ({
             gstRate,
             gstAmount: gstAmt,
             totalAmount: taxable + gstAmt,
-            irnStatus: 'IRN Generated',
+            irnStatus: 'Pending IRN',
             poNumber: targetInv.poNumber,
           },
           ...prev,
@@ -664,4 +683,3 @@ export const ArrearsCalculatorModal: React.FC<ArrearsCalculatorModalProps> = ({
     </Modal>
   );
 };
-

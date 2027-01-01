@@ -1197,7 +1197,7 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
             <button
               type="button"
               onClick={applyBulkPreJoining}
-              className="rounded-lg bg-violet-600 hover:bg-violet-500 px-3 py-1.5 font-bold text-white cursor-pointer"
+              className="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 font-bold text-white cursor-pointer"
             >
               Send to Pre-Joining
             </button>
@@ -2156,7 +2156,7 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                           poNumber: loc0?.pos[0]?.poNumber ?? '',
                         });
                       }}
-                      className={`rounded-md px-2.5 py-1 cursor-pointer ${
+                      className={`rounded-lg px-2.5 py-1 cursor-pointer ${
                         candForm.hiringTrack === 'client' ? 'bg-indigo-600 text-white' : muted
                       }`}
                     >
@@ -2173,8 +2173,8 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                           poNumber: '',
                         })
                       }
-                      className={`rounded-md px-2.5 py-1 cursor-pointer ${
-                        candForm.hiringTrack === 'internal' ? 'bg-cyan-600 text-white' : muted
+                      className={`rounded-lg px-2.5 py-1 cursor-pointer ${
+                        candForm.hiringTrack === 'internal' ? 'bg-indigo-600 text-white' : muted
                       }`}
                     >
                       Internal Hiring (Core Team)
@@ -2336,7 +2336,7 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                         key={mode}
                         type="button"
                         onClick={() => setCandForm({ ...candForm, salaryMode: mode })}
-                        className={`rounded-md px-2.5 py-1 text-[10px] font-bold cursor-pointer ${
+                        className={`rounded-lg px-2.5 py-1 text-[10px] font-bold cursor-pointer ${
                           candForm.salaryMode === mode ? 'bg-indigo-600 text-white' : muted
                         }`}
                       >
@@ -2717,4 +2717,3 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
     </>
   );
 };
-

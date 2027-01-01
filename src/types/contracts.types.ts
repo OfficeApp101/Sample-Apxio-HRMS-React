@@ -3,19 +3,15 @@
 // Consumed identically by Batch 1, Batch 2, and Batch 3 without breaking edits.
 // Zero `any`, strict TypeScript (`verbatimModuleSyntax` + `erasableSyntaxOnly`).
 // ============================================================================
-
 import type { IndianState, NavSection, PayrollCycle, PortalMode, UserRole } from './hrms.types';
-
 /** Lifecycle status for versioned Indian labour-law & policy rules */
 export type RuleStatusFlag = 'ACTIVE' | 'DRAFT_TOGGLE' | 'ARCHIVED';
-
 /** Override precedence cascade: Statutory -> State/Zone -> Client -> Contract/Employee */
 export type OverridePrecedenceTier =
   | 'STATUTORY'
   | 'STATE_ZONE'
   | 'CLIENT'
   | 'CONTRACT_EMPLOYEE';
-
 /** Versioned, effective-dated rule envelope */
 export interface EffectiveDatedRuleRecord<TValue = number> {
   id: string;
@@ -31,7 +27,6 @@ export interface EffectiveDatedRuleRecord<TValue = number> {
   updatedBy: string;
   updatedAt: string;
 }
-
 /** UI-editable LWF rule per State / City / Zone / Effective Date */
 export interface LwfJurisdictionRule {
   id: string;
@@ -43,13 +38,14 @@ export interface LwfJurisdictionRule {
   employeeAmountInr: number;
   employerAmountInr: number;
   wageCeilingInr: number | null; // null = no wage slab (e.g. Maharashtra flat ₹25/₹75)
+  wageRatePercent?: number; // e.g. Haryana 0.2% of wages capped at employeeAmountInr
+  employerMultiplier?: number; // e.g. Haryana 2x actual EE capped at employerAmountInr
   registerMonths: number[]; // e.g. [6, 12] for 30 Jun & 31 Dec
   frequency: 'Half-Yearly' | 'Monthly' | 'Annual' | 'Not Applicable';
   paymentDueRule: string; // e.g. 'Before 15 Jul & 15 Jan'
   returnFormDueRule: string; // e.g. 'Form A-1 by 31 Jul & 31 Jan'
   gazetteRef: string;
 }
-
 /** Configurable 2026 OSH&WC & New Labour Code state/central rule toggles */
 export interface OshwcNlcFlags {
   fourLabourCodesEffectiveDate: string; // '2025-11-21'
@@ -86,7 +82,6 @@ export interface OshwcNlcFlags {
   grcWorkerThreshold: number;
   grcResolutionSlaDays: number;
 }
-
 /** F&F Two-Clock Statutory SLA Breakdown */
 export interface FnfTwoClockSlaResult {
   exitDateIso: string;
@@ -99,10 +94,8 @@ export interface FnfTwoClockSlaResult {
   fiftyPercentAddBackApplied: boolean;
   addBackAmountInr: number;
 }
-
 /** Payroll Anomaly Radar finding prior to cycle lock */
 export type AnomalySeverity = 'critical' | 'warning' | 'info';
-
 export type AnomalyCode =
   | 'VARIANCE_GT_25_PCT'
   | 'DUPLICATE_BANK_ACCOUNT'
@@ -111,7 +104,6 @@ export type AnomalyCode =
   | 'RECENT_BANK_EDIT'
   | 'MISSING_KYC_FOR_NEFT'
   | 'BELOW_MIN_WAGE';
-
 export interface AnomalyRadarFinding {
   id: string;
   code: AnomalyCode;
@@ -124,7 +116,6 @@ export interface AnomalyRadarFinding {
   fixNav?: NavSection;
   metricValue?: string;
 }
-
 export interface PayrollAnomalyReport {
   cycle: PayrollCycle;
   scannedCount: number;
@@ -132,7 +123,6 @@ export interface PayrollAnomalyReport {
   warningCount: number;
   findings: AnomalyRadarFinding[];
 }
-
 /** Unified Portal Capability Descriptor (Associate ESS vs. Core Team ESS parity) */
 export interface UnifiedPortalCapabilityConfig {
   portalType: Extract<PortalMode, 'associate' | 'coreTeam'>;
@@ -146,7 +136,6 @@ export interface UnifiedPortalCapabilityConfig {
   supportsTaxProofUpload: boolean;
   supportsProfileChangeRequests: boolean;
 }
-
 /** DPDP Versioned Rejected KYC Archive Entry (no silent hard-delete) */
 export interface RejectedVaultArchiveEntry {
   version: number;
@@ -158,7 +147,6 @@ export interface RejectedVaultArchiveEntry {
   rejectedBy: string;
   reason: string;
 }
-
 /** Optimistic Bulk Mutation Receipt with Undo snapshot */
 export interface BulkMutationReceipt<TSnapshot = unknown> {
   id: string;
@@ -169,7 +157,6 @@ export interface BulkMutationReceipt<TSnapshot = unknown> {
   occurredAtIso: string;
   undoSnapshot?: TSnapshot;
 }
-
 /** Auth Session & RBAC Data-Adapter Seam */
 export interface AuthSessionState {
   userId: string;
@@ -179,7 +166,6 @@ export interface AuthSessionState {
   isDemoMode: boolean;
   issuedAtIso: string;
 }
-
 /** Async Persistence Seam (LocalStorage/IndexedDB today -> REST/PostgreSQL tomorrow) */
 export interface IAsyncWorkspaceRepository<TSnapshot = Record<string, unknown>> {
   readonly driver: 'local' | 'indexeddb' | 'rest_api';
@@ -187,7 +173,6 @@ export interface IAsyncWorkspaceRepository<TSnapshot = Record<string, unknown>> 
   saveAsync(snapshot: TSnapshot, expectedVersion?: number): Promise<{ ok: boolean; version: number; conflict?: boolean }>;
   clearAsync(): Promise<void>;
 }
-
 /** Outbound Webhook Provider Contract */
 export interface WebhookProviderContract {
   providerId: string;

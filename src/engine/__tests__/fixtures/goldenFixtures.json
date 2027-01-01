@@ -1,0 +1,114 @@
+{
+  "meta": {
+    "company": "Apxio PeopleTech Pvt Ltd",
+    "product": "Apxio HRMS",
+    "phase": "F5 - Golden-Fixture Statutory Engine & Contract Test Suite",
+    "monetaryStandard": "NUMERIC(14,2)",
+    "financialYear": "FY 2026-27",
+    "cycle": "Dec 2026"
+  },
+  "taxNewRegimeCases": [
+    {
+      "label": "Zero tax under 12L rebate (Gross 12,75,000 -> Taxable 12,00,000)",
+      "annualGross": 1275000,
+      "expectedTaxable": 1200000,
+      "expectedTax": 0
+    },
+    {
+      "label": "Marginal relief just above 12L (Gross 12,85,000 -> Taxable 12,10,000)",
+      "annualGross": 1285000,
+      "expectedTaxable": 1210000,
+      "expectedTax": 10400
+    },
+    {
+      "label": "Standard 15-20% bracket (Gross 18,75,000 -> Taxable 18,00,000)",
+      "annualGross": 1875000,
+      "expectedTaxable": 1800000,
+      "expectedTax": 166400
+    },
+    {
+      "label": "Top 30% bracket (Gross 26,75,000 -> Taxable 26,00,000)",
+      "annualGross": 2675000,
+      "expectedTaxable": 2600000,
+      "expectedTax": 374400
+    }
+  ],
+  "taxOldRegimeCases": [
+    {
+      "label": "Zero tax u/s 87A (Gross 8,00,000, 80C 1.5L, 80D 50k, HRA 50k, PT 2,500 -> Taxable 4,97,500)",
+      "annualGross": 800000,
+      "annualPt": 2500,
+      "sec80C": 150000,
+      "sec80D": 50000,
+      "hraExemption": 50000,
+      "otherDeductions": 0,
+      "expectedTaxable": 497500,
+      "expectedTax": 0
+    },
+    {
+      "label": "80C/80D cap enforcement (claims 3L 80C + 2L 80D capped to 1.5L + 1L)",
+      "annualGross": 1500000,
+      "annualPt": 2500,
+      "sec80C": 300000,
+      "sec80D": 200000,
+      "hraExemption": 100000,
+      "otherDeductions": 0,
+      "expectedTaxable": 1097500,
+      "expectedTax": 147420
+    }
+  ],
+  "oshFormXxCases": [
+    {
+      "label": "Full-year adult eligible (260 days worked, 1/20d = 13d earned, 25d opening + 13d - 3d availed = 35d -> 30d CF + 5d encash)",
+      "joiningDate": "2024-04-01",
+      "calendarYear": 2026,
+      "basicPlusDaMonthly": 26000,
+      "daysActuallyWorked": 260,
+      "eligibilityOnlyDays": 0,
+      "previousYearNormalBalance": 25,
+      "refusedLeaveDays": 4,
+      "availedInYear": 3,
+      "isAdolescent": false,
+      "expectedEligible": true,
+      "expectedEarned": 13,
+      "expectedNormalCf": 30,
+      "expectedRefusedCf": 4,
+      "expectedExcessEncashDays": 5,
+      "expectedDailyWage": 1000,
+      "expectedEncashInr": 5000
+    },
+    {
+      "label": "Ineligible adult (<180 qualifying days) earns 0 current-year leave",
+      "joiningDate": "2025-01-01",
+      "calendarYear": 2026,
+      "basicPlusDaMonthly": 26000,
+      "daysActuallyWorked": 120,
+      "eligibilityOnlyDays": 30,
+      "previousYearNormalBalance": 10,
+      "refusedLeaveDays": 0,
+      "availedInYear": 2,
+      "isAdolescent": false,
+      "expectedEligible": false,
+      "expectedEarned": 0,
+      "expectedNormalCf": 8,
+      "expectedRefusedCf": 0,
+      "expectedExcessEncashDays": 0,
+      "expectedDailyWage": 1000,
+      "expectedEncashInr": 0
+    }
+  ],
+  "numeric14_2Cases": [
+    {
+      "input": 12345.678,
+      "expectedStr": "12345.68"
+    },
+    {
+      "input": 0,
+      "expectedStr": "0.00"
+    },
+    {
+      "input": 999999999999.99,
+      "expectedStr": "999999999999.99"
+    }
+  ]
+}

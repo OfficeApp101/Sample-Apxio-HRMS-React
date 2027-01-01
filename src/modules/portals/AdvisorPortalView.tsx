@@ -16,6 +16,7 @@ import {
 import { getFyQuarterLabel, getTodayIso } from '../../config/statutory.config';
 import { buildConsultancyAgreementText, computeConsultantPayout } from '../../engine/internalAndConsultant.engine';
 import { downloadFile, inr } from '../../engine/formatters';
+import { maskBankAccount } from '../../engine/validators.engine';
 import { mintId } from '../../engine/idGenerator';
 import { useConsultants, type AdvisorInvoiceRecord, type AdvisorReimbursementCategory, type AdvisorReimbursementRecord } from '../../services/consultants.store';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
@@ -29,7 +30,6 @@ import { PortalTicketsPanel } from '../../components/shared/PortalTicketsPanel';
 import { PortalProfileChangePanel } from '../../components/shared/PortalProfileChangePanel';
 import { DocumentVaultPanel } from '../../components/shared/DocumentVaultPanel';
 import { storageRepo } from '../../services/storageRepository';
-
 type AdvisorPillar =
   | 'pay_tax'
   | 'reimbursements'
@@ -38,12 +38,10 @@ type AdvisorPillar =
   | 'bank_assets'
   | 'helpdesk'
   | 'exit';
-
 export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const { activeCycle, activeUser, clients, agencyProfile, raiseFlag, flags, toast } = useWorkspace();
   const { advisors, invoices, reimbursements, updateBundle } = useConsultants();
   const { card, bdr, muted, inp } = getThemeClasses(dark);
-
   const [selectedId, setSelectedId] = useState<string>(() => advisors[0]?.id ?? '');
   const activeAdvisor = advisors.find((a) => a.id === selectedId) ?? advisors[0];
   const [pillar, setPillar] = useState<AdvisorPillar>('pay_tax');
@@ -67,7 +65,6 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const [closureDate, setClosureDate] = useState(getTodayIso());
   const [closureNote, setClosureNote] = useState('');
   const [idCardOpen, setIdCardOpen] = useState(false);
-
   if (!activeAdvisor) {
     return (
       <div className={`rounded-2xl border p-10 text-center space-y-2 ${card}`}>
@@ -79,7 +76,6 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
       </div>
     );
   }
-
   const preview = computeConsultantPayout(activeAdvisor, activeCycle, undefined, {
       client: clients.find((c) => c.id === activeAdvisor.clientId),
       reimbursementAmount: 0,
@@ -95,14 +91,12 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
     activeAdvisor.clientId && activeAdvisor.clientId !== 'INTERNAL'
       ? `Mapped Client: ${activeAdvisor.clientName}`
       : 'Internal Advisory Desk';
-
   const vaultDocs = [
     { key: 'panCard', label: 'PAN Card', ok: Boolean(activeAdvisor.docs?.panCard || activeAdvisor.panNumber) },
     { key: 'cancelledCheque', label: 'Cancelled Cheque / Bank Proof', ok: Boolean(activeAdvisor.docs?.cancelledCheque || activeAdvisor.bankAccountNumber) },
     { key: 'gstCert', label: 'GST Registration Certificate', ok: Boolean(!activeAdvisor.consultantGstRegistered || activeAdvisor.consultantGstin) },
     { key: 'agreement', label: 'Signed Consultancy Agreement', ok: Boolean(signedAgreements[activeAdvisor.id]) },
   ];
-
   const tabs = [
     { key: 'pay_tax' as const, label: `1. Pay & Tax (${myInvoices.length})`, icon: <Wallet className="w-3.5 h-3.5" /> },
     { key: 'reimbursements' as const, label: `2. Reimbursement (${myReimbursements.length})`, icon: <Receipt className="w-3.5 h-3.5" /> },
@@ -112,7 +106,6 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
     { key: 'exit' as const, label: '6. Exit', icon: <LogOut className="w-3.5 h-3.5" /> },
     { key: 'bank_assets' as const, label: '7. Profile & Asset', icon: <Landmark className="w-3.5 h-3.5" /> },
   ];
-
   const subPills =
     pillar === 'pay_tax'
       ? [
@@ -126,7 +119,6 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
           { key: 'vault', label: 'Document Vault (Uploads)', active: docsSub === 'vault', onClick: () => setDocsSub('vault') },
         ]
       : undefined;
-
   const mobileNavItems = [
     { id: 'pay_tax', label: 'Pay & Tax', icon: <Wallet className="w-4 h-4" />, active: pillar === 'pay_tax', badge: myInvoices.filter((i) => i.status === 'Submitted').length, onClick: () => setPillar('pay_tax') },
     { id: 'engagement', label: 'Engage', icon: <Award className="w-4 h-4" />, active: pillar === 'engagement', onClick: () => setPillar('engagement') },
@@ -134,7 +126,6 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
     { id: 'helpdesk', label: 'Help', icon: <LifeBuoy className="w-4 h-4" />, active: pillar === 'helpdesk', badge: myTicketCount, onClick: () => setPillar('helpdesk') },
     { id: 'bank_assets', label: 'Profile', icon: <Landmark className="w-4 h-4" />, active: pillar === 'bank_assets' || pillar === 'exit', onClick: () => setPillar('bank_assets') },
   ];
-
   return (
     <>
       <PortalShell<AdvisorPillar>
@@ -283,13 +274,12 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 <button
                   type="submit"
                   disabled={!invoiceFile}
-                  className="sm:col-span-3 inline-flex items-center justify-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-45 disabled:cursor-not-allowed px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                  className="sm:col-span-3 inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 disabled:cursor-not-allowed px-4 py-2 text-xs font-bold text-white cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" /> Submit Invoice
                 </button>
               </div>
             </form>
-
             <div className={`rounded-2xl border overflow-hidden ${card}`}>
               <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -320,7 +310,6 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
             </div>
           </div>
         )}
-
         {pillar === 'pay_tax' && paySub === 'form16a' && (
           <div className={`rounded-2xl border overflow-hidden ${card}`}>
             <div className={`px-4 py-3 border-b text-xs ${bdr}`}>
@@ -344,7 +333,6 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
             </div>
           </div>
         )}
-
         {pillar === 'reimbursements' && (
           <div className="space-y-4">
             <form
@@ -427,7 +415,7 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 <button
                   type="submit"
                   disabled={!reimbFile}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-45 disabled:cursor-not-allowed px-4 py-2 font-bold text-white cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 disabled:cursor-not-allowed px-4 py-2 font-bold text-white cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" /> Submit Claim
                 </button>
@@ -455,7 +443,6 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </label>
               </div>
             </form>
-
             <div className={`rounded-2xl border overflow-hidden ${card}`}>
               <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -487,7 +474,6 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
             </div>
           </div>
         )}
-
         {pillar === 'engagement' && (
           <div className={`rounded-2xl border p-5 space-y-2 text-xs ${card}`}>
             <div className="font-extrabold text-cyan-400">Engagement &amp; Deliverables Summary</div>
@@ -511,7 +497,6 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
             </div>
           </div>
         )}
-
         {pillar === 'docs_letters' && docsSub === 'agreements' && (
           <div className={`rounded-2xl border p-4 space-y-3 ${card}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -563,7 +548,7 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
                       });
                       toast('Agreement Accepted', 'Consultancy & NDA signed copy is now permanently saved in your portal.');
                     }}
-                    className="rounded-xl bg-cyan-600 hover:bg-cyan-500 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
+                    className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
                   >
                     Acknowledge &amp; e-Sign
                   </button>
@@ -572,7 +557,6 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
             </div>
           </div>
         )}
-
         {pillar === 'docs_letters' && docsSub === 'kyc_tax' && (
           <div className={`rounded-2xl border p-4 space-y-3 ${card}`}>
             <div className="text-xs font-extrabold flex items-center gap-1.5 text-cyan-400">
@@ -599,7 +583,6 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
             </div>
           </div>
         )}
-
         {pillar === 'docs_letters' && docsSub === 'vault' && (
           <DocumentVaultPanel
             dark={dark}
@@ -618,7 +601,6 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
             clientLabel={activeAdvisor.clientName || 'Apxio Advisory'}
           />
         )}
-
         {pillar === 'bank_assets' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <PortalProfileChangePanel
@@ -634,14 +616,13 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
               <div className="font-extrabold text-cyan-400">Current Tax &amp; Bank Details</div>
               <div>PAN: <strong className="font-mono">{activeAdvisor.panNumber || '—'}</strong></div>
               <div>GSTIN: <strong className="font-mono">{activeAdvisor.consultantGstin || (activeAdvisor.consultantGstRegistered ? 'Pending' : 'Unregistered')}</strong></div>
-              <div>Bank A/C: <strong className="font-mono">{activeAdvisor.bankAccountNumber || '—'}</strong></div>
+              <div>Bank A/C: <strong className="font-mono">{maskBankAccount(activeAdvisor.bankAccountNumber, activeAdvisor.bankAccountLast4)}</strong></div>
               <div>IFSC: <strong className="font-mono">{activeAdvisor.ifscCode || '—'}</strong></div>
               <div>Email: <strong>{activeAdvisor.email || '—'}</strong></div>
               <div>Mobile: <strong className="font-mono">{activeAdvisor.mobileNumber ? `+91 ${activeAdvisor.mobileNumber}` : '—'}</strong></div>
             </div>
           </div>
         )}
-
         {pillar === 'helpdesk' && (
           <PortalTicketsPanel
             dark={dark}
@@ -650,7 +631,6 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
             entityRef={preview.empCode}
           />
         )}
-
         {pillar === 'exit' && (
           <form
             onSubmit={(e) => {
@@ -695,7 +675,6 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
         )}
         </DpdpFirstLoginGate>
       </PortalShell>
-
       {idCardOpen && (
         <DigitalIdCardModal
           associate={activeAdvisor}

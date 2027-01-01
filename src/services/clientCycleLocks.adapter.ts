@@ -3,21 +3,16 @@
 // Routes all per-client payroll lock reads/writes through `storageRepo` and
 // emits typed domain events on Lock / Unlock transitions.
 // ============================================================================
-
 import type { PayrollCycle, PayrollCycleStatus } from '../types/hrms.types';
 import { emitDomainEvent } from './eventBus';
 import { storageRepo } from './storageRepository';
-
 export const CLIENT_CYCLE_LOCKS_KEY = 'apxio_client_cycle_locks_v1';
-
 export type ClientCycleLockStatus = PayrollCycleStatus;
 export type ClientCycleLocksMap = Record<PayrollCycle, Record<string, ClientCycleLockStatus>>;
-
 export const readAllClientCycleLocks = (): ClientCycleLocksMap => {
   const parsed = storageRepo.getJson<ClientCycleLocksMap>(CLIENT_CYCLE_LOCKS_KEY, {});
   return parsed && typeof parsed === 'object' ? parsed : {};
 };
-
 export const getClientCycleLockStatus = (
   cycle: PayrollCycle,
   clientId?: string
@@ -26,13 +21,8 @@ export const getClientCycleLockStatus = (
   const map = readAllClientCycleLocks();
   return map[cycle]?.[clientId] ?? 'Draft';
 };
-
 export const isClientCycleLockedAdapter = (cycle: PayrollCycle, clientId?: string): boolean =>
   getClientCycleLockStatus(cycle, clientId) === 'Locked';
-
-/** Direct alias matching `auxiliaryStore` export name */
-export const isClientCycleLocked = isClientCycleLockedAdapter;
-
 export const getLockedClientIdsAdapter = (cycle: PayrollCycle): Set<string> => {
   const out = new Set<string>();
   if (!cycle) return out;
@@ -42,10 +32,6 @@ export const getLockedClientIdsAdapter = (cycle: PayrollCycle): Set<string> => {
   });
   return out;
 };
-
-/** Direct alias matching `auxiliaryStore` export name */
-export const getLockedClientIdsForCycle = getLockedClientIdsAdapter;
-
 export const countLockedClientsForCycle = (
   cycle: PayrollCycle,
   clientIds: ReadonlyArray<string>
@@ -54,7 +40,6 @@ export const countLockedClientsForCycle = (
   const lockedSet = getLockedClientIdsAdapter(cycle);
   return clientIds.filter((id) => lockedSet.has(id)).length;
 };
-
 export const setClientCycleLockStatus = (params: {
   cycle: PayrollCycle;
   clientId: string;
@@ -74,7 +59,6 @@ export const setClientCycleLockStatus = (params: {
   };
   storageRepo.setJson(CLIENT_CYCLE_LOCKS_KEY, next);
   onNotify?.(CLIENT_CYCLE_LOCKS_KEY);
-
   if (prevStatus !== 'Locked' && status === 'Locked') {
     emitDomainEvent({
       type: 'payroll.locked',
@@ -90,6 +74,5 @@ export const setClientCycleLockStatus = (params: {
       payload: { cycle, clientId, nextStatus: status },
     });
   }
-
   return next;
 };

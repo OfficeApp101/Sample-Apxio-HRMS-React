@@ -22,6 +22,7 @@ import { PageInfoPopover } from '../../components/ui/PageInfoPopover';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { ClientCapsModal } from './ClientCapsModal';
+import { resolveClientBillingMeta } from '../../engine/billing.engine';
 import { buildReimbursementNetPaySheet } from '../../engine/netPaySheet.engine';
 import { NetPaySheetReviewModal } from '../../components/ui/NetPaySheetReviewModal';
 import { SelectedStreamInvoiceModal } from '../billing/SelectedStreamInvoiceModal';
@@ -40,10 +41,14 @@ import {
 export const ReimbursementsView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const { activeCycle, isCycleLocked, clients, associates, claims, setClaims, getClientBillingOffice, activeUser, effectivePermissions, toast } = useWorkspace();
   const isSuperAdmin = activeUser.role === 'Super Admin';
+  const resolveClaimClient = (claim: Pick<ReimbursementClaim, 'clientId' | 'clientName'>) =>
+    (claim.clientId ? clients.find((c) => c.id === claim.clientId) : undefined) ??
+    clients.find((c) => c.name === claim.clientName);
+
   const isClaimPayrollLocked = (claim: ReimbursementClaim): boolean => {
     if (isSuperAdmin || claim.payoutMode !== 'With Payroll') return false;
     if (isCycleLocked) return true;
-    const cli = clients.find((c) => c.name === claim.clientName);
+    const cli = resolveClaimClient(claim);
     return cli ? isClientCycleLocked(activeCycle, cli.id) : false;
   };
   const { card, bdr, muted, inp } = getThemeClasses(dark);
@@ -109,10 +114,13 @@ export const ReimbursementsView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const [smartBulkOpen, setSmartBulkOpen] = useState(false);
 
   const getCapForClaim = (
-    clientName: string,
-    category: ReimbursementClaim['category']
+    clientIdOrName: string,
+    category: ReimbursementClaim['category'],
+    fallbackClientName?: string
   ): number => {
-    const cli = clients.find((c) => c.name === clientName);
+    const cli =
+      clients.find((c) => c.id === clientIdOrName) ??
+      clients.find((c) => c.name === (fallbackClientName ?? clientIdOrName));
     return cli?.customPolicyCaps?.[category] ?? POLICY_CAPS[category];
   };
 
@@ -129,11 +137,19 @@ export const ReimbursementsView: React.FC<{ dark: boolean }> = ({ dark }) => {
       ? claimForm.associateId
       : claimableAssociates[0].id;
     setEditingClaimId(null);
-    setClaimForm((f) => ({
-      ...f,
+    setClaimForm({
       associateId: validAscId,
+      category: 'Client Travel',
+      customCategory: '',
       billDate: getTodayIso(),
-    }));
+      amount: 3_500,
+      gstRate: 5,
+      gstAmount: 175,
+      billableToClient: true,
+      payoutMode: 'With Payroll',
+      receiptRef: '',
+      notes: '',
+    });
     setClaimModalOpen(true);
   };
 
@@ -141,8 +157,9 @@ export const ReimbursementsView: React.FC<{ dark: boolean }> = ({ dark }) => {
     if (reimbTab === 'billable' && !r.billableToClient) return false;
     if (reimbTab === 'payout' && r.status !== 'Approved' && r.status !== 'Paid') return false;
     if (reimbStatus !== 'ALL' && r.status !== reimbStatus) return false;
-    if (clientFilter !== 'ALL' && r.clientName !== clients.find((c) => c.id === clientFilter)?.name) {
-      return false;
+    if (clientFilter !== 'ALL') {
+      const claimCliId = r.clientId ?? clients.find((c) => c.name === r.clientName)?.id;
+      if (claimCliId !== clientFilter) return false;
     }
     return (
       !debouncedSearch.trim() ||
@@ -163,9 +180,13 @@ export const ReimbursementsView: React.FC<{ dark: boolean }> = ({ dark }) => {
 
   const clientBillableBreakdown = clients.map((c) => {
     const cClaims = claims.filter(
-      (r) => r.clientName === c.name && r.billableToClient && r.status !== 'Rejected'
+      (r) =>
+        (r.clientId ? r.clientId === c.id : r.clientName === c.name) &&
+        r.billableToClient &&
+        r.status !== 'Rejected'
     );
     return {
+      clientId: c.id,
       clientName: c.name,
       count: cClaims.length,
       base: cClaims.reduce((s, r) => s + r.amount, 0),
@@ -459,11 +480,11 @@ export const ReimbursementsView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </thead>
                 <tbody className={`divide-y ${dark ? 'divide-slate-800/50' : 'divide-slate-200'}`}>
                   {activeBillable.map((item) => {
-                    const cliObj = clients.find((c) => c.name === item.clientName);
+                    const cliObj = clients.find((c) => c.id === item.clientId);
                     const unbilledIds = claims
                       .filter(
                         (c) =>
-                          c.clientName === item.clientName &&
+                          (c.clientId ? c.clientId === item.clientId : c.clientName === item.clientName) &&
                           c.billableToClient &&
                           c.status !== 'Rejected' &&
                           !c.billedInvoiceNo
@@ -913,6 +934,20 @@ export const ReimbursementsView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 }
 
                 if (editingClaimId) {
+                  const targetClaim = claims.find((c) => c.id === editingClaimId);
+                  if (
+                    targetClaim &&
+                    (targetClaim.billedInvoiceNo ||
+                      (targetClaim.lockedByClientApproval && !isSuperAdmin) ||
+                      isClaimPayrollLocked(targetClaim))
+                  ) {
+                    toast(
+                      'Cannot Edit Protected Claim',
+                      'This claim is already billed, client-locked, or inside a locked payroll cycle.',
+                      'warning'
+                    );
+                    return;
+                  }
                   setClaims((p) =>
                     p.map((r) =>
                       r.id === editingClaimId
@@ -920,6 +955,7 @@ export const ReimbursementsView: React.FC<{ dark: boolean }> = ({ dark }) => {
                             ...r,
                             associateId: asc.id,
                             associateName: asc.fullName,
+                            clientId: asc.clientId,
                             clientName: asc.clientName,
                             category: claimForm.category,
                             billDate: claimForm.billDate || getTodayIso(),
@@ -945,6 +981,7 @@ export const ReimbursementsView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     id: `rmb-${Date.now()}`,
                     associateId: asc.id,
                     associateName: asc.fullName,
+                    clientId: asc.clientId,
                     clientName: asc.clientName,
                     category: claimForm.category,
                     billDate: claimForm.billDate || getTodayIso(),
@@ -1193,9 +1230,17 @@ export const ReimbursementsView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   notes: ['Skipped (Create-Only mode)'],
                 };
               }
+              if (existing.billedInvoiceNo) {
+                blocked = true;
+                notes.push(`Already billed on ${existing.billedInvoiceNo}`);
+              }
               if (existing.lockedByClientApproval && !isSuperAdmin) {
                 blocked = true;
                 notes.push('Locked by Client Approval (Super Admin only)');
+              }
+              if (isClaimPayrollLocked(existing)) {
+                blocked = true;
+                notes.push('With-Payroll claim inside locked payroll cycle');
               }
               return {
                 rowNumber: row.rowNumber,
@@ -1258,7 +1303,13 @@ export const ReimbursementsView: React.FC<{ dark: boolean }> = ({ dark }) => {
               const existingIdx = v.ClaimId ? nextClaims.findIndex((c) => c.id === v.ClaimId) : -1;
               if (existingIdx >= 0 && mode !== 'create') {
                 const cur = nextClaims[existingIdx];
-                if (cur.lockedByClientApproval && !isSuperAdmin) return;
+                if (
+                  cur.billedInvoiceNo ||
+                  (cur.lockedByClientApproval && !isSuperAdmin) ||
+                  isClaimPayrollLocked(cur)
+                ) {
+                  return;
+                }
                 const amt = parseNumCell(v.Amount);
                 const gst = parseNumCell(v.GSTAmount);
                 const billable = parseBoolCell(v.BillableToClient);
@@ -1291,6 +1342,7 @@ export const ReimbursementsView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   id: `rmb-b-${Date.now()}-${idx}`,
                   associateId: asc.id,
                   associateName: asc.fullName,
+                  clientId: asc.clientId,
                   clientName: asc.clientName,
                   category: (v.Category as ReimbursementClaim['category']) || 'Field Conveyance',
                   customCategory: v.CustomCategory,
@@ -1319,13 +1371,16 @@ export const ReimbursementsView: React.FC<{ dark: boolean }> = ({ dark }) => {
       {reimbSheetOpen && (() => {
         const targetCli =
           (clientFilter !== 'ALL' ? clients.find((c) => c.id === clientFilter) : undefined) ??
-          clients.find((c) => c.name === visibleClaims[0]?.clientName) ??
+          (visibleClaims[0] ? resolveClaimClient(visibleClaims[0]) : undefined) ??
           clients[0];
         if (!targetCli) return null;
         const scopedRows = clientFilter !== 'ALL'
           ? visibleClaims
-          : visibleClaims.filter((c) => c.clientName === targetCli.name);
-        const isSez = targetCli.workLocations.length > 0 && targetCli.workLocations.every((l) => l.isSezLut);
+          : visibleClaims.filter((c) =>
+              c.clientId ? c.clientId === targetCli.id : c.clientName === targetCli.name
+            );
+        const office = getClientBillingOffice(targetCli.id);
+        const billMeta = resolveClientBillingMeta(targetCli, office);
         const sheet = buildReimbursementNetPaySheet({
           invoiceId: 'preview-rmb',
           invoiceNo: `PREVIEW-${activeCycle.replace(/\s+/g, '')}`,
@@ -1333,10 +1388,10 @@ export const ReimbursementsView: React.FC<{ dark: boolean }> = ({ dark }) => {
           cycle: activeCycle,
           claims: scopedRows.length > 0 ? scopedRows : visibleClaims,
           associates,
-          gstType: isSez ? 'SEZ-LUT (0%)' : targetCli.state === getClientBillingOffice(targetCli.id).state ? 'CGST+SGST' : 'IGST',
-          gstRate: isSez ? 0 : 18,
+          gstType: billMeta.gstType,
+          gstRate: billMeta.gstRate,
           generatedBy: activeUser.fullName,
-          agency: getClientBillingOffice(targetCli.id),
+          agency: office,
         });
         return (
           <NetPaySheetReviewModal

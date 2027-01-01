@@ -20,6 +20,12 @@ import { AGENCY_PROFILE, getCycleMeta, getTodayIso } from '../config/statutory.c
 import { getCycleDates, normalizeAttendanceStartDay } from './attendanceAndLeave.engine';
 import { calcFnf, isSixDeptNocComplete } from './fnf.engine';
 import { computeFnfServiceFeeForClient } from './billing.engine';
+import {
+  buildMultiSheetXlsxBytes,
+  downloadMultiSheetXlsx,
+  type MultiSheetInput,
+} from './attendanceExport.engine';
+import { buildNetPayFilename } from './fileNaming';
 import { csvQuote as escCsv, escHtml as esc } from './formatters';
 
 export type NetPaySheetType = 'Salary' | 'Reimbursement' | 'F&F';
@@ -804,6 +810,229 @@ export const buildNetPaySheetCsv = (
     filename: `Apxio_Salary_NetPay_${safeInv}.csv`,
     content: [headerCols.join(','), ...rows].join('\n'),
   };
+};
+
+/** Builds a 2-sheet Excel (.xlsx) workbook structure for any Salary / Reimbursement / F&F NetPay Sheet */
+export const buildNetPaySheetExcelSheets = (
+  sheet: NetPayReviewSheet,
+  includeInternalMargin = false
+): MultiSheetInput[] => {
+  const sType = sheet.sheetType ?? 'Salary';
+  let lineSheet: MultiSheetInput;
+
+  if (sType === 'Reimbursement' && sheet.reimbursementLines) {
+    lineSheet = {
+      name: 'NetPay_Line_Items',
+      headers: [
+        'SheetType',
+        'InvoiceNo',
+        'Cycle',
+        'ClaimId',
+        'EmpCode',
+        'AssociateName',
+        'Category',
+        'BillDate',
+        'ReceiptRef',
+        'BaseAmountINR',
+        'BillGST_INR',
+        'TotalPayoutINR',
+        'PayoutMode',
+        'Status',
+        'Notes',
+      ],
+      rows: sheet.reimbursementLines.map((l) => [
+        'Reimbursement',
+        sheet.invoiceNo,
+        sheet.cycle,
+        l.claimId,
+        l.empCode,
+        l.associateName,
+        l.category,
+        l.billDate,
+        l.receiptRef,
+        l.baseAmount,
+        l.gstAmount,
+        l.totalAmount,
+        l.payoutMode,
+        l.status,
+        l.notes,
+      ]),
+    };
+  } else if (sType === 'F&F' && sheet.fnfLines) {
+    lineSheet = {
+      name: 'NetPay_Line_Items',
+      headers: [
+        'SheetType',
+        'InvoiceNo',
+        'Cycle',
+        'FnfId',
+        'EmpCode',
+        'AssociateName',
+        'ExitReason',
+        'ExitMode',
+        'LWD',
+        'WorkedDays',
+        'EL_Days',
+        'Track1WagesINR',
+        'LeaveEncashINR',
+        'BonusINR',
+        'GratuityINR',
+        'ReimbINR',
+        'EPF_VPF_INR',
+        'PT_TDS_INR',
+        'NoticeRecINR',
+        'AdvAssetRecINR',
+        'NetFnfINR',
+        'NOC_Cleared',
+        'Status',
+      ],
+      rows: sheet.fnfLines.map((l) => [
+        'F&F',
+        sheet.invoiceNo,
+        sheet.cycle,
+        l.fnfId,
+        l.empCode,
+        l.fullName,
+        l.exitReason,
+        l.exitMode,
+        l.lastWorkingDay,
+        l.workedDays,
+        l.unavailedLeaveDays,
+        l.track1NetWages,
+        l.leaveEncashment,
+        l.bonus,
+        l.gratuity,
+        l.reimbursements,
+        l.epfAndVpf,
+        l.ptAndTds,
+        l.noticeRecovery,
+        l.advanceAndAssetRecovery,
+        l.netPayable,
+        l.nocCleared ? 'Yes' : 'No',
+        l.status,
+      ]),
+    };
+  } else {
+    const headers = [
+      'SheetType',
+      'InvoiceNo',
+      'Cycle',
+      'EmpCode',
+      'AssociateName',
+      'Role',
+      'Department',
+      'UAN',
+      'ESICNumber',
+      'DOJ',
+      'Location',
+      'State',
+      'PONumber',
+      'PayableDays',
+      'BillableDays',
+      'TotalDays',
+      'EarnedGrossINR',
+      'EPF_EE',
+      'VPF_EE',
+      'ESIC_EE',
+      'PT',
+      'LWF_EE',
+      'TDS',
+      'AdvanceOrOtherRec',
+      'ReimbPayoutINR',
+      'NetPayINR',
+      'SalaryHold',
+      'EmployerStatutoryINR',
+      'InsuranceINR',
+      'SetupFeeINR',
+      'TaxableBillINR',
+      ...(includeInternalMargin ? ['AgencyFeeINR', 'GrossMarginPct'] : []),
+    ];
+    lineSheet = {
+      name: 'NetPay_Line_Items',
+      headers,
+      rows: sheet.lines.map((l) => [
+        'Salary',
+        sheet.invoiceNo,
+        sheet.cycle,
+        l.empCode,
+        l.fullName,
+        l.role,
+        l.department ?? '',
+        l.uanNumber ?? '',
+        l.esicNumber ?? '',
+        l.joiningDate ?? '',
+        l.location,
+        l.state,
+        l.poNumber,
+        l.payableDays,
+        l.billableDays,
+        l.totalDays,
+        l.earnedGross,
+        l.epfEmployee,
+        l.vpfEmployee,
+        l.esicEmployee,
+        l.professionalTax,
+        l.lwfEmployee,
+        l.tdsEstimated,
+        l.otherRecoveries,
+        l.reimbursementPayout,
+        l.netPay,
+        l.salaryHold ? 'Yes' : 'No',
+        l.employerStatutoryTotal,
+        l.insuranceCost,
+        l.setupFee,
+        l.totalTaxable,
+        ...(includeInternalMargin ? [l.agencyFee, l.grossMarginPct] : []),
+      ]),
+    };
+  }
+
+  const visibleSummary = (sheet.billingSummary ?? []).filter(
+    (r) => includeInternalMargin || !r.isInternalMargin
+  );
+
+  const summarySheet: MultiSheetInput = {
+    name: 'Billing_Summary',
+    headers: ['Section', 'Particulars', 'Detail / Formula', 'AmountINR'],
+    rows: [
+      ['Metadata', 'Agency', sheet.agencyName || AGENCY_PROFILE.legalName, ''],
+      ['Metadata', 'Client', sheet.clientName, ''],
+      ['Metadata', 'Invoice No', sheet.invoiceNo, ''],
+      ['Metadata', 'Sheet Type', sType, ''],
+      ['Metadata', 'Billing Cycle', sheet.cycle, ''],
+      ['Metadata', 'GST Treatment', `${sheet.gstType} (${sheet.gstRate}%)`, ''],
+      ['Metadata', 'Headcount / Rows', String(sheet.totals.headcount), ''],
+      ...visibleSummary.map((b) => ['Billing Breakup', b.label, b.note || '', b.amount]),
+      ['Totals', 'Total Earned Gross / Base', '', sheet.totals.earnedGross],
+      ['Totals', 'Total Net Payout', '', sheet.totals.netPay],
+      ['Totals', 'Taxable Invoice Value', '', sheet.totals.taxableValue],
+      ['Totals', `GST (${sheet.gstType} @ ${sheet.gstRate}%)`, '', sheet.totals.gstAmount],
+      ['Totals', 'Grand Invoice Total', '', sheet.totals.invoiceTotal],
+    ],
+  };
+
+  return [lineSheet, summarySheet];
+};
+
+/** Returns raw binary `.xlsx` bytes for bundling NetPay Sheets inside Bulk ZIPs */
+export const buildNetPaySheetXlsxBytes = (
+  sheet: NetPayReviewSheet,
+  includeInternalMargin = false
+): Uint8Array => buildMultiSheetXlsxBytes(buildNetPaySheetExcelSheets(sheet, includeInternalMargin));
+
+/** Triggers direct browser download of a NetPay Sheet Excel (`.xlsx`) workbook */
+export const downloadNetPaySheetXlsx = (
+  sheet: NetPayReviewSheet,
+  includeInternalMargin = false
+): string => {
+  const filename = buildNetPayFilename({
+    invoiceNo: sheet.invoiceNo,
+    category: sheet.sheetType,
+    billingMonth: sheet.cycle,
+    ext: 'xlsx',
+  });
+  downloadMultiSheetXlsx(filename, buildNetPaySheetExcelSheets(sheet, includeInternalMargin));
+  return filename;
 };
 
 /** Generates crisp A4 landscape Official PDF HTML for Salary / Reimbursement / F&F NetPay Sheets */

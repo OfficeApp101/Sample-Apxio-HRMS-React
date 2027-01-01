@@ -1032,7 +1032,7 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                               <button
                                 type="button"
                                 onClick={() => advanceInvoiceStage(inv.id, 'Client Approved')}
-                                className="inline-flex items-center gap-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
                                 title="Mark Proforma Approved by Client AP"
                               >
                                 Approve <ArrowRight className="w-3 h-3" />
@@ -1432,7 +1432,7 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   <button
                     type="button"
                     onClick={() => advanceInvoiceStage(inv.id, 'Client Approved')}
-                    className="rounded-lg bg-cyan-600 hover:bg-cyan-500 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
+                    className="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
                   >
                     Mark Client Approved
                   </button>
@@ -1671,7 +1671,7 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   }
                   setReviewSheetInvId(inv.id);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-3 py-2 font-bold text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3 py-2 font-bold text-white cursor-pointer"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" /> {inv.category} NetPay Sheet
               </button>
@@ -2623,7 +2623,7 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   <button type="button" onClick={() => setCnDnForm((f) => ({ ...f, type: 'CN' }))} className={`rounded-xl py-2 font-bold cursor-pointer ${cnDnForm.type === 'CN' ? 'bg-rose-600 text-white' : `border ${bdr} ${muted}`}`}>
                     Credit Note (CN −)
                   </button>
-                  <button type="button" onClick={() => setCnDnForm((f) => ({ ...f, type: 'DN' }))} className={`rounded-xl py-2 font-bold cursor-pointer ${cnDnForm.type === 'DN' ? 'bg-cyan-600 text-white' : `border ${bdr} ${muted}`}`}>
+                  <button type="button" onClick={() => setCnDnForm((f) => ({ ...f, type: 'DN' }))} className={`rounded-xl py-2 font-bold cursor-pointer ${cnDnForm.type === 'DN' ? 'bg-indigo-600 text-white' : `border ${bdr} ${muted}`}`}>
                     Debit Note (DN +)
                   </button>
                 </div>
@@ -2711,7 +2711,7 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 <button
                   type="submit"
                   disabled={cnOverLimit || dnBlocked}
-                  className={`rounded-xl px-5 py-2 font-bold text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${cnDnForm.type === 'CN' ? 'bg-rose-600 hover:bg-rose-500' : 'bg-cyan-600 hover:bg-cyan-500'}`}
+                  className={`rounded-xl px-5 py-2 font-bold text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${cnDnForm.type === 'CN' ? 'bg-rose-600 hover:bg-rose-500' : 'bg-indigo-600 hover:bg-indigo-500'}`}
                 >
                   Issue {cnDnForm.type} ({inr(total)})
                 </button>

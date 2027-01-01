@@ -111,16 +111,77 @@ export const SplitCycleModal: React.FC<{
     );
 
     const combinedGross = seg1Row.earnedGross + seg2Row.earnedGross;
-    const combinedNet = seg1Row.netTakeHome + seg2Row.netTakeHome;
-    const combinedCtc = seg1Row.totalEmployerCTC + seg2Row.totalEmployerCTC;
     const combinedBill = seg1Row.billAmount + seg2Row.billAmount;
     const grossDifferential = Math.max(0, combinedGross - baseFullMonth.earnedGross);
+
+    // Phase F1: Cumulative monthly statutory cap reconciliation across Seg 1 + Seg 2
+    // Prevents double-applying EPF ceiling, ESIC threshold, or Professional Tax in the same cycle.
+    const monthlyPfCeiling = Math.max(seg1Row.pfCeilingApplied, seg2Row.pfCeilingApplied);
+    const seg2PfHeadroom = asc.pfOnActuals
+      ? seg2Row.pfWage
+      : Math.max(0, monthlyPfCeiling - seg1Row.pfWage);
+    const adjSeg2PfWage = Math.min(seg2Row.pfWage, seg2PfHeadroom);
+    const adjSeg2EpfEe = Math.round(adjSeg2PfWage * 0.12);
+    const adjSeg2EpfEr = Math.round(adjSeg2PfWage * 0.12);
+    const adjSeg2Edli = Math.round(adjSeg2PfWage * 0.01);
+
+    // Cumulative PT: if same state, deduct only the incremental slab delta; if inter-state, keep Seg 2 state PT
+    const combinedSameStatePt =
+      seg2State === asc.state
+        ? computePayroll(
+            {
+              ...asc,
+              monthlyGross: combinedGross,
+              salaryStructure: defaultStructure(combinedGross, asc.state),
+              payableDays: totalDays,
+              billableDays: totalDays,
+              totalDays,
+            },
+            activeCycle,
+            undefined,
+            minWagesConfig.table
+          ).professionalTax
+        : seg1Row.professionalTax + seg2Row.professionalTax;
+    const adjSeg2Pt = Math.max(0, combinedSameStatePt - seg1Row.professionalTax);
+
+    // Cumulative ESIC: if combined monthly gross exceeds ESIC threshold and associate is not ESIC-locked, Seg 2 ESIC = 0
+    const esicThreshold = asc.isPwd ? 25_000 : 21_000;
+    const isEsicLocked = seg1Row.esicLocked || seg2Row.esicLocked;
+    const adjSeg2EsicEe =
+      !isEsicLocked && combinedGross > esicThreshold ? 0 : seg2Row.esicEmployee;
+    const adjSeg2EsicEr =
+      !isEsicLocked && combinedGross > esicThreshold ? 0 : seg2Row.esicEmployer;
+
+    const seg2EeDelta =
+      (seg2Row.epfEmployee - adjSeg2EpfEe) +
+      (seg2Row.professionalTax - adjSeg2Pt) +
+      (seg2Row.esicEmployee - adjSeg2EsicEe);
+    const seg2ErDelta =
+      (seg2Row.epfEmployer - adjSeg2EpfEr) +
+      (seg2Row.edliAndAdmin - adjSeg2Edli) +
+      (seg2Row.esicEmployer - adjSeg2EsicEr);
+
+    const reconciledSeg2Row = {
+      ...seg2Row,
+      pfWage: adjSeg2PfWage,
+      epfEmployee: adjSeg2EpfEe,
+      epfEmployer: adjSeg2EpfEr,
+      edliAndAdmin: adjSeg2Edli,
+      esicEmployee: adjSeg2EsicEe,
+      esicEmployer: adjSeg2EsicEr,
+      professionalTax: adjSeg2Pt,
+      netTakeHome: Math.max(0, seg2Row.netTakeHome + seg2EeDelta),
+      totalEmployerCTC: Math.max(0, seg2Row.totalEmployerCTC - seg2ErDelta),
+    };
+
+    const combinedNet = seg1Row.netTakeHome + reconciledSeg2Row.netTakeHome;
+    const combinedCtc = seg1Row.totalEmployerCTC + reconciledSeg2Row.totalEmployerCTC;
 
     return {
       d1,
       d2,
       seg1Row,
-      seg2Row,
+      seg2Row: reconciledSeg2Row,
       combinedGross,
       combinedNet,
       combinedCtc,

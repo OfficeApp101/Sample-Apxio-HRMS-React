@@ -106,6 +106,7 @@ type CoreEssTab =
 export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const {
     activeCycle,
+    activeUser,
     minWagesConfig,
     agencyProfile,
     agencyOffices,
@@ -166,6 +167,22 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     setPayslipCycle(activeCycle);
     void listAllClaimReceiptMeta().then(setReceiptMetaMap);
   }, [activeCycle, selectedId]);
+  useEffect(() => {
+    if (!activeMember) return;
+    if (activeMember.status === 'Pre-Joining' && tab !== 'letters' && tab !== 'vault') {
+      setTab('letters');
+    } else if (
+      activeMember.status === 'Exited' &&
+      tab !== 'payslip' &&
+      tab !== 'tax' &&
+      tab !== 'letters' &&
+      tab !== 'vault' &&
+      tab !== 'exit' &&
+      tab !== 'helpdesk'
+    ) {
+      setTab('payslip');
+    }
+  }, [activeMember, tab]);
 
   // Forms
   const [lvForm, setLvForm] = useState<{
@@ -271,6 +288,7 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
   }
 
   const isPreJoining = activeMember.status === 'Pre-Joining';
+  const isExited = activeMember.status === 'Exited';
   const myLeaves = leaveEntries.filter((l) => l.staffId === activeMember.id);
   const myAdvances = advances.filter((a) => a.associateId === activeMember.id);
   const myRegs = regularizations.filter((r) => r.staffId === activeMember.id);
@@ -424,6 +442,7 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
       appliedOn: getTodayIso(),
     };
     updateBundle((prev) => ({ ...prev, leaveEntries: [entry, ...prev.leaveEntries] }));
+    logAudit(`[Core Team ESS] ${activeMember.fullName}`, `Applied ${lvForm.leaveType} (${days}d: ${lvForm.fromDate} → ${effectiveTo})`);
     toast('Leave Submitted', `Sent to Super Admin / HR Head for approval (${days}d ${lvForm.leaveType}).`);
     setLvForm((p) => ({ ...p, reason: '', isHalfDay: false }));
   };
@@ -497,6 +516,9 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
         customSubtitle: rel.customSubtitle,
         customCode: rel.customCode,
         requiresAcceptance: rel.requiresAcceptance,
+        instanceNo: rel.occurrenceNo,
+        versionNo: rel.version,
+        isCoreTeam: true,
         ...(rel.signedAtIso && rel.auditHash
           ? {
               clickwrap: {
@@ -548,19 +570,20 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
       status: 'Pending',
     };
     updateBundle((prev) => ({ ...prev, resignations: [rec, ...prev.resignations] }));
+    logAudit(`[Core Team ESS] ${activeMember.fullName}`, `Submitted Core Team Resignation (Requested LWD: ${resignLwd})`);
     toast('Resignation Submitted', 'Sent to Super Admin & HR Head for review.');
     setResignReason('');
   };
 
-  const acceptDpdp = () => {
+  const acceptDpdp = (noticeVersion = 'v1.0 (DPDP Act 2023)') => {
     updateBundle((prev) => ({
       ...prev,
       dpdpConsents: {
         ...prev.dpdpConsents,
-        [activeMember.id]: { acceptedAt: getTodayIso(), version: 'DPDP-2026-v1' },
+        [activeMember.id]: { acceptedAt: getTodayIso(), version: noticeVersion },
       },
     }));
-    toast('DPDP Consent Recorded', 'Your privacy consent timestamp has been saved.');
+    toast('DPDP Consent Recorded', `Your privacy consent (${noticeVersion}) has been saved.`);
   };
 
   const annualGross = Math.max(myYtd?.ytdGross ?? 0, activeMember.monthlyGross * 12);
@@ -652,23 +675,32 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
         onOpenIdCard={!isPreJoining ? () => setIdCardOpen(true) : undefined}
         idCardLabel="Digital ID Card"
         headerRight={
-          <div className="flex items-center gap-2">
-            <span className={`text-[11px] font-bold hidden sm:inline ${muted}`}>Preview Core Staff:</span>
-            <SearchableSelect
-              ariaLabel="Preview Core Team Member"
-              value={activeMember.id}
-              onChange={setSelectedId}
-              dark={dark}
-              searchPlaceholder="Search ID, name or department..."
-              className="w-full sm:w-64"
-              options={staff.map((s) => ({
-                value: s.id,
-                label: `${s.fullName} (${s.empCode || s.applicationRef || 'Pre-Join'})`,
-                sublabel: `${s.department || 'Core'} • ${s.state}`,
-                badge: s.status,
-              }))}
-            />
-          </div>
+          activeUser.role === 'Super Admin' && staff.length > 1 ? (
+            <div className="flex items-center gap-2">
+              <span className={`text-[11px] font-bold hidden sm:inline ${muted}`}>Preview Core Staff:</span>
+              <SearchableSelect
+                ariaLabel="Preview Core Team Member"
+                value={activeMember.id}
+                onChange={setSelectedId}
+                dark={dark}
+                searchPlaceholder="Search ID, name or department..."
+                className="w-full sm:w-64"
+                options={staff.map((s) => ({
+                  value: s.id,
+                  label: `${s.fullName} (${s.empCode || s.applicationRef || 'Pre-Join'})`,
+                  sublabel: `${s.department || 'Core'} • ${s.state}`,
+                  badge: s.status,
+                }))}
+              />
+            </div>
+          ) : undefined
+        }
+        bannerSlot={
+          isExited ? (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+              <strong>Alumni Read-Only Access:</strong> Your Core Team tenure has concluded. Historical Payslips, Form 16, Letters, Vault &amp; F&amp;F remain downloadable; active attendance, leaves, claims &amp; profile edits are disabled.
+            </div>
+          ) : undefined
         }
         kpis={
           payrollRow
@@ -798,6 +830,7 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                           leavesMap,
                           clients: [internalClient],
                           agency: agencyProfile,
+                          isCoreTeam: true,
                         })
                       )
                     }
@@ -2102,7 +2135,7 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   )}
                   <button
                     type="submit"
-                    className="rounded-xl bg-cyan-600 hover:bg-cyan-500 py-2 font-bold text-white cursor-pointer"
+                    className="rounded-xl bg-indigo-600 hover:bg-indigo-500 py-2 font-bold text-white cursor-pointer"
                   >
                     Upload Proof
                   </button>
@@ -2330,8 +2363,8 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
             entityType="coreTeam"
             member={activeMember}
             onActionLog={(msg) => logAudit(`[Core ESS] ${activeMember.fullName}`, msg)}
-            onCoreConsentGranted={() => {
-              if (!myConsent) acceptDpdp();
+            onCoreConsentGranted={(ver) => {
+              acceptDpdp(ver);
             }}
           />
         </div>

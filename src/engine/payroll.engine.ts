@@ -7,7 +7,6 @@
 //   • Supplementary / Off-Cycle Batch 2 Flag
 //   • Pure Pre-Payroll Exception Gate (`evaluatePrePayrollExceptions`)
 // ============================================================================
-
 import type {
   Associate,
   ClientAccount,
@@ -28,14 +27,12 @@ import {
 } from '../config/statutory.config';
 import { inr, sumStructure } from './formatters';
 import { calculateCodeWages } from './codeWages';
-import { resolveEffectiveMasterRules } from './masterRulesEvaluator.engine';
-import type { MasterRulesConfig } from '../services/masterRules.store';
+import { evaluateSlabTable, resolveEffectiveMasterRules, resolveLwfJurisdictionRule } from './masterRulesEvaluator.engine';
+import { readMasterRules, type MasterRulesConfig } from '../services/masterRules.store';
 import { calculateMonthlyLwwProvision } from './lwwEngine';
 import { buildSalaryComponentsForCodeWages, getCodeWageFlagsForClient, normalizeLeavePolicy } from './leavePolicyLink.engine';
 import { computeConsultantPayout, isConsultant, isInternalStaff } from './internalAndConsultant.engine';
-
 export const isConveyanceComponent = (name: string): boolean => /conveyance|travel/i.test(name);
-
 export const calcCycleDefaultDays = (
   a: Associate,
   cycle: PayrollCycle,
@@ -52,7 +49,6 @@ export const calcCycleDefaultDays = (
   if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs < startMs) return meta.daysInMonth;
   return Math.min(meta.daysInMonth, Math.max(0, Math.round((endMs - startMs) / 86_400_000) + 1));
 };
-
 export const resolveCycleAssociate = (
   a: Associate,
   cycle: PayrollCycle,
@@ -70,7 +66,6 @@ export const resolveCycleAssociate = (
     ov?.billableDays !== undefined
       ? Math.min(meta.daysInMonth, Math.max(0, ov.billableDays))
       : payableDays;
-
   return {
     ...a,
     totalDays: meta.daysInMonth,
@@ -79,6 +74,11 @@ export const resolveCycleAssociate = (
     overtimeHours: ov?.overtimeHours ?? 0,
     arrearsAmount: ov?.arrearsAmount ?? 0,
     arrearsReason: ov?.arrearsReason ?? '',
+    arrearsEpfEeDiff: ov?.arrearsEpfEeDiff,
+    arrearsEpfErDiff: ov?.arrearsEpfErDiff,
+    arrearsEsicEeDiff: ov?.arrearsEsicEeDiff,
+    arrearsEsicErDiff: ov?.arrearsEsicErDiff,
+    arrearsPtDiff: ov?.arrearsPtDiff,
     variableIncentive: ov?.variableIncentive ?? 0,
     variableIncentiveLabel: ov?.variableIncentiveLabel ?? '',
     adhocRecovery: ov?.adhocRecovery ?? 0,
@@ -89,7 +89,6 @@ export const resolveCycleAssociate = (
     salaryHoldReason: ov?.salaryHoldReason ?? '',
   };
 };
-
 const PT_EXEMPT_STATES: Set<IndianState> = new Set([
   'Andaman & Nicobar Islands',
   'Arunachal Pradesh',
@@ -106,21 +105,31 @@ const PT_EXEMPT_STATES: Set<IndianState> = new Set([
   'Uttar Pradesh',
   'Uttarakhand',
 ]);
-
 export const calcPT = (
   st: IndianState,
   gross: number,
   gender: Gender = 'Male',
   monthIndex = 12,
   year = 2026,
-  isPwd = false
+  isPwd = false,
+  rulesOverride?: MasterRulesConfig
 ): { amount: number; note: string } => {
   if (gross <= 0) return { amount: 0, note: '' };
-
+  const cfg = rulesOverride ?? readMasterRules();
+  const ptKey = `PT_${st.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`;
+  const customPtTable = (cfg.slabTables ?? []).find(
+    (t) => t.key.trim().toUpperCase() === ptKey
+  );
+  if (customPtTable && customPtTable.slabs.length > 0) {
+    const res = evaluateSlabTable(customPtTable, gross, { gender, monthIndex });
+    return {
+      amount: Math.max(0, res.amount),
+      note: res.matchedSlab ? `${st} Master Rules PT Slab` : '',
+    };
+  }
   if (PT_EXEMPT_STATES.has(st)) {
     return { amount: 0, note: 'PT Exempt State' };
   }
-
   if (st === 'Odisha') {
     if (year > 2026 || (year === 2026 && monthIndex >= 4)) {
       return { amount: 0, note: 'Odisha PT Abolished (Apr 2026)' };
@@ -128,7 +137,6 @@ export const calcPT = (
     if (gross > 25_000) return { amount: monthIndex === 3 ? 300 : 200, note: '' };
     return gross > 13_304 ? { amount: 125, note: '' } : { amount: 0, note: '' };
   }
-
   if (st === 'Maharashtra') {
     if (gender === 'Female' && gross <= 25_000) {
       return { amount: 0, note: 'MH Women ≤₹25k Exempt' };
@@ -140,7 +148,6 @@ export const calcPT = (
     }
     return gross > 7_500 ? { amount: 175, note: '' } : { amount: 0, note: '' };
   }
-
   if (st === 'Karnataka') {
     if (isPwd) return { amount: 0, note: 'KA PwD PT Exempt' };
     if (gross < 25_000) return { amount: 0, note: '' };
@@ -148,11 +155,9 @@ export const calcPT = (
       ? { amount: 300, note: 'KA Feb ₹300 Slab' }
       : { amount: 200, note: '' };
   }
-
   if (st === 'Gujarat') {
     return { amount: gross > 12_000 ? 200 : 0, note: '' };
   }
-
   if (st === 'West Bengal') {
     if (year > 2026 || (year === 2026 && monthIndex >= 10)) {
       if (gross > 100_000) return { amount: 208, note: 'WB Oct-26 Slab' };
@@ -166,7 +171,6 @@ export const calcPT = (
     if (gross > 15_000) return { amount: 130, note: '' };
     return gross > 10_000 ? { amount: 110, note: '' } : { amount: 0, note: '' };
   }
-
   if (st === 'Tamil Nadu') {
     const halfYrGross = gross * 6;
     if (halfYrGross > 75_000) return { amount: 208, note: 'TN Half-Yr Equiv.' };
@@ -176,7 +180,6 @@ export const calcPT = (
     if (halfYrGross > 21_000) return { amount: 30, note: 'TN Half-Yr Equiv.' };
     return { amount: 0, note: '' };
   }
-
   if (st === 'Kerala') {
     const halfYrGross = gross * 6;
     if (halfYrGross >= 125_000) return { amount: 208, note: 'KL Half-Yr Equiv.' };
@@ -187,7 +190,6 @@ export const calcPT = (
     if (halfYrGross >= 12_000) return { amount: 53, note: 'KL Half-Yr Equiv.' };
     return { amount: 0, note: '' };
   }
-
   if (st === 'Madhya Pradesh') {
     const annual = gross * 12;
     if (annual > 400_000) return { amount: monthIndex === 3 ? 212 : 208, note: '' };
@@ -195,43 +197,50 @@ export const calcPT = (
     if (annual > 225_000) return { amount: 125, note: '' };
     return { amount: 0, note: '' };
   }
-
   if (st === 'Assam') {
     if (gross >= 25_000) return { amount: 208, note: '' };
     if (gross > 15_000) return { amount: 180, note: '' };
     return { amount: 0, note: '' };
   }
-
   if (st === 'Telangana' || st === 'Andhra Pradesh') {
     return { amount: gross > 20_000 ? 200 : gross > 15_000 ? 150 : 0, note: '' };
   }
-
   if (st === 'Punjab') {
     return gross > 20_833 ? { amount: 200, note: 'PB Dev Tax' } : { amount: 0, note: '' };
   }
-
   if (st === 'Bihar' || st === 'Jharkhand') {
     if (gross > 83_333) return { amount: 208, note: '' };
     if (gross > 41_667) return { amount: 167, note: '' };
     return gross > 25_000 ? { amount: 100, note: '' } : { amount: 0, note: '' };
   }
-
   return { amount: gross > 20_000 ? 200 : gross > 15_000 ? 150 : 0, note: '' };
 };
-
 export const calcLWF = (
   a: Associate,
   cycle: PayrollCycle,
   fnfLwd?: string,
-  earnedWages?: number
+  earnedWages?: number,
+  rulesOverride?: MasterRulesConfig
 ): { ee: number; er: number; note: string } => {
-  const rule = LWF_RULES[a.state];
-  if (!rule || rule.freq === 'Not Applicable') {
+  const meta = CYCLE_META[cycle];
+  const masterRule = resolveLwfJurisdictionRule({
+    state: a.state,
+    cityOrZone: a.location,
+    asOfIso: meta.lastDayIso,
+    rules: rulesOverride,
+  });
+  const fallbackRule = LWF_RULES[a.state];
+  const freq = masterRule ? masterRule.frequency : fallbackRule?.freq ?? 'Not Applicable';
+  const months = masterRule ? masterRule.registerMonths : fallbackRule?.months ?? [];
+  const eeCap = masterRule ? masterRule.employeeAmountInr : fallbackRule?.ee ?? 0;
+  const erCap = masterRule ? masterRule.employerAmountInr : fallbackRule?.er ?? 0;
+  const wageRatePercent = masterRule?.wageRatePercent ?? fallbackRule?.wageRatePercent;
+  const employerMultiplier = masterRule?.employerMultiplier ?? fallbackRule?.employerMultiplier;
+  if (freq === 'Not Applicable') {
     return { ee: 0, er: 0, note: 'Not Applicable in State' };
   }
-  const meta = CYCLE_META[cycle];
-  if (!rule.months.includes(meta.monthIndex)) {
-    return { ee: 0, er: 0, note: `Non-LWF Month (${rule.freq})` };
+  if (!months.includes(meta.monthIndex)) {
+    return { ee: 0, er: 0, note: `Non-LWF Month (${freq})` };
   }
   if (a.category === 'NAPS Apprentice') {
     return { ee: 0, er: 0, note: 'Exempt (NAPS Apprentice)' };
@@ -243,35 +252,31 @@ export const calcLWF = (
   if (effectiveExit && effectiveExit < meta.lastDayIso) {
     return { ee: 0, er: 0, note: `Exit ${effectiveExit} < ${meta.lastDayIso}` };
   }
-
-  if (rule.wageRatePercent && rule.wageRatePercent > 0) {
+  if (wageRatePercent && wageRatePercent > 0) {
     const wages =
       earnedWages !== undefined
         ? Math.max(0, earnedWages)
         : sumStructure(a.salaryStructure) || a.monthlyGross;
-    const rawEe = Math.round((wages * rule.wageRatePercent) / 100);
-    const ee = Math.min(rule.ee, rawEe);
-    const mult = rule.employerMultiplier ?? 2;
-    const er = Math.min(rule.er, Math.round(ee * mult));
+    const rawEe = Math.round((wages * wageRatePercent) / 100);
+    const ee = Math.min(eeCap, rawEe);
+    const mult = employerMultiplier ?? 2;
+    const er = Math.min(erCap, Math.round(ee * mult));
     return {
       ee,
       er,
-      note: `${meta.monthShort} ${rule.freq} (${rule.wageRatePercent}% cap: EE ₹${ee} / ER ₹${er})`,
+      note: `${meta.monthShort} ${freq} (${wageRatePercent}% cap: EE ₹${ee} / ER ₹${er})`,
     };
   }
-
   return {
-    ee: rule.ee,
-    er: rule.er,
-    note: `${meta.monthShort} ${rule.freq} (EE ₹${rule.ee} / ER ₹${rule.er})`,
+    ee: eeCap,
+    er: erCap,
+    note: `${meta.monthShort} ${freq} (EE ₹${eeCap} / ER ₹${erCap})`,
   };
 };
-
 export const calcTDS = (monthlyGross: number): number => {
   if (monthlyGross <= 0) return 0;
   const taxable = Math.max(0, monthlyGross * 12 - 75_000);
   if (taxable <= 1_200_000) return 0;
-
   let slabTax = 0;
   if (taxable > 2_400_000) {
     slabTax = 300_000 + (taxable - 2_400_000) * 0.3;
@@ -282,11 +287,9 @@ export const calcTDS = (monthlyGross: number): number => {
   } else if (taxable > 1_200_000) {
     slabTax = 60_000 + (taxable - 1_200_000) * 0.15;
   }
-
   const taxAfterRelief = Math.min(slabTax, taxable - 1_200_000);
   return Math.round((taxAfterRelief * 1.04) / 12);
 };
-
 export const computePayroll = (
   a: Associate,
   cycle: PayrollCycle = 'Dec 2026',
@@ -314,10 +317,8 @@ export const computePayroll = (
     a.billableDays !== undefined
       ? Math.min(totalDays, Math.max(0, a.billableDays))
       : payableDays;
-
   const payRatio = totalDays > 0 ? payableDays / totalDays : 0;
   const billRatio = totalDays > 0 ? billableDays / totalDays : 0;
-
   const fullGross = sumStructure(a.salaryStructure) || a.monthlyGross;
   const codeWageFlags = client?.leavePolicy
     ? getCodeWageFlagsForClient(client.leavePolicy)
@@ -328,7 +329,6 @@ export const computePayroll = (
   const fullMonthCodeWagesBase = Math.round(
     calculateCodeWages(buildSalaryComponentsForCodeWages(a, 1), codeWageFlags).codeWages
   );
-
   if (isConsultant(a)) {
     const cns = computeConsultantPayout(a, cycle);
     const tdsFinal =
@@ -356,7 +356,6 @@ export const computePayroll = (
   }
   const isInternal = isInternalStaff(a);
   const isApprentice = a.category === 'NAPS Apprentice' && effRules.eligibility.napsApprenticeExemptStatutory;
-
   const overtimeWageBase = fullMonthCodeWagesBase > 0 ? fullMonthCodeWagesBase : fullGross;
   const overtimePay = Math.round(
     a.overtimeHours * (overtimeWageBase / (totalDays * 8)) * effRules.overtimeMultiplier
@@ -365,7 +364,6 @@ export const computePayroll = (
   const variableIncentive = Math.max(0, Math.round(Number(a.variableIncentive) || 0));
   const rawAdhocRecovery = Math.max(0, Math.round(Number(a.adhocRecovery) || 0));
   const safeReimbPayout = Math.max(0, Math.round(Number(reimbursementPayout) || 0));
-
   const basic = Math.round(a.salaryStructure.basic * payRatio);
   const hra = Math.round(a.salaryStructure.hra * payRatio);
   const specialAllowance = Math.round(a.salaryStructure.specialAllowance * payRatio);
@@ -374,7 +372,6 @@ export const computePayroll = (
     amount: Math.round(c.amount * payRatio),
   }));
   const proratedCustomTotal = customComponents.reduce((s, c) => s + c.amount, 0);
-
   const earnedGross =
     basic +
     hra +
@@ -383,12 +380,10 @@ export const computePayroll = (
     overtimePay +
     arrearsAmount +
     variableIncentive;
-
   const epfMonthlyCeiling = effRules.epfMonthlyCeiling;
   const pfCeiling = Math.round(epfMonthlyCeiling * payRatio);
   const cappedCeiling = Math.max(pfCeiling, arrearsAmount > 0 ? epfMonthlyCeiling : 0);
   const hasPayableActivity = payableDays > 0 || arrearsAmount > 0 || variableIncentive > 0;
-
   let statutoryWage = 0;
   let pfWage = 0;
   let edliWage = 0;
@@ -399,14 +394,12 @@ export const computePayroll = (
   let epsEmployer = 0;
   let epfDiffEmployer = 0;
   let edliAndAdmin = 0;
-
   let esicLocked = false;
   let esicWage = 0;
   let esicDailyExempt = false;
   let esicEligible = false;
   let esicEmployee = 0;
   let esicEmployer = 0;
-
   if (!isApprentice) {
     // =========================================================================
     // New Wage Code (Sec. 2(y) CoW 2019 & Sec. 2(88) CoSS 2020) Uniform Wages:
@@ -419,7 +412,13 @@ export const computePayroll = (
       overtimePay,
       variableIncentive,
     });
-    if (arrearsAmount > 0) {
+    const hasExplicitArrearsStatutoryDiffs =
+      a.arrearsEpfEeDiff !== undefined ||
+      a.arrearsEpfErDiff !== undefined ||
+      a.arrearsEsicEeDiff !== undefined ||
+      a.arrearsEsicErDiff !== undefined ||
+      a.arrearsPtDiff !== undefined;
+    if (arrearsAmount > 0 && !hasExplicitArrearsStatutoryDiffs) {
       baseComps.push({ code: 'ARREARS', label: 'Wage Arrears', amount: arrearsAmount, bucket: 'INCLUDED' });
     }
     const pass1 = calculateCodeWages(baseComps, codeWageFlags);
@@ -430,7 +429,6 @@ export const computePayroll = (
       ? Math.round(pass1.codeWages)
       : Math.min(Math.round(pass1.codeWages), cappedCeiling);
     const estErPf = Math.round(estPfWage * 0.12);
-
     // Include Employer PF (Sec. 2(y)(c)) inside (a)-(i) 50% remuneration cap per MoLE FAQ 16.03.2026
     const pass2Comps =
       estErPf > 0
@@ -440,7 +438,6 @@ export const computePayroll = (
           ]
         : baseComps;
     statutoryWage = Math.round(calculateCodeWages(pass2Comps, codeWageFlags).codeWages);
-
     // EPF / EPS / EDLI on uniform Code Wages (S.O. 5109(E) ₹25,000 ceiling w.e.f. 17 Sep 2026)
     pfWage = !hasPayableActivity
       ? 0
@@ -450,7 +447,6 @@ export const computePayroll = (
     edliWage = !hasPayableActivity ? 0 : Math.min(statutoryWage, cappedCeiling);
     const isEpsMember = a.epsEligible ?? effRules.eligibility.epsDefaultEligible ?? true;
     epsWage = isEpsMember && hasPayableActivity ? Math.min(statutoryWage, effRules.epsWageCeiling) : 0;
-
     epfEmployee = Math.round(pfWage * 0.12);
     const safeVpfPct = Math.min(100, Math.max(0, Number(a.vpfPercent) || 0));
     vpfEmployee = safeVpfPct > 0 ? Math.round((pfWage * safeVpfPct) / 100) : 0;
@@ -460,7 +456,6 @@ export const computePayroll = (
       isEpsMember ? Math.min(maxEpsCap, Math.round(epsWage * effRules.epsRate)) : 0;
     epfDiffEmployer = Math.max(0, epfEmployer - epsEmployer);
     edliAndAdmin = Math.round(edliWage * 0.01);
-
     // ESIC Circular 10.12.2025 (w.e.f. 21.11.2025): Both eligibility ceiling & contribution
     // computed on uniform Sec. 2(88) Code Wages (not legacy Sec. 2(22) Gross)
     const esicThreshold = a.isPwd
@@ -475,28 +470,42 @@ export const computePayroll = (
       esicEligible && dailyEsicWage > 0 && dailyEsicWage <= effRules.esicDailyExemptWage;
     esicEmployee = esicEligible && !esicDailyExempt ? Math.ceil(esicWage * 0.0075) : 0;
     esicEmployer = esicEligible ? Math.ceil(esicWage * 0.0325) : 0;
+    if (hasExplicitArrearsStatutoryDiffs) {
+      const addEpfEe = Math.round(Number(a.arrearsEpfEeDiff) || 0);
+      const addEpfEr = Math.round(Number(a.arrearsEpfErDiff) || 0);
+      const addEsicEe = Math.round(Number(a.arrearsEsicEeDiff) || 0);
+      const addEsicEr = Math.round(Number(a.arrearsEsicErDiff) || 0);
+      epfEmployee = Math.max(0, epfEmployee + addEpfEe);
+      epfEmployer = Math.max(0, epfEmployer + addEpfEr);
+      epfDiffEmployer = Math.max(0, epfEmployer - epsEmployer);
+      esicEmployee = Math.max(0, esicEmployee + addEsicEe);
+      esicEmployer = Math.max(0, esicEmployer + addEsicEr);
+    }
   }
-
-  const pt = isApprentice
+  const hasExplicitPtDiff = a.arrearsPtDiff !== undefined;
+  const ptBaseGross = hasExplicitPtDiff ? Math.max(0, earnedGross - arrearsAmount) : earnedGross;
+  const basePt = isApprentice
     ? { amount: 0, note: 'Exempt (NAPS Apprentice)' }
-    : earnedGross > 0
-    ? calcPT(a.state, earnedGross, a.gender, meta.monthIndex, meta.year ?? 2026, Boolean(a.isPwd))
+    : ptBaseGross > 0
+    ? calcPT(a.state, ptBaseGross, a.gender, meta.monthIndex, meta.year ?? 2026, Boolean(a.isPwd), rulesOverride)
     : { amount: 0, note: '' };
-
+  const pt = hasExplicitPtDiff
+    ? {
+        amount: Math.max(0, basePt.amount + Math.round(Number(a.arrearsPtDiff) || 0)),
+        note: basePt.note ? `${basePt.note} + Arrears PT Diff` : 'Includes Historical Arrears PT Diff',
+      }
+    : basePt;
   const lwf =
     payableDays > 0
-      ? calcLWF(a, cycle, fnfLwd, earnedGross)
+      ? calcLWF(a, cycle, fnfLwd, earnedGross, rulesOverride)
       : { ee: 0, er: 0, note: '0 Paid Days in Cycle' };
-
   const leaveEncashmentDays = Math.max(0, Number(leaveEncashmentInput?.days) || 0);
   const leaveEncashmentAmount = Math.max(0, Math.round(Number(leaveEncashmentInput?.amount) || 0));
   const tdsTaxableBase = earnedGross + leaveEncashmentAmount;
-
   const tdsEstimated =
     tdsOverride !== undefined && Number.isFinite(tdsOverride)
       ? Math.max(0, Math.round(tdsOverride))
       : calcTDS(tdsTaxableBase);
-
   const preOptionalDeductions = Math.round(epfEmployee + vpfEmployee + esicEmployee + pt.amount + lwf.ee + tdsEstimated);
   // Code on Wages Sec. 18(3) & Rule 13 (2026): 50% total deduction ceiling on discretionary recoveries
   const sec18MaxDeductionRoom = Math.max(0, Math.floor(tdsTaxableBase * 0.5) - preOptionalDeductions);
@@ -508,29 +517,23 @@ export const computePayroll = (
     payableDays > 0
       ? Math.min(rawAdhocRecovery, Math.max(0, sec18MaxDeductionRoom - safeAdvanceRecovery))
       : 0;
-
   const totalDeductions = preOptionalDeductions + safeAdvanceRecovery + safeAdhocRecovery;
   const netTakeHome = Math.max(0, tdsTaxableBase - totalDeductions) + safeReimbPayout;
-
   // Mutual exclusivity: ESIC-covered associates are never billed EC (Employee Compensation, formerly WC)
   const hasEcTag = (a.insuranceTags ?? []).some((t) => ['EC', 'WC'].includes(t.trim().toUpperCase()));
   const ecExclDeduction = esicEligible && hasEcTag && client?.insurance?.wcEnabled ? Math.max(0, client.insurance.wcPremium || 0) : 0;
   const insuranceCost = payableDays > 0 ? Math.max(0, a.insuranceMonthlyCost - ecExclDeduction) : 0;
-
   const stateWages = minWagesTable[a.state] ?? DEFAULT_MIN_WAGES_TABLE[a.state];
   const minWageRequired = isApprentice ? 0 : stateWages[a.skillLevel];
   const belowMinWage = !isApprentice && a.salaryStructure.basic < minWageRequired;
-
   const mandatoryHraRequired = isApprentice ? 0 : getMandatoryHra(a.state, a.salaryStructure.basic);
   const belowMandatoryHra =
     !isApprentice && mandatoryHraRequired > 0 && a.salaryStructure.hra < mandatoryHraRequired;
-
   const fullMonthStatutoryWage = fullMonthCodeWagesBase;
   const statutoryBonusEligible =
     !isApprentice && fullMonthStatutoryWage <= effRules.bonusEligibilityWage;
   const bonusCalcBase = Math.max(effRules.bonusFloorBase, minWageRequired);
   const bonusPctLbl = `${(effRules.bonusMinRate * 100).toFixed(2)}%`;
-
   let bonusProvision = 0;
   let bonusLabel: string | undefined;
   if (!isApprentice && payableDays > 0) {
@@ -542,12 +545,10 @@ export const computePayroll = (
       bonusLabel = `Contractual Ex-Gratia (${bonusPctLbl})`;
     }
   }
-
   const gratuityProvision =
     !isApprentice && a.includeMonthlyGratuity && payableDays > 0
       ? Math.round(statutoryWage * effRules.gratuityMonthlyRate)
       : 0;
-
   // Opt-in standalone LWW_PROVISION (only when associate.lwwApplicable === true)
   let lwwProvision = 0;
   let lwwWageBaseUsed: string | undefined;
@@ -564,16 +565,14 @@ export const computePayroll = (
       lwwWageBaseUsed = effPolicy.lwwPolicy.wageBase;
     }
   }
-
   const totalEmployerCTC = Math.round(
     earnedGross + leaveEncashmentAmount + epfEmployer + edliAndAdmin + esicEmployer + lwf.er + insuranceCost + bonusProvision + gratuityProvision + lwwProvision
   );
-
   const below50PctBasic = !isApprentice && payableDays > 0 && totalEmployerCTC > 0 && basic < Math.floor(totalEmployerCTC * (effRules.basicPctOfCtcFloor / 100));
-
-  const BILLING_OT_MARKUP_MULT = 1.15;
-  const BILLING_ARREARS_MARKUP_MULT = 1.12;
-  const BILLING_INCENTIVE_MARKUP_MULT = 1.1;
+  const activeCommercial = (rulesOverride ?? readMasterRules()).commercial;
+  const BILLING_OT_MARKUP_MULT = Math.max(1, Number(activeCommercial.billingOtMarkupMultiplier) || 1.15);
+  const BILLING_ARREARS_MARKUP_MULT = Math.max(1, Number(activeCommercial.billingArrearsMarkupMultiplier) || 1.12);
+  const BILLING_INCENTIVE_MARKUP_MULT = Math.max(1, Number(activeCommercial.billingIncentiveMarkupMultiplier) || 1.1);
   const billAmount = isInternal
     ? 0
     : Math.round(
@@ -585,7 +584,6 @@ export const computePayroll = (
           leaveEncashmentAmount
       );
   const grossMarginAmount = isInternal ? 0 : billAmount - totalEmployerCTC;
-
   return {
     associateId: a.id,
     empCode: a.empCode,
@@ -652,7 +650,6 @@ export const computePayroll = (
     salaryHold: a.salaryHold,
   };
 };
-
 /**
  * Pure Pre-Payroll Exception Gate ("Zero-Error Checklist").
  * Scans scoped payroll rows prior to locking a Client/Cycle and returns Red Blockers & Amber Warnings.
@@ -673,11 +670,9 @@ export const evaluatePrePayrollExceptions = (params: {
   const meta = CYCLE_META[cycle];
   const fnfByAsc = new Map(fnfs.map((f) => [f.associateId, f]));
   const items: PayrollExceptionItem[] = [];
-
   payrollRows.forEach((r) => {
     const asc = ascMap.get(r.associateId);
     if (!asc || r.payableDays === 0) return;
-
     const push = (
       severity: PayrollExceptionItem['severity'],
       code: PayrollExceptionItem['code'],
@@ -695,7 +690,6 @@ export const evaluatePrePayrollExceptions = (params: {
         message,
       });
     };
-
     // BLOCKER 1: Missing Full Bank Account or 11-Char IFSC on payable non-held associate
     const cleanAcc = (asc.bankAccountNumber ?? '').replace(/\D/g, '');
     const cleanIfsc = (asc.ifscCode ?? '').trim().toUpperCase();
@@ -706,7 +700,6 @@ export const evaluatePrePayrollExceptions = (params: {
         `Missing Full Bank A/C (${cleanAcc.length} digits) or valid 11-char IFSC — will bounce in Bank NEFT.`
       );
     }
-
     // BLOCKER 2: Missing 12-Digit UAN for non-apprentices
     const cleanUan = (asc.uanNumber ?? '').replace(/\D/g, '');
     if (asc.category !== 'NAPS Apprentice' && cleanUan.length !== 12) {
@@ -716,7 +709,6 @@ export const evaluatePrePayrollExceptions = (params: {
         `EPFO UAN is "${asc.uanNumber || 'BLANK'}" (must be 12 digits for EPFO ECR v2.0).`
       );
     }
-
     // BLOCKER 3: Active F&F Exit in the Same Cycle (Double-Payment Guard)
     const fnf = fnfByAsc.get(asc.id);
     if (
@@ -732,7 +724,6 @@ export const evaluatePrePayrollExceptions = (params: {
         `F&F Track-1/Settlement already marked Paid for LWD ${fnf.lastWorkingDay} — put on Hold or set 0 days to avoid double-pay.`
       );
     }
-
     // WARNING 1: Timesheet not Approved
     if (asc.timesheetStatus !== 'Approved') {
       push(
@@ -741,7 +732,6 @@ export const evaluatePrePayrollExceptions = (params: {
         `Timesheet status is "${asc.timesheetStatus}" (awaiting client sign-off).`
       );
     }
-
     // WARNING 2: Minimum Wage Violation
     if (r.belowMinWage) {
       push(
@@ -750,7 +740,6 @@ export const evaluatePrePayrollExceptions = (params: {
         `Basic+DA (${inr(asc.salaryStructure.basic)}) is below ${r.state} Min Wage (${inr(r.minWageRequired)}).`
       );
     }
-
     // WARNING 3: Mandatory State HRA Violation (MH/WB)
     if (r.belowMandatoryHra) {
       push(
@@ -759,7 +748,6 @@ export const evaluatePrePayrollExceptions = (params: {
         `HRA (${inr(asc.salaryStructure.hra)}) is below mandatory ${r.state} 5% floor (${inr(r.mandatoryHraRequired)}).`
       );
     }
-
     // WARNING 4: Negative Agency Gross Margin (e.g. Billable Days < Payable Days)
     if (r.grossMarginAmount < 0) {
       push(
@@ -768,7 +756,6 @@ export const evaluatePrePayrollExceptions = (params: {
         `Negative margin ${inr(r.grossMarginAmount)} (Bill ${inr(r.billAmount)} < CTC ${inr(r.totalEmployerCTC)}).`
       );
     }
-
     // WARNING 5: > ±25% MoM Net Pay Variance
     if (prevNetMap) {
       const prevNet = prevNetMap.get(r.associateId) ?? 0;
@@ -784,14 +771,12 @@ export const evaluatePrePayrollExceptions = (params: {
       }
     }
   });
-
   return {
     items,
     blockers: items.filter((i) => i.severity === 'blocker'),
     warnings: items.filter((i) => i.severity === 'warning'),
   };
 };
-
 export const calcSuggestedBillRate = (
   asc: Associate,
   cli: ClientAccount,
@@ -814,7 +799,6 @@ export const calcSuggestedBillRate = (
   const isTransfer = asc.engagementType === 'Transfer';
   const markup = isTransfer ? cli.transferMarkupPercent : cli.markupPercent;
   const fixedFee = isTransfer ? cli.transferServiceFeeFixed : cli.serviceFeeFixed;
-
   if (cli.serviceFeeType === 'Fixed Fee / Associate') {
     return Math.round(pr.totalEmployerCTC + fixedFee);
   }
@@ -823,8 +807,6 @@ export const calcSuggestedBillRate = (
   }
   return Math.round(pr.totalEmployerCTC * (1 + markup / 100));
 };
-
-
 export interface MasterRulesImpactRowDiff {
   associateId: string;
   empCode: string;
@@ -835,7 +817,6 @@ export interface MasterRulesImpactRowDiff {
   billDelta: number;
   esicStatusChanged: boolean;
 }
-
 export interface MasterRulesImpactReport {
   totalEvaluated: number;
   affectedCount: number;
@@ -845,7 +826,6 @@ export interface MasterRulesImpactReport {
   esicHeadcountDelta: number;
   sampleDiffs: MasterRulesImpactRowDiff[];
 }
-
 /**
  * Dry-run "What-If" Impact Simulator: compares live payroll across the active roster
  * under `currentRules` vs. `candidateRules` before publishing a new Master Rules version.
@@ -866,12 +846,10 @@ export const simulateMasterRulesImpact = (params: {
     currentRules,
     candidateRules,
   } = params;
-
   const clientMap = new Map(clients.map((c) => [c.id, c]));
   const activeList = associates.filter(
     (a) => a.status !== 'Pre-Joining' && a.status !== 'Exited'
   );
-
   let affectedCount = 0;
   let totalCtcDelta = 0;
   let totalNetDelta = 0;
@@ -879,22 +857,18 @@ export const simulateMasterRulesImpact = (params: {
   let esicBefore = 0;
   let esicAfter = 0;
   const diffs: MasterRulesImpactRowDiff[] = [];
-
   for (const asc of activeList) {
     const cli = clientMap.get(asc.clientId);
     const before = computePayroll(asc, cycle, undefined, minWagesTable, 0, 0, undefined, cli, undefined, currentRules);
     const after = computePayroll(asc, cycle, undefined, minWagesTable, 0, 0, undefined, cli, undefined, candidateRules);
-
     const beforeEsic = before.esicEmployer > 0 || before.esicEmployee > 0;
     const afterEsic = after.esicEmployer > 0 || after.esicEmployee > 0;
     if (beforeEsic) esicBefore += 1;
     if (afterEsic) esicAfter += 1;
-
     const ctcDelta = after.totalEmployerCTC - before.totalEmployerCTC;
     const netDelta = after.netTakeHome - before.netTakeHome;
     const billDelta = after.billAmount - before.billAmount;
     const esicStatusChanged = beforeEsic !== afterEsic;
-
     if (ctcDelta !== 0 || netDelta !== 0 || billDelta !== 0 || esicStatusChanged) {
       affectedCount += 1;
       totalCtcDelta += ctcDelta;
@@ -912,9 +886,7 @@ export const simulateMasterRulesImpact = (params: {
       });
     }
   }
-
   diffs.sort((a, b) => Math.abs(b.ctcDelta) + Math.abs(b.netDelta) - (Math.abs(a.ctcDelta) + Math.abs(a.netDelta)));
-
   return {
     totalEvaluated: activeList.length,
     affectedCount,

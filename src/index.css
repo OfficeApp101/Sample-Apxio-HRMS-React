@@ -1,7 +1,6 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
 @layer base {
   :root {
     --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -9,7 +8,6 @@
     --brand-primary: #4f46e5;
     --brand-accent: #6366f1;
   }
-
   html,
   body {
     font-family: var(--font-sans);
@@ -22,19 +20,16 @@
     text-size-adjust: 100%;
     -webkit-text-size-adjust: 100%;
   }
-
   /* Standardized heading scale & crisp tracking across all modules */
   h1 {
     letter-spacing: -0.02em;
     line-height: 1.25;
   }
-
   h2,
   h3 {
     letter-spacing: -0.01em;
     line-height: 1.3;
   }
-
   /* Unified brand Indigo accent & 100% unmistakable checked state across Light & Dark Mode */
   input[type='checkbox'] {
     -webkit-appearance: none;
@@ -52,11 +47,9 @@
     vertical-align: middle;
     position: relative;
   }
-
   input[type='checkbox']:hover:not(:disabled) {
     border-color: #818cf8;
   }
-
   input[type='checkbox']:checked {
     background-color: #4f46e5 !important;
     border-color: #4f46e5 !important;
@@ -65,7 +58,6 @@
     background-position: center !important;
     background-size: 12px 12px !important;
   }
-
   input[type='checkbox']:indeterminate {
     background-color: #4f46e5 !important;
     border-color: #4f46e5 !important;
@@ -74,7 +66,6 @@
     background-position: center !important;
     background-size: 12px 12px !important;
   }
-
   input[type='radio'] {
     accent-color: var(--brand-primary);
     cursor: pointer;
@@ -83,38 +74,31 @@
     height: 15px;
     flex-shrink: 0;
   }
-
   input[type='checkbox']:disabled,
   input[type='radio']:disabled {
     cursor: not-allowed;
     opacity: 0.45;
   }
-
   input[type='range'] {
     accent-color: var(--brand-accent);
     cursor: pointer;
   }
-
   /* Tabular numerals on all monospace numbers, currency & table figures */
   .font-mono,
   td,
   th {
     font-variant-numeric: tabular-nums;
   }
-
   .font-mono {
     font-family: var(--font-mono);
   }
-
   /* Standardized table header styling & vertical alignment across the HRMS */
   table {
     border-collapse: collapse;
   }
-
   thead {
     background-color: rgba(15, 23, 42, 0.55);
   }
-
   thead th {
     font-size: 11px;
     font-weight: 700;
@@ -122,13 +106,10 @@
     vertical-align: middle;
     white-space: nowrap;
   }
-
   tbody td {
     vertical-align: middle;
   }
-
-  /* Uniform transitions on interactive controls */
-  button,
+  /* Uniform transitions on form controls (buttons handled by apxio-micro-ux.css) */
   input,
   select,
   textarea {
@@ -136,7 +117,6 @@
     transition-duration: 150ms;
     transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
-
   /* Consistent accessible focus outline across inputs, selects & buttons */
   input:focus-visible,
   select:focus-visible,
@@ -145,36 +125,29 @@
     outline: 2px solid rgba(99, 102, 241, 0.55);
     outline-offset: 1px;
   }
-
   /* Clean, subtle thin scrollbars (Dark Mode default) */
   * {
     scrollbar-width: thin;
     scrollbar-color: rgba(100, 116, 139, 0.45) transparent;
   }
-
   *::-webkit-scrollbar {
     width: 7px;
     height: 7px;
   }
-
   *::-webkit-scrollbar-track {
     background: transparent;
   }
-
   *::-webkit-scrollbar-thumb {
     background-color: rgba(100, 116, 139, 0.4);
     border-radius: 9999px;
   }
-
   *::-webkit-scrollbar-thumb:hover {
     background-color: rgba(129, 140, 248, 0.65);
   }
-
   /* Smooth momentum scrolling for horizontal tables & tab strips on iOS/Android */
   .overflow-x-auto {
     -webkit-overflow-scrolling: touch;
   }
-
   /* Prevent iOS Safari auto-zoom on form focus & improve mobile tap ergonomics */
   @media (max-width: 639px) {
     input:not([type='checkbox']):not([type='radio']):not([type='range']),
@@ -186,7 +159,6 @@
     }
   }
 }
-
 @layer utilities {
   .no-scrollbar::-webkit-scrollbar {
     display: none;
@@ -199,7 +171,6 @@
     padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   }
 }
-
 /* ============================================================================
    Calm Low-Glare Slate Light Mode (Applied on <html> so Modals & Portals match)
    Eliminates harsh bright white glare while keeping Dark Mode 100% untouched.
@@ -207,58 +178,46 @@
 html:not(.light-theme) {
   color-scheme: dark;
 }
-
 html.light-theme,
 html.light-theme body {
   color-scheme: light;
   background-color: #d8e1ec !important;
   color: #0f172a !important;
 }
-
-
-
 html.light-theme * {
   scrollbar-color: rgba(100, 116, 139, 0.35) transparent;
 }
-
 html.light-theme thead {
   background-color: #e0e7f0 !important;
 }
-
 html.light-theme aside {
   background-color: #e2e9f2 !important;
   border-color: #bdc9d9 !important;
 }
-
 /* Muted cool-slate cards & modals instead of blinding #ffffff */
 html.light-theme .bg-white,
 html.light-theme .bg-white\/95,
 html.light-theme .bg-white\/90 {
   background-color: #ebf0f6 !important;
 }
-
 html.light-theme .bg-slate-50,
 html.light-theme .bg-slate-100,
 html.light-theme .bg-slate-100\/80 {
   background-color: #e0e7f0 !important;
 }
-
 html.light-theme .border-slate-200,
 html.light-theme .border-slate-300 {
   border-color: #bdc9d9 !important;
 }
-
 /* Auto-adapt any legacy dark table dividers in Light Mode */
 html.light-theme .divide-slate-800\/40 > :not([hidden]) ~ :not([hidden]),
 html.light-theme .divide-slate-800\/30 > :not([hidden]) ~ :not([hidden]),
 html.light-theme .divide-slate-800\/50 > :not([hidden]) ~ :not([hidden]) {
   border-color: #cbd5e1 !important;
 }
-
 html.light-theme .rounded-2xl.border {
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.05);
 }
-
 /* Soft tinted inputs (no harsh pure-white glare) */
 html.light-theme input:not([type='checkbox']):not([type='radio']):not([type='range']),
 html.light-theme select,
@@ -267,12 +226,10 @@ html.light-theme textarea {
   border-color: #b0bfd2 !important;
   color: #0f172a !important;
 }
-
 html.light-theme input::placeholder,
 html.light-theme textarea::placeholder {
   color: #64748b !important;
 }
-
 /* Rich, legible text hierarchy in Light Mode */
 html.light-theme .text-slate-400 {
   color: #475569 !important;
@@ -310,12 +267,10 @@ html.light-theme .text-fuchsia-300,
 html.light-theme .text-fuchsia-400 {
   color: #86198f !important;
 }
-
 /* Keep table hover rows softly shaded */
 html.light-theme tbody tr:hover {
   background-color: rgba(79, 70, 229, 0.06) !important;
 }
-
 /* Deepen remaining pastel accents (violet, purple, blue, sky, teal, pink) for crisp Light Mode readability */
 html.light-theme .text-violet-200,
 html.light-theme .text-violet-300,
@@ -350,7 +305,6 @@ html.light-theme .text-pink-400 {
 html.light-theme .text-slate-300 {
   color: #334155 !important;
 }
-
 /* Ensure all remaining light-tinted headings, badges & banners stay crisp in Light Mode
    (excluding the intentionally dark physical Digital ID Card preview .bg-[#0B1120]) */
 html.light-theme :not(.bg-\[\#0B1120\]):not(.apx-dark-card) > .text-slate-100:not(.apx-dark-card *),
@@ -407,7 +361,6 @@ html.light-theme .text-zinc-400 {
    Matches apxio-icon.svg (#090D16) with zero seam on Sidebar, Header & Canvas.
    Scoped strictly to :not(.light-theme) so Light Mode remains 100% untouched.
    ============================================================================ */
-
 /* 1. Page Canvas & Root Surfaces — Exact Logo Background (#090D16) */
 html:not(.light-theme),
 html:not(.light-theme) body,
@@ -416,7 +369,6 @@ html:not(.light-theme) .bg-\[\#020617\],
 html:not(.light-theme) .bg-\[\#0B1120\] {
   background-color: #090d16 !important;
 }
-
 /* 2. Cards, Modals & Elevated Panels — Subtle Harmonized Lift (#0f1523) */
 html:not(.light-theme) .bg-slate-900,
 html:not(.light-theme) .bg-slate-900\/95,
@@ -426,7 +378,6 @@ html:not(.light-theme) .bg-slate-900\/70,
 html:not(.light-theme) .bg-slate-900\/60 {
   background-color: #0f1523 !important;
 }
-
 /* 3. Sidebar & Top Header — Higher Specificity Override -> Exact #090D16 (Zero Seam Around Logo) */
 html:not(.light-theme) aside,
 html:not(.light-theme) aside[class*='bg-'],
@@ -436,7 +387,6 @@ html:not(.light-theme) nav[class*='bg-slate-900'] {
   background-color: #090d16 !important;
   border-color: #1a2233 !important;
 }
-
 html:not(.light-theme) .bg-slate-950\/70,
 html:not(.light-theme) .bg-slate-950\/60,
 html:not(.light-theme) .bg-slate-950\/55,
@@ -444,19 +394,15 @@ html:not(.light-theme) .bg-slate-950\/50,
 html:not(.light-theme) .bg-slate-950\/40 {
   background-color: rgba(9, 13, 22, 0.92) !important;
 }
-
 html:not(.light-theme) .bg-slate-800 {
   background-color: #151d2e !important;
 }
-
 html:not(.light-theme) .bg-slate-800\/30 {
   background-color: rgba(21, 29, 46, 0.55) !important;
 }
-
 html:not(.light-theme) thead {
   background-color: #121929 !important;
 }
-
 /* 4. Borders & Dividers */
 html:not(.light-theme) .border-slate-800,
 html:not(.light-theme) .border-slate-800\/80,
@@ -465,13 +411,11 @@ html:not(.light-theme) .border-slate-700\/60,
 html:not(.light-theme) .border-slate-700\/50 {
   border-color: #1c2538 !important;
 }
-
 html:not(.light-theme) .divide-slate-800\/50 > :not([hidden]) ~ :not([hidden]),
 html:not(.light-theme) .divide-slate-800\/40 > :not([hidden]) ~ :not([hidden]),
 html:not(.light-theme) .divide-slate-800\/30 > :not([hidden]) ~ :not([hidden]) {
   border-color: #182032 !important;
 }
-
 /* 5. Inputs, Selects & Checkboxes */
 html:not(.light-theme) input:not([type='checkbox']):not([type='radio']):not([type='range']),
 html:not(.light-theme) select,
@@ -479,9 +423,6 @@ html:not(.light-theme) textarea {
   background-color: #090d16 !important;
   border-color: #212c42 !important;
 }
-
-
-
 html:not(.light-theme) tbody tr:hover {
   background-color: rgba(100, 102, 238, 0.07) !important;
 }
@@ -494,17 +435,14 @@ html:not(.light-theme) input[type='checkbox']:not(:checked):not(:indeterminate) 
   border-color: #475569 !important;
   background-image: none !important;
 }
-
 html.light-theme input[type='checkbox']:not(:checked):not(:indeterminate) {
   background-color: #ffffff !important;
   border-color: #475569 !important;
   background-image: none !important;
 }
-
 html input[type='checkbox']:not(:checked):not(:indeterminate):hover:not(:disabled) {
   border-color: #4f46e5 !important;
 }
-
 html input[type='checkbox']:checked,
 html.light-theme input[type='checkbox']:checked,
 html:not(.light-theme) input[type='checkbox']:checked {
@@ -515,7 +453,6 @@ html:not(.light-theme) input[type='checkbox']:checked {
   background-position: center !important;
   background-size: 12px 12px !important;
 }
-
 html input[type='checkbox']:indeterminate,
 html.light-theme input[type='checkbox']:indeterminate,
 html:not(.light-theme) input[type='checkbox']:indeterminate {
@@ -526,7 +463,6 @@ html:not(.light-theme) input[type='checkbox']:indeterminate {
   background-position: center !important;
   background-size: 12px 12px !important;
 }
-
 /* ==========================================================================
    APXIO HRMS — SEMANTIC LIGHT / DARK DESIGN TOKEN SYSTEM (Batch 1 Lock)
    WCAG AA >= 4.5:1 text contrast, >= 3:1 UI/border contrast in both modes
@@ -558,7 +494,6 @@ html:not(.light-theme) input[type='checkbox']:indeterminate {
   --shadow-tier-3: 0 20px 44px -12px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.09);
   --focus-ring: 0 0 0 2px rgba(99, 102, 241, 0.55);
 }
-
 html.light-theme,
 html[data-theme='light'] {
   color-scheme: light;
@@ -587,13 +522,11 @@ html[data-theme='light'] {
   --shadow-tier-3: 0 22px 48px -12px rgba(15, 23, 42, 0.16), 0 8px 16px -6px rgba(15, 23, 42, 0.08);
   --focus-ring: 0 0 0 2px rgba(79, 70, 229, 0.45);
 }
-
 /* Elevation & Tabular Numeric Craft */
 .apx-surface-1 { background: var(--bg-surface); border-color: var(--border-hairline); box-shadow: var(--shadow-tier-1); }
 .apx-surface-2 { background: var(--bg-elevated); border-color: var(--border-hairline); box-shadow: var(--shadow-tier-2); }
 .apx-surface-3 { background: var(--bg-elevated); border-color: var(--border-strong); box-shadow: var(--shadow-tier-3); }
 .apx-tabular { font-variant-numeric: tabular-nums; }
-
 /* GPU-Composited 3D Flip Card & Micro-Perspective (prefers-reduced-motion safe) */
 .apx-3d-scene { perspective: 1200px; }
 .apx-3d-card {
@@ -616,7 +549,6 @@ html[data-theme='light'] {
   transform: perspective(900px) rotateX(1.5deg) rotateY(-1.5deg) translateY(-2px);
   box-shadow: var(--shadow-tier-2);
 }
-
 @media (prefers-reduced-motion: reduce) {
   .apx-3d-card,
   .apx-tilt-card {
@@ -624,7 +556,6 @@ html[data-theme='light'] {
     transform: none !important;
   }
 }
-
 /* Crisp Ink-Safe Print Mode regardless of active UI Dark/Light theme */
 @media print {
   html, body {
@@ -634,7 +565,6 @@ html[data-theme='light'] {
   }
   .no-print { display: none !important; }
 }
-
 /* ==========================================================================
    LIGHT MODE IMMUNITY FOR INTENTIONALLY DARK CARDS (e.g. Digital ID Card)
    Prevents html.light-theme text darkening on dark-surface badges/cards.
@@ -658,7 +588,6 @@ html.light-theme .apx-dark-card .text-emerald-300 { color: #6ee7b7 !important; }
 html.light-theme .apx-dark-card .text-emerald-400 { color: #34d399 !important; }
 html.light-theme .apx-dark-card .text-cyan-300 { color: #67e8f9 !important; }
 html.light-theme .apx-dark-card .text-cyan-400 { color: #22d3ee !important; }
-
 /* ==========================================================================
    BATCH 3 POLISH: TABULAR NUMERIC ALIGNMENT & CRISP LIGHT-MODE CONTRAST
    ========================================================================== */
@@ -668,7 +597,6 @@ table td.text-right,
 .apx-tabular {
   font-variant-numeric: tabular-nums;
 }
-
 html.light-theme .text-amber-300,
 html.light-theme .text-amber-400 { color: #b45309; }
 html.light-theme .text-cyan-300,
@@ -685,3 +613,60 @@ html.light-theme .text-sky-300,
 html.light-theme .text-sky-400 { color: #0369a1; }
 html.light-theme .apx-dark-card .text-amber-300,
 html.light-theme .apx-dark-card .text-amber-400 { color: #fbbf24 !important; }
+/* ==========================================================================
+   PHASE 2 LIGHT-MODE CONTRAST POLISH (Excludes intentionally dark .apx-dark-card)
+   Ensures dark-only surface tints, borders & pale text stay crisp in Light Mode.
+   ========================================================================== */
+html.light-theme .bg-slate-800:not(.apx-dark-card):not(.apx-dark-card *),
+html.light-theme .bg-slate-800\/30:not(.apx-dark-card):not(.apx-dark-card *) {
+  background-color: #dce4ef !important;
+  color: #0f172a !important;
+}
+html.light-theme .border-slate-700\/60:not(.apx-dark-card):not(.apx-dark-card *),
+html.light-theme .border-slate-700\/80:not(.apx-dark-card):not(.apx-dark-card *) {
+  border-color: #94a3b8 !important;
+}
+html.light-theme .bg-amber-500\/10:not(.apx-dark-card *),
+html.light-theme .bg-amber-500\/15:not(.apx-dark-card *) {
+  background-color: rgba(217, 119, 6, 0.14) !important;
+}
+html.light-theme .bg-rose-500\/10:not(.apx-dark-card *),
+html.light-theme .bg-rose-500\/15:not(.apx-dark-card *) {
+  background-color: rgba(225, 29, 72, 0.12) !important;
+}
+html.light-theme .bg-indigo-500\/10:not(.apx-dark-card *),
+html.light-theme .bg-indigo-500\/15:not(.apx-dark-card *) {
+  background-color: rgba(79, 70, 229, 0.12) !important;
+}
+html.light-theme .bg-emerald-500\/10:not(.apx-dark-card *),
+html.light-theme .bg-emerald-500\/15:not(.apx-dark-card *) {
+  background-color: rgba(5, 150, 105, 0.12) !important;
+}
+html.light-theme .bg-cyan-500\/10:not(.apx-dark-card *),
+html.light-theme .bg-cyan-500\/15:not(.apx-dark-card *) {
+  background-color: rgba(8, 145, 178, 0.12) !important;
+}
+html.light-theme .bg-fuchsia-500\/10:not(.apx-dark-card *),
+html.light-theme .bg-fuchsia-500\/15:not(.apx-dark-card *) {
+  background-color: rgba(162, 28, 175, 0.11) !important;
+}
+html.light-theme .text-amber-300:not(.apx-dark-card *),
+html.light-theme .text-amber-400:not(.apx-dark-card *) {
+  color: #92400e !important;
+}
+html.light-theme .text-rose-300:not(.apx-dark-card *),
+html.light-theme .text-rose-400:not(.apx-dark-card *) {
+  color: #be123c !important;
+}
+html.light-theme .text-cyan-300:not(.apx-dark-card *),
+html.light-theme .text-cyan-400:not(.apx-dark-card *) {
+  color: #0e7490 !important;
+}
+html.light-theme .text-indigo-300:not(.apx-dark-card *),
+html.light-theme .text-indigo-400:not(.apx-dark-card *) {
+  color: #3730a3 !important;
+}
+html.light-theme .text-emerald-300:not(.apx-dark-card *),
+html.light-theme .text-emerald-400:not(.apx-dark-card *) {
+  color: #047857 !important;
+}

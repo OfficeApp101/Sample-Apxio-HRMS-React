@@ -5,7 +5,6 @@
 //   • Negative Net F&F Recovery Demand Notice Generator
 //   • Dynamic Editable Agency Profile Branding
 // ============================================================================
-
 import type {
   AgencyProfile,
   Associate,
@@ -27,12 +26,12 @@ import {
 import { inr, sumStructure } from './formatters';
 import { calculateCodeWages } from './codeWages';
 import { calcPT, calcTDS } from './payroll.engine';
+import { computeNewRegimeAnnualTax } from './tax.engine';
+import { readMasterRules } from '../services/masterRules.store';
 import { calculateLwwEncashment } from './lwwEngine';
 import { buildSalaryComponentsForCodeWages, getCodeWageFlagsForClient, normalizeLeavePolicy, resolveAssociateLeaveBalances } from './leavePolicyLink.engine';
-
 export const STATUTORY_GRATUITY_CAP = 20_00_000;
 export const LEAVE_ENCASHMENT_EXEMPT_CAP = 25_00_000;
-
 export interface FnfAutoFetchResult {
   asc: Associate | undefined;
   effectiveJoinIso: string;
@@ -50,7 +49,6 @@ export interface FnfAutoFetchResult {
   earnedWagesDueStr: string;
   dueStr: string;
 }
-
 export interface FnfCalculation {
   salary: number;
   leave: number;
@@ -80,14 +78,12 @@ export interface FnfCalculation {
   track2TerminalNet: number;
   net: number;
 }
-
 const computeMonthlyStatutoryWage = (asc?: Associate, cli?: ClientAccount): number => {
   if (!asc) return 30_000;
   const comps = buildSalaryComponentsForCodeWages(asc, 1);
   const res = calculateCodeWages(comps, getCodeWageFlagsForClient(cli?.leavePolicy));
   return Math.round(res.codeWages);
 };
-
 export const autoFetchFnf = (
   ascId: string,
   lwd: string,
@@ -100,18 +96,15 @@ export const autoFetchFnf = (
 ): FnfAutoFetchResult => {
   const asc = associates.find((a) => a.id === ascId);
   const cli = clients.find((c) => c.id === asc?.clientId);
-
   const effectiveJoinIso = asc
     ? asc.engagementType === 'Transfer' && asc.continuityDoj
       ? asc.continuityDoj
       : asc.joiningDate
     : '2025-01-01';
-
   const join = new Date(`${effectiveJoinIso}T00:00:00`);
   const exit = new Date(`${lwd}T00:00:00`);
   const serviceDays = Math.max(0, Math.round((exit.getTime() - join.getTime()) / 86_400_000));
   const years = Number((serviceDays / 365.25).toFixed(2));
-
   // Pull exact live EL balance from Leave Tracker (`leavesMap`) when present; else OSH Code 180-day accrual estimate
   const annualEL = cli?.leavePolicy.earnedLeaves ?? 15;
   const liveLeave = leavesMap?.[ascId];
@@ -130,44 +123,42 @@ export const autoFetchFnf = (
         : Math.min(10, Math.max(0, Math.round((annualEL / 12) * Math.max(1, years * 12) * 0.5)));
     leaveSource = 'Estimated';
   }
-
   const statutoryWage = computeMonthlyStatutoryWage(asc, cli);
+  const mRules = readMasterRules();
   const stateWages = asc ? minWagesTable[asc.state] ?? DEFAULT_MIN_WAGES_TABLE[asc.state] : null;
-  const stateMinWage = asc && stateWages ? stateWages[asc.skillLevel] : STATUTORY_2026.BONUS_FLOOR_BASE;
-  const bonusApp = statutoryWage <= STATUTORY_2026.BONUS_ELIGIBILITY_WAGE;
-  const bonusBase = Math.max(STATUTORY_2026.BONUS_FLOOR_BASE, stateMinWage);
+  const bonusFloorBase = Math.max(0, mRules.statutory.bonusFloorBase || STATUTORY_2026.BONUS_FLOOR_BASE);
+  const bonusEligibilityWage = Math.max(0, mRules.statutory.bonusEligibilityWage || STATUTORY_2026.BONUS_ELIGIBILITY_WAGE);
+  const bonusMinRate = Math.max(0, Number(mRules.statutory.bonusMinRatePct) || 8.33) / 100;
+  const stateMinWage = asc && stateWages ? stateWages[asc.skillLevel] : bonusFloorBase;
+  const bonusApp = statutoryWage <= bonusEligibilityWage;
+  const bonusBase = Math.max(bonusFloorBase, stateMinWage);
   const bonusMonths = Math.min(12, Math.max(1, Math.round(years * 12)));
-  const bonusAmt = bonusApp ? Math.round(bonusBase * STATUTORY_2026.BONUS_MIN_RATE * bonusMonths) : 0;
-
+  const bonusAmt = bonusApp ? Math.round(bonusBase * bonusMinRate * bonusMonths) : 0;
   const isFixedTerm = asc?.isFixedTerm !== false;
   const minGratuityYears = isFixedTerm
-    ? STATUTORY_2026.FTE_GRATUITY_MIN_YEARS
-    : STATUTORY_2026.PERM_GRATUITY_MIN_YEARS;
+    ? mRules.statutory.fteGratuityMinYears || STATUTORY_2026.FTE_GRATUITY_MIN_YEARS
+    : mRules.statutory.permGratuityMinYears || STATUTORY_2026.PERM_GRATUITY_MIN_YEARS;
   const gratApp = years >= minGratuityYears;
-
   const linkedReimb = claims
     .filter((r) => r.associateId === ascId && r.status === 'Approved')
     .reduce((s, r) => s + r.amount + r.gstAmount, 0);
-
   const unpaidAdvances = advances
     .filter((adv) => adv.associateId === ascId && adv.status === 'Active')
     .reduce((s, adv) => s + Math.max(0, adv.principalAmount - adv.recoveredAmount), 0);
-
   const daysInExitMonth = Number.isNaN(exit.getTime())
     ? 31
     : new Date(exit.getFullYear(), exit.getMonth() + 1, 0).getDate();
   const worked = Number.isNaN(exit.getDate())
     ? daysInExitMonth
     : Math.min(daysInExitMonth, Math.max(1, exit.getDate()));
-
-  const earnedWagesDueStr = addWorkingDaysIso(lwd, 2);
+  const wageClockDays = Math.max(1, Math.round(mRules.oshwcFlags.fnfWageClockWorkingDays || 2));
+  const earnedWagesDueStr = addWorkingDaysIso(lwd, wageClockDays);
   const due = new Date(exit.getTime() + 15 * 86_400_000);
   const dueStr = Number.isNaN(due.getTime())
     ? earnedWagesDueStr
     : `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, '0')}-${String(
         due.getDate()
       ).padStart(2, '0')}`;
-
   return {
     asc,
     effectiveJoinIso,
@@ -186,19 +177,16 @@ export const autoFetchFnf = (
     dueStr,
   };
 };
-
 export const calcFnf = (rec: FnfRecord, associates: Associate[], clients?: ClientAccount[]): FnfCalculation => {
   const asc = associates.find((a) => a.id === rec.associateId);
   const cli = asc && clients ? clients.find((c) => c.id === asc.clientId) : undefined;
   const gross = asc ? sumStructure(asc.salaryStructure) || asc.monthlyGross : 60_000;
   const statutoryWage = computeMonthlyStatutoryWage(asc, cli);
   const basic = asc?.salaryStructure.basic ?? Math.round(gross * 0.5);
-
   const exitDate = new Date(`${rec.lastWorkingDay}T00:00:00`);
   const daysInExitMonth = Number.isNaN(exitDate.getTime())
     ? 31
     : new Date(exitDate.getFullYear(), exitDate.getMonth() + 1, 0).getDate();
-
   const salary = Math.round((gross / daysInExitMonth) * rec.workedDaysInExitMonth);
   const leave = (() => {
     if (asc && cli?.leavePolicy?.lwwPolicy && rec.unavailedLeaveDays > 0) {
@@ -215,7 +203,6 @@ export const calcFnf = (rec: FnfRecord, associates: Associate[], clients?: Clien
     return Math.round((statutoryWage / 26) * rec.unavailedLeaveDays);
   })();
   const bonus = rec.bonusApplicable ? Math.max(0, rec.bonusAmount) : 0;
-
   const isFixedTerm = asc?.isFixedTerm !== false;
   const gratuityYears = isFixedTerm
     ? Math.max(0, rec.yearsOfService)
@@ -223,25 +210,25 @@ export const calcFnf = (rec: FnfRecord, associates: Associate[], clients?: Clien
   const rawGratuity = rec.gratuityApplicable
     ? Math.round((15 * statutoryWage * gratuityYears) / 26)
     : 0;
-  const gratuity = Math.min(STATUTORY_GRATUITY_CAP, rawGratuity);
-  const gratuityCapped = rawGratuity > STATUTORY_GRATUITY_CAP;
-  const gratuityExempt = Math.min(STATUTORY_GRATUITY_CAP, gratuity);
+  const mRules = readMasterRules();
+  const gratCap = Math.max(0, mRules.statutory.statutoryGratuityCapInr ?? STATUTORY_GRATUITY_CAP);
+  const leaveCap = Math.max(0, mRules.statutory.leaveEncashmentExemptCapInr ?? LEAVE_ENCASHMENT_EXEMPT_CAP);
+  const gratuity = Math.min(gratCap, rawGratuity);
+  const gratuityCapped = rawGratuity > gratCap;
+  const gratuityExempt = Math.min(gratCap, gratuity);
   const gratuityTaxable = Math.max(0, gratuity - gratuityExempt);
-
-  const leaveExempt = Math.min(LEAVE_ENCASHMENT_EXEMPT_CAP, leave);
+  const leaveExempt = Math.min(leaveCap, leave);
   const leaveTaxable = Math.max(0, leave - leaveExempt);
-
   const reimb = Math.max(0, rec.pendingReimbursements);
   const earnings = salary + leave + bonus + gratuity + reimb;
-
-  const epfCeiling = getEpfoCeiling(rec.lastWorkingDay);
+  const isPostSep2026 = (rec.lastWorkingDay || '') >= '2026-09-01';
+  const epfCeiling = isPostSep2026 ? (mRules.statutory.epfCeilingSep2026 || getEpfoCeiling(rec.lastWorkingDay)) : (mRules.statutory.epfCeilingPreSep2026 || getEpfoCeiling(rec.lastWorkingDay, true));
   const exitStatWage = Math.round((statutoryWage / daysInExitMonth) * rec.workedDaysInExitMonth);
   const pfUncapped = Boolean(asc?.pfOnActuals || asc?.isInternationalWorker);
   const pfWage = pfUncapped ? exitStatWage : Math.min(epfCeiling, exitStatWage);
   const epf = asc?.category === 'NAPS Apprentice' ? 0 : Math.round(pfWage * 0.12);
   const safeVpfPct = Math.min(100, Math.max(0, Number(asc?.vpfPercent) || 0));
   const vpf = asc?.category === 'NAPS Apprentice' || safeVpfPct <= 0 ? 0 : Math.round((pfWage * safeVpfPct) / 100);
-
   const exitMonth = Number.isNaN(exitDate.getTime()) ? 12 : exitDate.getMonth() + 1;
   const exitYear = Number.isNaN(exitDate.getTime()) ? 2026 : exitDate.getFullYear();
   const pt =
@@ -250,17 +237,23 @@ export const calcFnf = (rec: FnfRecord, associates: Associate[], clients?: Clien
       : asc
       ? calcPT(asc.state, salary, asc.gender, exitMonth, exitYear, Boolean(asc.isPwd)).amount
       : 200;
-
-  const tds = asc?.category === 'NAPS Apprentice' ? 0 : calcTDS(salary + bonus + gratuityTaxable + leaveTaxable);
-
+  const regularExitTds = asc?.category === 'NAPS Apprentice' ? 0 : calcTDS(salary);
+  const taxableTerminalLumpSum = bonus + gratuityTaxable + leaveTaxable;
+  const lumpSumTds =
+    asc?.category === 'NAPS Apprentice' || taxableTerminalLumpSum <= 0
+      ? 0
+      : Math.max(
+          0,
+          computeNewRegimeAnnualTax(salary * 12 + taxableTerminalLumpSum).tax -
+            computeNewRegimeAnnualTax(salary * 12).tax
+        );
+  const tds = regularExitTds + lumpSumTds;
   const notice = rec.noticeRecoveryWaived ? 0 : Math.round((basic / 30) * rec.noticeShortfallDays);
   const addl = Math.max(0, rec.additionalRecovery);
   const advanceRecovery = Math.max(0, rec.unpaidAdvanceRecovery ?? 0);
   const recoveries = epf + vpf + pt + tds + notice + addl + advanceRecovery;
-
   const track1NetWages = Math.max(0, salary - epf - vpf - pt - tds);
   const track2TerminalNet = leave + bonus + gratuity + reimb - (notice + addl + advanceRecovery);
-
   return {
     salary,
     leave,
@@ -286,7 +279,6 @@ export const calcFnf = (rec: FnfRecord, associates: Associate[], clients?: Clien
     net: earnings - recoveries,
   };
 };
-
 export const evaluateSourcingClawback = (
   rec: FnfRecord,
   associates: Associate[],
@@ -313,10 +305,8 @@ export const evaluateSourcingClawback = (
   const withinGuarantee = Boolean(
     client && !isTransfer && tenureDays <= client.replacementGuaranteeDays
   );
-
   return { associate, client, isTransfer, tenureDays, withinGuarantee };
 };
-
 export const isSixDeptNocComplete = (rec: FnfRecord): boolean =>
   Boolean(
     rec.assetCleared &&
@@ -326,7 +316,13 @@ export const isSixDeptNocComplete = (rec: FnfRecord): boolean =>
       (rec.financeCleared ?? true) &&
       (rec.hrCleared ?? true)
   );
-
+/** True when F&F payout can be released: either 6/6 NOCs cleared OR Ex-Parte NOC closed on Termination/Absconding */
+export const isFnfEligibleForSettlement = (rec: FnfRecord): boolean =>
+  isSixDeptNocComplete(rec) ||
+  Boolean(rec.exParteNocClosed && (rec.exitMode === 'Termination' || rec.exitMode === 'Absconding'));
+/** Clean Relieving Letter (T16) strictly requires Clean Exit + genuine 6/6 NOCs (never Ex-Parte) */
+export const isCleanRelievingEligible = (rec: FnfRecord): boolean =>
+  (!rec.exitMode || rec.exitMode === 'Clean Exit') && isSixDeptNocComplete(rec);
 export const fnfStatementText = (
   rec: FnfRecord,
   associates: Associate[],
@@ -342,7 +338,6 @@ export const fnfStatementText = (
           : ''
       }`
     : 'Sourcing';
-
   return [
     `====================================================================`,
     `${agency.legalName.toUpperCase()} — FULL & FINAL STATEMENT`,
@@ -366,7 +361,6 @@ export const fnfStatementText = (
     `Authorized Signatory: ${agency.signatoryName} (${agency.signatoryTitle}) | ${agency.hrEmail}`,
   ].join('\n');
 };
-
 /** Generates a Formal Recovery Demand Notice for Negative Net F&F Cases (Absconding / Notice Buyout / Unpaid Advances) */
 export const buildRecoveryDemandNoticeText = (
   rec: FnfRecord,

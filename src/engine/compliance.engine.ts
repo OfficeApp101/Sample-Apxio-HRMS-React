@@ -2,7 +2,6 @@
 // Apxio HRMS — Live Statutory Filing Calendar, CLRA Site Monitor & Zone Wages
 // 100% Pure TypeScript (Zero React UI — directly reusable in Cloud Phase 3)
 // ============================================================================
-
 import type {
   Associate,
   ClientAccount,
@@ -11,7 +10,8 @@ import type {
   PayrollRow,
 } from '../types/hrms.types';
 import { getCycleMeta } from '../config/statutory.config';
-
+import { getClraStateThreshold } from '../services/ops.store';
+import { readMasterRules } from '../services/masterRules.store';
 export interface ChallanProofRecord {
   obligationId: string;
   cycle: PayrollCycle;
@@ -22,7 +22,6 @@ export interface ChallanProofRecord {
   amountPaid: number;
   notes?: string;
 }
-
 export interface LiveStatutoryObligation {
   id: string;
   cycle: PayrollCycle;
@@ -34,7 +33,6 @@ export interface LiveStatutoryObligation {
   refHint: string;
   formulaNote: string;
 }
-
 export interface ClraSiteMonitorRow {
   key: string;
   clientId: string;
@@ -48,30 +46,8 @@ export interface ClraSiteMonitorRow {
   status: 'Safe' | 'Approaching' | 'License Required';
   ruleNote: string;
 }
-
 export type WageZoneTier = 'Zone I' | 'Zone II' | 'Zone III';
-
-/**
- * States that raised the CLRA / OSH Contract Labour License threshold from 20 to 50 workers.
- * All other states/UTs default to the standard 20-worker threshold.
- */
-export const CLRA_50_THRESHOLD_STATES: Set<IndianState> = new Set([
-  'Maharashtra',
-  'Gujarat',
-  'Haryana',
-  'Karnataka',
-  'Tamil Nadu',
-  'Telangana',
-  'Andhra Pradesh',
-  'Uttar Pradesh',
-  'Rajasthan',
-  'Madhya Pradesh',
-  'Bihar',
-  'Goa',
-  'Himachal Pradesh',
-  'Punjab',
-]);
-
+/** CLRA thresholds are centrally governed via Master Rules (`getClraStateThreshold`). */
 /** States where statutory Minimum Wages are prominently tiered across Zone I / II / III */
 export const MULTI_ZONE_STATES: IndianState[] = [
   'Maharashtra',
@@ -85,7 +61,6 @@ export const MULTI_ZONE_STATES: IndianState[] = [
   'Madhya Pradesh',
   'Kerala',
 ];
-
 const nextMonthDueIso = (cycle: PayrollCycle, dayOfMonth: number): string => {
   const meta = getCycleMeta(cycle);
   const baseYear = meta.year ?? 2026;
@@ -95,7 +70,6 @@ const nextMonthDueIso = (cycle: PayrollCycle, dayOfMonth: number): string => {
   const safeDay = Math.min(maxDays, Math.max(1, dayOfMonth));
   return `${nextYear}-${String(nextMonthIndex).padStart(2, '0')}-${String(safeDay).padStart(2, '0')}`;
 };
-
 /**
  * Auto-computes the complete monthly statutory filing calendar from live `payrollRows`.
  */
@@ -103,11 +77,14 @@ export const computeLiveFilingCalendar = (
   payrollRows: PayrollRow[],
   cycle: PayrollCycle
 ): LiveStatutoryObligation[] => {
+  const mRules = readMasterRules();
+  const wageDueDay = Math.max(1, Math.min(28, Math.round(mRules.oshwcFlags.wagePaymentDueDayOfMonth || 7)));
+  const gstRatePct = Math.max(0, Number(mRules.commercial.standardGstRate) || 18);
+  const sacCode = mRules.commercial.defaultSacCode || '998513';
   const activeRows = payrollRows.filter((r) => r.payableDays > 0 || r.earnedGross > 0);
   const slug = cycle.replace(/\s+/g, '_');
   const obligations: LiveStatutoryObligation[] = [];
-
-  // 1. Monthly Payday Compliance (7th of Next Month — Code on Wages Sec 17)
+  // 1. Monthly Payday Compliance (Code on Wages Sec 17 — configurable due day)
   const netPayableRows = activeRows.filter((r) => !r.salaryHold && r.netTakeHome > 0);
   const totalNetPay = netPayableRows.reduce((s, r) => s + r.netTakeHome, 0);
   obligations.push({
@@ -115,13 +92,12 @@ export const computeLiveFilingCalendar = (
     cycle,
     act: 'Monthly Salary Disbursement (Code on Wages Sec 17)',
     jurisdiction: 'Pan-India',
-    dueDate: nextMonthDueIso(cycle, 7),
+    dueDate: nextMonthDueIso(cycle, wageDueDay),
     amount: totalNetPay,
     headcount: netPayableRows.length,
     refHint: 'Bank Batch UTR',
-    formulaNote: 'Universal 7th-of-month payday SLA (excludes Salary Holds)',
+    formulaNote: `Universal Day-${wageDueDay} payday SLA (excludes Salary Holds)`,
   });
-
   // 2. EPFO Monthly ECR (15th of Next Month)
   const epfRows = activeRows.filter((r) => r.epfEmployee > 0 || r.epfEmployer > 0);
   const totalEpf = epfRows.reduce(
@@ -139,7 +115,6 @@ export const computeLiveFilingCalendar = (
     refHint: 'TRRN Number',
     formulaNote: 'Includes EPS 8.33%, EPF Diff 3.67% & EDLI/Admin 1%',
   });
-
   // 3. ESIC Monthly Contribution (15th of Next Month)
   const esicRows = activeRows.filter((r) => r.esicEmployee > 0 || r.esicEmployer > 0);
   const totalEsic = esicRows.reduce((s, r) => s + r.esicEmployee + r.esicEmployer, 0);
@@ -154,7 +129,6 @@ export const computeLiveFilingCalendar = (
     refHint: 'ESIC CRN / Challan No.',
     formulaNote: 'Covers ≤₹21k (≤₹25k PwD) + active 6-month contribution locks',
   });
-
   // 4. Income Tax TDS u/s 192 / Form 24Q (7th of Next Month)
   const tdsRows = activeRows.filter((r) => r.tdsEstimated > 0);
   const totalTds = tdsRows.reduce((s, r) => s + r.tdsEstimated, 0);
@@ -169,7 +143,6 @@ export const computeLiveFilingCalendar = (
     refHint: 'Challan 281 CIN / BSR',
     formulaNote: 'FY 2026-27 u/s 115BAC monthly salary TDS deposit',
   });
-
   // 5. State-Wise Professional Tax (Auto-grouped for every state with PT > 0)
   const ptByState = new Map<IndianState, { amount: number; count: number }>();
   activeRows.forEach((r) => {
@@ -191,7 +164,6 @@ export const computeLiveFilingCalendar = (
       formulaNote: `${val.count} liable associate(s) in ${st}`,
     });
   });
-
   // 6. State-Wise Labour Welfare Fund (Auto-grouped for states with LWF > 0 in this cycle)
   const lwfByState = new Map<IndianState, { amount: number; count: number }>();
   activeRows.forEach((r) => {
@@ -214,20 +186,19 @@ export const computeLiveFilingCalendar = (
       formulaNote: `Combined EE + ER share for ${val.count} eligible associate(s)`,
     });
   });
-
-  // 7. GST GSTR-1 (11th) & GSTR-3B (20th) Staffing Billing Returns (SAC 998513)
+  // 7. GST GSTR-1 (11th) & GSTR-3B (20th) Staffing Billing Returns
   const estBillableTaxable = activeRows.reduce((s, r) => s + r.billAmount, 0);
-  const estGst18 = Math.round(estBillableTaxable * 0.18);
+  const estGst18 = Math.round((estBillableTaxable * gstRatePct) / 100);
   obligations.push({
     id: `gstr1::${slug}`,
     cycle,
-    act: 'GST GSTR-1 Outward Manpower Supplies (SAC 998513)',
+    act: `GST GSTR-1 Outward Manpower Supplies (SAC ${sacCode})`,
     jurisdiction: 'CBIC GST Portal',
     dueDate: nextMonthDueIso(cycle, 11),
     amount: estGst18,
     headcount: activeRows.length,
     refHint: 'GSTR-1 ARN',
-    formulaNote: 'Est. 18% GST output on cycle billable value (excl. SEZ 0% LUT)',
+    formulaNote: `Est. ${gstRatePct}% GST output on cycle billable value (excl. SEZ 0% LUT)`,
   });
   obligations.push({
     id: `gstr3b::${slug}`,
@@ -240,10 +211,8 @@ export const computeLiveFilingCalendar = (
     refHint: 'GSTR-3B ARN / PMT-06',
     formulaNote: 'Net GST payable after eligible Reimbursement GSTR-2B ITC',
   });
-
   return obligations.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
 };
-
 /**
  * Live CLRA / OSH Site Headcount Monitor per Client Work Location.
  */
@@ -255,13 +224,12 @@ export const computeClraSiteMonitor = (
     (a) => a.status !== 'Pre-Joining' && a.status !== 'Exited'
   );
   const rows: ClraSiteMonitorRow[] = [];
-
   clients.forEach((cli) => {
     cli.workLocations.forEach((loc) => {
       const headcount = activeDeployed.filter(
         (a) => a.clientId === cli.id && a.location === loc.label
       ).length;
-      const threshold = CLRA_50_THRESHOLD_STATES.has(loc.state) ? 50 : 20;
+      const threshold = getClraStateThreshold(loc.state);
       const utilizationPct = Math.round((headcount / threshold) * 100);
       const status: ClraSiteMonitorRow['status'] =
         headcount >= threshold
@@ -269,7 +237,6 @@ export const computeClraSiteMonitor = (
           : headcount >= Math.ceil(threshold * 0.75)
           ? 'Approaching'
           : 'Safe';
-
       rows.push({
         key: `${cli.id}::${loc.id}`,
         clientId: cli.id,
@@ -288,10 +255,8 @@ export const computeClraSiteMonitor = (
       });
     });
   });
-
   return rows.sort((a, b) => b.utilizationPct - a.utilizationPct || b.headcount - a.headcount);
 };
-
 /** Computes Zone I / II / III Minimum Wage floor from the Zone I base table */
 export const getZonedMinWage = (
   zone1Wage: number,

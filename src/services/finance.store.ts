@@ -390,7 +390,7 @@ export const DISPATCH_QUEUE_STORAGE_KEY = 'apxio_dispatch_queue_v1';
 
 export type DispatchChannel = 'Email' | 'WhatsApp' | 'SMS' | 'ESS Portal';
 export type DispatchDocKind = 'Payslip' | 'HR Letter';
-export type DispatchStatus = 'Queued' | 'Sent' | 'Failed';
+export type DispatchStatus = 'Queued' | 'Sent' | 'Delivered' | 'Bounced' | 'Failed';
 
 export interface DispatchQueueItem {
   id: string;
@@ -522,16 +522,24 @@ export const computeDispatchStats = (
   items: DispatchQueueItem[]
 ): { total: number; sent: number; failed: number; queued: number } => ({
   total: items.length,
-  sent: items.filter((i) => i.status === 'Sent').length,
-  failed: items.filter((i) => i.status === 'Failed').length,
+  sent: items.filter((i) => i.status === 'Sent' || i.status === 'Delivered').length,
+  failed: items.filter((i) => i.status === 'Failed' || i.status === 'Bounced').length,
   queued: items.filter((i) => i.status === 'Queued').length,
+});
+
+export const computeDetailedDispatchStats = (
+  items: DispatchQueueItem[]
+): { total: number; sent: number; delivered: number; bounced: number; failed: number; queued: number } => ({
+  ...computeDispatchStats(items),
+  delivered: items.filter((i) => i.status === 'Delivered').length,
+  bounced: items.filter((i) => i.status === 'Bounced').length,
 });
 
 
 export const buildFailedDispatchManualPackCsv = (
   items: DispatchQueueItem[]
 ): { filename: string; content: string; rowCount: number } => {
-  const failed = items.filter((i) => i.status === 'Failed');
+  const failed = items.filter((i) => i.status === 'Failed' || i.status === 'Bounced');
   const header =
     'BatchId,DocKind,DocTitle,Cycle,Channel,EmpCode,AssociateName,ClientName,ContactFound,Attempts,FailureReason,UpdatedAt';
   const rows = failed.map((f) =>

@@ -8,6 +8,11 @@ export interface ZipTextEntry {
   content: string;
 }
 
+export interface ZipBinaryEntry {
+  name: string;
+  data: Uint8Array;
+}
+
 export const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
   for (let i = 0; i < 256; i += 1) {
@@ -28,8 +33,8 @@ export const crc32Bytes = (bytes: Uint8Array): number => {
   return (c ^ 0xffffffff) >>> 0;
 };
 
-/** Builds a valid PKZIP (STORE) archive Uint8Array in-browser or Node/Vitest */
-export const buildZipUint8Array = (entries: ZipTextEntry[]): Uint8Array => {
+/** Builds a valid PKZIP (STORE) archive Uint8Array from raw binary entries (e.g. PDFs) */
+export const buildZipFromBinaryEntries = (entries: ZipBinaryEntry[]): Uint8Array => {
   const encoder = new TextEncoder();
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];
@@ -37,7 +42,7 @@ export const buildZipUint8Array = (entries: ZipTextEntry[]): Uint8Array => {
 
   for (const entry of entries) {
     const nameBytes = encoder.encode(entry.name);
-    const dataBytes = encoder.encode(entry.content);
+    const dataBytes = entry.data;
     const crc = crc32Bytes(dataBytes);
     const size = dataBytes.length;
 
@@ -107,6 +112,23 @@ export const buildZipUint8Array = (entries: ZipTextEntry[]): Uint8Array => {
   }
   out.set(eocd, pos);
   return out;
+};
+
+/** Builds a valid PKZIP (STORE) archive Uint8Array from UTF-8 text entries */
+export const buildZipUint8Array = (entries: ZipTextEntry[]): Uint8Array => {
+  const encoder = new TextEncoder();
+  return buildZipFromBinaryEntries(
+    entries.map((e) => ({ name: e.name, data: encoder.encode(e.content) }))
+  );
+};
+
+/** Builds a valid PKZIP archive Blob from binary entries (e.g. real PDF files) */
+export const buildZipBlobFromBinaryEntries = (entries: ZipBinaryEntry[]): Blob => {
+  const bytes = buildZipFromBinaryEntries(entries);
+  return new Blob(
+    [bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer],
+    { type: 'application/zip' }
+  );
 };
 
 /** Builds a valid PKZIP archive Blob in-browser with zero external dependencies */

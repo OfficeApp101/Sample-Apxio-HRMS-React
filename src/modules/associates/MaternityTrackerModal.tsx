@@ -321,7 +321,7 @@ export const MaternityTrackerModal: React.FC<{
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 px-4 py-2 font-bold text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 font-bold text-white cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 {editingId ? 'Save Changes' : 'Activate Maternity Leave'}
@@ -443,4 +443,4 @@ export const MaternityTrackerModal: React.FC<{
       </div>
     </Modal>
   );
-};
+};

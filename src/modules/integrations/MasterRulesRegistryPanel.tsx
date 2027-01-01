@@ -449,7 +449,7 @@ export const MasterRulesRegistryPanel: React.FC<MasterRulesRegistryPanelProps> =
                   onClick={() => setSubTab(defaultSub)}
                   className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl px-3.5 py-2 font-bold cursor-pointer transition ${
                     activeRulesPillar === key
-                      ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow'
+                      ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow'
                       : `${muted} hover:text-indigo-400`
                   }`}
                 >
@@ -466,7 +466,7 @@ export const MasterRulesRegistryPanel: React.FC<MasterRulesRegistryPanelProps> =
                     onClick={() => setSubTab(sp.key)}
                     className={`rounded-full px-3 py-1 text-[11px] font-bold transition cursor-pointer ${
                       subTab === sp.key
-                        ? 'bg-violet-600 text-white shadow-sm'
+                        ? 'bg-indigo-600 text-white shadow-sm'
                         : `border ${bdr} ${muted} hover:text-indigo-400`
                     }`}
                   >
@@ -1302,7 +1302,7 @@ export const MasterRulesRegistryPanel: React.FC<MasterRulesRegistryPanelProps> =
                     }));
                     toast('LWF Rule Staged', `${nextRule.state} (${nextRule.cityOrZone}) ₹${nextRule.employeeAmountInr}/₹${nextRule.employerAmountInr} staged — click Save Ruleset.`);
                   }}
-                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-3 py-1.5 font-bold text-white cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 font-bold text-white cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" /> Add LWF
                 </button>

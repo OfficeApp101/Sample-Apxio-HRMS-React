@@ -130,6 +130,7 @@ export const SupportCenterView: React.FC<{ dark: boolean }> = ({ dark }) => {
     assignedToRole: UserRole;
     linkedModule: NavSection;
     linkedEntityRef: string;
+    clientId: string;
     clientName: string;
   }>({
     channel: 'Internal Flag',
@@ -140,6 +141,7 @@ export const SupportCenterView: React.FC<{ dark: boolean }> = ({ dark }) => {
     assignedToRole: 'HR Ops',
     linkedModule: 'ats',
     linkedEntityRef: '',
+    clientId: clients[0]?.id ?? '',
     clientName: clients[0]?.name ?? '',
   });
 
@@ -181,7 +183,11 @@ export const SupportCenterView: React.FC<{ dark: boolean }> = ({ dark }) => {
         if (statusFilter !== 'ALL' && f.status !== statusFilter) return false;
         if (roleFilter !== 'ALL' && f.assignedToRole !== roleFilter) return false;
         if (moduleFilter !== 'ALL' && f.linkedModule !== moduleFilter) return false;
-        if (clientFilter !== 'ALL' && (f.clientName ?? '') !== clientFilter) return false;
+        if (clientFilter !== 'ALL') {
+          const flagCliId =
+            f.clientId ?? clients.find((c) => c.name === f.clientName)?.id ?? f.clientName ?? '';
+          if (flagCliId !== clientFilter) return false;
+        }
         if (onlyMyRole && f.assignedToRole !== activeUser.role) return false;
         if (!q) return true;
         return `${f.ticketNo} ${f.title} ${f.description} ${f.category} ${f.raisedByName} ${f.assignedToRole} ${f.linkedEntityRef ?? ''} ${f.clientName ?? ''}`
@@ -232,12 +238,20 @@ export const SupportCenterView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const selectedFlag: SupportFlag | null =
     flags.find((f) => f.id === selectedFlagId) ?? null;
 
-  const clientNamesInFlags = useMemo(() => {
-    const set = new Set<string>(clients.map((c) => c.name));
+  const clientFilterOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    clients.forEach((c) => map.set(c.id, c.name));
     visibleFlags.forEach((f) => {
-      if (f.clientName) set.add(f.clientName);
+      if (f.clientId && !map.has(f.clientId)) {
+        map.set(f.clientId, f.clientName || f.clientId);
+      } else if (!f.clientId && f.clientName) {
+        const matched = clients.find((c) => c.name === f.clientName);
+        if (!matched) map.set(f.clientName, f.clientName);
+      }
     });
-    return Array.from(set).sort();
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }, [clients, visibleFlags]);
 
   const reassignFlagRole = (flagId: string, ticketNo: string, nextRole: UserRole): void => {
@@ -247,6 +261,7 @@ export const SupportCenterView: React.FC<{ dark: boolean }> = ({ dark }) => {
         x.id === flagId ? { ...x, assignedToRole: nextRole, updatedAt: nowStr } : x
       )
     );
+    logAudit(activeUser.fullName, `Reassigned Support Ticket ${ticketNo} to ${nextRole}`);
     toast('Ticket Reassigned', `${ticketNo} routed to ${nextRole}.`);
   };
 
@@ -299,11 +314,12 @@ export const SupportCenterView: React.FC<{ dark: boolean }> = ({ dark }) => {
               assignedToRole: 'HR Ops',
               linkedModule: 'ats',
               linkedEntityRef: '',
+              clientId: clients[0]?.id ?? '',
               clientName: clients[0]?.name ?? '',
             });
             setRaiseOpen(true);
           }}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 px-4 py-2 text-xs font-bold text-white shadow cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 px-4 py-2 text-xs font-bold text-white shadow cursor-pointer"
         >
           <Plus className="w-4 h-4" /> Raise Flag / Ticket
         </button>
@@ -457,9 +473,9 @@ export const SupportCenterView: React.FC<{ dark: boolean }> = ({ dark }) => {
               className={`w-full rounded-xl border px-2.5 py-2 text-xs outline-none ${inp}`}
             >
               <option value="ALL">All Clients</option>
-              {clientNamesInFlags.map((name) => (
-                <option key={name} value={name}>
-                  {name}
+              {clientFilterOptions.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.name}
                 </option>
               ))}
             </select>
@@ -665,6 +681,10 @@ export const SupportCenterView: React.FC<{ dark: boolean }> = ({ dark }) => {
                                   assignedToRole: f.assignedToRole,
                                   linkedModule: f.linkedModule,
                                   linkedEntityRef: f.linkedEntityRef ?? '',
+                                  clientId:
+                                    f.clientId ??
+                                    clients.find((c) => c.name === f.clientName)?.id ??
+                                    '',
                                   clientName: f.clientName ?? '',
                                 });
                                 setRaiseOpen(true);
@@ -699,7 +719,7 @@ export const SupportCenterView: React.FC<{ dark: boolean }> = ({ dark }) => {
                           <button
                             type="button"
                             onClick={() => setSelectedFlagId(f.id)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-blue-600 hover:bg-blue-500 px-2.5 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-2.5 py-1.5 text-[11px] font-bold text-white cursor-pointer"
                           >
                             <MessageSquare className="w-3 h-3" /> Open
                           </button>
@@ -745,12 +765,14 @@ export const SupportCenterView: React.FC<{ dark: boolean }> = ({ dark }) => {
                           assignedToRole: form.assignedToRole,
                           linkedModule: form.linkedModule,
                           linkedEntityRef: form.linkedEntityRef.trim() || undefined,
+                          clientId: form.clientId || undefined,
                           clientName: form.clientName || undefined,
                           updatedAt: nowStr,
                         }
                       : x
                   )
                 );
+                logAudit(activeUser.fullName, `Edited Support Flag / Ticket: ${form.title.trim()} (Routed: ${form.assignedToRole}, Priority: ${form.priority})`);
                 toast('Ticket Updated', 'Saved changes to flag / ticket.');
                 setEditingFlagId(null);
                 setRaiseOpen(false);
@@ -765,6 +787,7 @@ export const SupportCenterView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 assignedToRole: form.assignedToRole,
                 linkedModule: form.linkedModule,
                 linkedEntityRef: form.linkedEntityRef.trim() || undefined,
+                clientId: form.clientId || undefined,
                 clientName: form.clientName || undefined,
               });
               setForm((f) => ({ ...f, title: '', description: '', linkedEntityRef: '' }));
@@ -864,13 +887,17 @@ export const SupportCenterView: React.FC<{ dark: boolean }> = ({ dark }) => {
               <div>
                 <label className={fieldLabelCls}>Client Account</label>
                 <select
-                  value={form.clientName}
-                  onChange={(e) => setForm({ ...form, clientName: e.target.value })}
+                  value={form.clientId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    const cli = clients.find((c) => c.id === nextId);
+                    setForm({ ...form, clientId: nextId, clientName: cli?.name ?? '' });
+                  }}
                   className={`w-full rounded-xl border px-3 py-2 ${inp}`}
                 >
                   <option value="">— General / Agency-Wide —</option>
                   {clients.map((c) => (
-                    <option key={c.id} value={c.name}>
+                    <option key={c.id} value={c.id}>
                       {c.name}
                     </option>
                   ))}

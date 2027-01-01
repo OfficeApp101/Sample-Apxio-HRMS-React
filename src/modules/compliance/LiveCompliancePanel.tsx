@@ -127,8 +127,10 @@ export const LiveCompliancePanel: React.FC<{
     [clients, scopedAssociates, associates]
   );
 
+  const todayIso = getTodayIso();
   const clraAlertCount = clraSites.filter((s) => s.status !== 'Safe').length;
-  const filedCount = liveCalendar.filter((ob) => Boolean(vault[ob.id])).length;
+  const dueObligations = liveCalendar.filter((ob) => ob.amount > 0);
+  const filedCount = dueObligations.filter((ob) => Boolean(vault[ob.id])).length;
   const totalStatutoryDue = liveCalendar
     .filter((ob) => !ob.id.startsWith('payday::') && !ob.id.startsWith('gstr'))
     .reduce((s, ob) => s + ob.amount, 0);
@@ -232,7 +234,7 @@ export const LiveCompliancePanel: React.FC<{
               Live Auto-Computed Statutory Filing Calendar &amp; Challan Proof Vault ({activeCycle}){scopeLabel ? ` • ${scopeLabel}` : ''}
             </div>
             <p className={`text-xs mt-0.5 ${muted}`}>
-              Auto-calculated from live Payroll • {filedCount}/{liveCalendar.length} Filed • Statutory Payroll Liability:{' '}
+              Auto-calculated from live Payroll • {filedCount}/{dueObligations.length} Due Filed • Statutory Payroll Liability:{' '}
               <strong className="font-mono text-indigo-400">{inr(totalStatutoryDue)}</strong> • Vaulted proofs embed into Client Audit Packs
             </p>
           </div>
@@ -260,7 +262,8 @@ export const LiveCompliancePanel: React.FC<{
             <tbody className={`divide-y ${dark ? 'divide-slate-800/50' : 'divide-slate-200'}`}>
               {liveCalendar.map((ob) => {
                 const proof = vault[ob.id];
-                const isPastDue = !proof && ob.dueDate < getTodayIso() && ob.amount > 0;
+                const isNil = ob.amount <= 0;
+                const isPastDue = !proof && !isNil && ob.dueDate < todayIso;
                 return (
                   <tr key={ob.id} className="hover:bg-indigo-500/5">
                     <td className="px-4 py-3">
@@ -288,6 +291,8 @@ export const LiveCompliancePanel: React.FC<{
                             {proof.notes?.includes('[SNo:') ? ` ${proof.notes.match(/\[SNo:[^\]]+\]/)?.[0] ?? ''}` : ''}
                           </div>
                         </div>
+                      ) : isNil ? (
+                        <span className={`text-[11px] ${muted}`}>Nil / ₹0 Due in {activeCycle}</span>
                       ) : (
                         <span className={isPastDue ? 'text-rose-400 font-semibold' : muted}>
                           {isPastDue ? 'Overdue — Proof Pending' : `Awaiting ${ob.refHint}`}
@@ -467,6 +472,7 @@ export const LiveCompliancePanel: React.FC<{
           onClose={() => setProofModal(null)}
           dark={dark}
           maxW="max-w-md"
+          isDirty={Boolean(proofModal.challanRef.trim())}
         >
           <form onSubmit={saveChallanProof} className="space-y-3.5">
             <div>

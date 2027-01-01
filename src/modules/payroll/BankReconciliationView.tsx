@@ -12,15 +12,15 @@ import {
 } from 'lucide-react';
 import { getTodayIso } from '../../config/statutory.config';
 import { downloadMultiSheetXlsx } from '../../engine/attendanceExport.engine';
+import { getInvoiceFinancials } from '../../engine/billing.engine';
 import { inr } from '../../engine/formatters';
 import { parseBankReverseFeedCsv, type BankReverseFeedRow } from '../../engine/misReports.engine';
+import { stampBankUtrsForCycle } from '../../services/finance.store';
 import { storageRepo } from '../../services/storageRepository';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { PageShell } from '../../components/shared/PageShell';
 import { Modal } from '../../components/ui/Modal';
-
 const BANK_FEED_STORAGE_KEY = 'apxio_bank_reverse_feed_v1';
-
 const loadSavedFeed = (): Record<string, BankReverseFeedRow[]> => {
   try {
     const raw = storageRepo.getItem(BANK_FEED_STORAGE_KEY);
@@ -30,13 +30,13 @@ const loadSavedFeed = (): Record<string, BankReverseFeedRow[]> => {
     return {};
   }
 };
-
 export const BankReconciliationView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const {
     activeCycle,
     activeUser,
     associates,
     invoices,
+    notes,
     setInvoices,
     patchCycleOverride,
     raiseFlag,
@@ -44,10 +44,21 @@ export const BankReconciliationView: React.FC<{ dark: boolean }> = ({ dark }) =>
     toast,
   } = useWorkspace();
   const { card, bdr, muted, inp } = getThemeClasses(dark);
-
   const [tab, setTab] = useState<'outgoing' | 'incoming'>('outgoing');
   const [feedByCycle, setFeedByCycle] = useState<Record<string, BankReverseFeedRow[]>>(loadSavedFeed);
   const [reverseCsv, setReverseCsv] = useState('');
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const handleBankFileUpload = async (file: File | null): Promise<void> => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      setReverseCsv(text);
+      setUploadedFileName(file.name);
+      toast('Bank Feed File Loaded', `Loaded ${file.name}. Click "Reconcile Feed" to process UTRs.`);
+    } catch {
+      toast('File Read Error', 'Unable to read the selected CSV/TXT file.', 'warning');
+    }
+  };
   const [receiptModalInvId, setReceiptModalInvId] = useState<string | null>(null);
   const [receiptForm, setReceiptForm] = useState({
     date: getTodayIso(),
@@ -57,9 +68,7 @@ export const BankReconciliationView: React.FC<{ dark: boolean }> = ({ dark }) =>
     mode: 'NEFT/RTGS' as 'NEFT/RTGS' | 'IMPS' | 'Cheque',
     remark: '',
   });
-
   const cycleFeedRows = feedByCycle[activeCycle] ?? [];
-
   const outgoingStats = useMemo(() => {
     let credited = 0;
     let bounced = 0;
@@ -76,33 +85,39 @@ export const BankReconciliationView: React.FC<{ dark: boolean }> = ({ dark }) =>
     });
     return { credited, bounced, creditedAmt, bouncedAmt };
   }, [cycleFeedRows]);
-
   const incomingRows = useMemo(() => {
-    return invoices.map((inv) => {
-      const paid = inv.payments.reduce((s, p) => s + p.amount, 0);
-      const tds = inv.payments.reduce((s, p) => s + p.tdsDeducted, 0);
-      const settled = paid + tds;
-      const balance = Math.max(0, Math.round(inv.totalAmount - settled));
-      const reconStatus =
-        balance === 0 ? 'Matched' : settled > 0 ? 'Partial / Short-Paid' : 'Awaiting Credit';
-      return { inv, paid, tds, balance, reconStatus };
-    });
-  }, [invoices]);
-
+    return invoices
+      .map((inv) => {
+        const fin = getInvoiceFinancials(inv, notes);
+        const paid = fin.cashReceived;
+        const tds = fin.tdsTotal;
+        const settled = fin.totalSettled;
+        const balance = Math.max(0, Math.round(fin.outstanding));
+        const reconStatus =
+          fin.workflowStage === 'Cancelled'
+            ? 'Cancelled'
+            : balance === 0
+            ? 'Matched'
+            : settled > 0
+            ? 'Partial / Short-Paid'
+            : 'Awaiting Credit';
+        return { inv, netReceivable: fin.netReceivable, paid, tds, balance, reconStatus };
+      })
+      .filter((r) => r.reconStatus !== 'Cancelled');
+  }, [invoices, notes]);
   const incomingStats = useMemo(() => {
     let totalBilled = 0;
     let totalReceived = 0;
     let totalTds = 0;
     let totalPending = 0;
     incomingRows.forEach((r) => {
-      totalBilled += r.inv.totalAmount;
+      totalBilled += r.netReceivable;
       totalReceived += r.paid;
       totalTds += r.tds;
       totalPending += r.balance;
     });
     return { totalBilled, totalReceived, totalTds, totalPending };
   }, [incomingRows]);
-
   const handleParseReverseFeed = (): void => {
     const parsed = parseBankReverseFeedCsv(reverseCsv, associates);
     if (parsed.length === 0) {
@@ -112,10 +127,20 @@ export const BankReconciliationView: React.FC<{ dark: boolean }> = ({ dark }) =>
     const next = { ...feedByCycle, [activeCycle]: parsed };
     setFeedByCycle(next);
     storageRepo.setItem(BANK_FEED_STORAGE_KEY, JSON.stringify(next));
-    logAudit(activeUser.fullName, `Reconciled ${parsed.length} outgoing bank NEFT rows for ${activeCycle}`);
-    toast('Outgoing Feed Reconciled', `Matched ${parsed.length} row(s) for ${activeCycle}.`);
+    const utrStamped = stampBankUtrsForCycle(
+      activeCycle,
+      parsed
+        .filter((r) => r.status === 'Credited' || r.status === 'Bounced')
+        .map((r) => ({
+          empCode: r.empCode,
+          utrRef: r.utrRef,
+          amount: r.amount,
+          status: r.status as 'Credited' | 'Bounced',
+        }))
+    );
+    logAudit(activeUser.fullName, `Reconciled ${parsed.length} outgoing bank NEFT rows for ${activeCycle} (${utrStamped} UTRs stamped to payslips)`);
+    toast('Outgoing Feed Reconciled', `Matched ${parsed.length} row(s) and stamped ${utrStamped} UTR(s) onto payslips for ${activeCycle}.`);
   };
-
   const queueAllBouncedToBatch2 = (): void => {
     const bounced = cycleFeedRows.filter((r) => r.status === 'Bounced' && r.matchedAssociateId);
     if (bounced.length === 0) {
@@ -133,7 +158,6 @@ export const BankReconciliationView: React.FC<{ dark: boolean }> = ({ dark }) =>
     logAudit(activeUser.fullName, `Queued ${bounced.length} bounced bank NEFT row(s) into Payroll Batch 2 (${activeCycle})`);
     toast('Queued to Batch 2', `Moved ${bounced.length} bounced payout(s) to Batch 2 Supplementary.`);
   };
-
   const handleFlagBounced = (row: BankReverseFeedRow): void => {
     raiseFlag({
       channel: 'Internal Flag',
@@ -148,7 +172,6 @@ export const BankReconciliationView: React.FC<{ dark: boolean }> = ({ dark }) =>
     });
     toast('Bounced Payout Flagged', `Raised high-priority flag for ${row.associateName}.`, 'warning');
   };
-
   const openReceiptModal = (invId: string, suggestedBalance: number): void => {
     setReceiptModalInvId(invId);
     setReceiptForm({
@@ -160,7 +183,6 @@ export const BankReconciliationView: React.FC<{ dark: boolean }> = ({ dark }) =>
       remark: '',
     });
   };
-
   const handleSaveReceipt = (e: React.FormEvent): void => {
     e.preventDefault();
     if (!receiptModalInvId || !receiptForm.utrRef.trim()) {
@@ -169,8 +191,30 @@ export const BankReconciliationView: React.FC<{ dark: boolean }> = ({ dark }) =>
     }
     const target = invoices.find((i) => i.id === receiptModalInvId);
     if (!target) return;
-    const prevSettled = target.payments.reduce((s, p) => s + p.amount + p.tdsDeducted, 0);
-    const isPartial = prevSettled + receiptForm.amount + receiptForm.tdsDeducted < target.totalAmount;
+    const cleanUtr = receiptForm.utrRef.trim().toUpperCase();
+    const isDupUtr = invoices.some((inv) =>
+      inv.payments.some((p) => p.utrRef.trim().toUpperCase() === cleanUtr)
+    );
+    if (isDupUtr) {
+      toast('Duplicate UTR Blocked', `UTR ${cleanUtr} is already recorded against an invoice.`, 'warning');
+      return;
+    }
+    const fin = getInvoiceFinancials(target, notes);
+    const cashAmt = Math.max(0, Math.round(receiptForm.amount));
+    const tdsAmt = Math.max(0, Math.round(receiptForm.tdsDeducted));
+    if (cashAmt + tdsAmt <= 0) {
+      toast('Invalid Receipt', 'Cash received + TDS must be greater than ₹0.', 'warning');
+      return;
+    }
+    if (cashAmt + tdsAmt > fin.outstanding) {
+      toast(
+        'Over-Payment Blocked',
+        `Receipt (${inr(cashAmt + tdsAmt)}) exceeds open net receivable (${inr(fin.outstanding)}).`,
+        'warning'
+      );
+      return;
+    }
+    const isPartial = cashAmt + tdsAmt < fin.outstanding;
     setInvoices((prev) =>
       prev.map((inv) =>
         inv.id === receiptModalInvId
@@ -200,7 +244,6 @@ export const BankReconciliationView: React.FC<{ dark: boolean }> = ({ dark }) =>
     toast('Client Receipt Matched', `Updated ${target.invoiceNo} with UTR ${receiptForm.utrRef.trim()}.`);
     setReceiptModalInvId(null);
   };
-
   const handleExportReconExcel = (): void => {
     downloadMultiSheetXlsx(`Apxio_Bank_Reconciliation_${activeCycle.replace(/\s+/g, '_')}.xlsx`, [
       {
@@ -235,7 +278,6 @@ export const BankReconciliationView: React.FC<{ dark: boolean }> = ({ dark }) =>
     logAudit(activeUser.fullName, `Exported Two-Way Bank Reconciliation Excel (${activeCycle})`);
     toast('Reconciliation Exported', 'Downloaded Outgoing + Incoming Bank Reconciliation Excel workbook.');
   };
-
   return (
     <PageShell
       dark={dark}
@@ -304,7 +346,6 @@ export const BankReconciliationView: React.FC<{ dark: boolean }> = ({ dark }) =>
           <ArrowDownLeft className="w-3.5 h-3.5" /> Incoming Client Receipts ({incomingRows.length})
         </button>
       </div>
-
       {tab === 'outgoing' && (
         <div className="space-y-4">
           <div className={`rounded-2xl border p-4 space-y-3 ${card}`}>
@@ -322,6 +363,22 @@ export const BankReconciliationView: React.FC<{ dark: boolean }> = ({ dark }) =>
                     <RefreshCw className="w-3.5 h-3.5" /> Queue All Bounced → Batch 2 ({outgoingStats.bounced})
                   </button>
                 )}
+                <label
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer hover:border-cyan-500 text-cyan-300 ${bdr}`}
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{uploadedFileName ? `Loaded: ${uploadedFileName}` : 'Upload Bank CSV (.csv/.txt)'}</span>
+                  <input
+                    type="file"
+                    accept=".csv,.txt,text/csv,text/plain"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] ?? null;
+                      void handleBankFileUpload(file);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
                 <button
                   type="button"
                   onClick={handleParseReverseFeed}
@@ -339,7 +396,6 @@ export const BankReconciliationView: React.FC<{ dark: boolean }> = ({ dark }) =>
               className={`w-full rounded-xl border p-3 font-mono text-xs ${inp}`}
             />
           </div>
-
           <div className={`rounded-2xl border overflow-hidden ${card}`}>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -407,7 +463,6 @@ export const BankReconciliationView: React.FC<{ dark: boolean }> = ({ dark }) =>
           </div>
         </div>
       )}
-
       {tab === 'incoming' && (
         <div className={`rounded-2xl border overflow-hidden ${card}`}>
           <div className="overflow-x-auto">
@@ -493,7 +548,6 @@ export const BankReconciliationView: React.FC<{ dark: boolean }> = ({ dark }) =>
           </div>
         </div>
       )}
-
       {receiptModalInvId && (
         <Modal
           title="Record Incoming Client Bank Receipt"

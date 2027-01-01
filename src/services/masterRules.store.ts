@@ -11,24 +11,19 @@
 //  6. Dynamic Dropdown Enums & Custom Profile Field Schemas
 //  7. 4-Tier Inheritance Overrides (Global -> State -> Client -> Individual)
 // ============================================================================
-
 import { useEffect, useState } from 'react';
 import type { LwfJurisdictionRule, OshwcNlcFlags } from '../types/contracts.types';
-import { DEFAULT_COMMERCIAL_CONFIG, DEFAULT_LABOUR_CODE_GUARDRAILS, STATUTORY_2026, getTodayIso, type TaxActCode } from '../config/statutory.config';
+import { DEFAULT_COMMERCIAL_CONFIG, DEFAULT_LABOUR_CODE_GUARDRAILS, LWF_RULES, STATES, STATUTORY_2026, getTodayIso, type TaxActCode } from '../config/statutory.config';
 import { storageRepo } from './storageRepository';
 import { AUX_UPDATED_EVENT, notifyAuxStoreChanged } from './auxiliaryStore';
-
 export const MASTER_RULES_STORAGE_KEY = 'apxio_master_rules_v1';
-
 export type MasterVariableCategory =
   | 'Statutory'
   | 'Eligibility'
   | 'Commercial'
   | 'Payroll'
   | 'Leave';
-
 export type MasterVariableValueType = 'number' | 'boolean' | 'text';
-
 export interface MasterCustomVariable {
   id: string;
   key: string;
@@ -39,14 +34,12 @@ export interface MasterCustomVariable {
   effectiveDate: string;
   notes: string;
 }
-
 export interface MasterTimeSeriesEntry {
   effectiveFrom: string; // YYYY-MM-DD
   effectiveTo?: string; // optional inclusive YYYY-MM-DD
   value: number;
   gazetteRef?: string;
 }
-
 export interface MasterTimeSeriesVariable {
   id: string;
   key: string;
@@ -55,7 +48,6 @@ export interface MasterTimeSeriesVariable {
   unit: 'INR' | 'PCT' | 'DAYS' | 'MULTIPLIER';
   entries: MasterTimeSeriesEntry[];
 }
-
 export interface MasterSlabRow {
   min: number;
   max: number | null; // null = Infinity
@@ -64,7 +56,6 @@ export interface MasterSlabRow {
   gender?: 'ALL' | 'Male' | 'Female';
   monthIndex?: number; // 1..12 optional month override (e.g. Feb PT)
 }
-
 export interface MasterSlabTable {
   id: string;
   key: string;
@@ -73,9 +64,7 @@ export interface MasterSlabTable {
   basisField: 'earnedGross' | 'basic' | 'codeWages' | 'headcount';
   slabs: MasterSlabRow[];
 }
-
 export type FormulaConditionOp = '==' | '!=' | '>' | '>=' | '<' | '<=' | 'contains' | 'in';
-
 export interface MasterFormulaCondition {
   field:
     | 'state'
@@ -91,7 +80,6 @@ export interface MasterFormulaCondition {
   op: FormulaConditionOp;
   value: string;
 }
-
 export interface MasterFormulaRule {
   id: string;
   key: string;
@@ -109,22 +97,18 @@ export interface MasterFormulaRule {
   };
   notes?: string;
 }
-
 export interface MasterDynamicEnumItem {
   value: string;
   label: string;
   active: boolean;
 }
-
 export interface MasterDynamicEnum {
   id: string;
   key: string;
   label: string;
   items: MasterDynamicEnumItem[];
 }
-
 export type CustomFieldEntity = 'associate' | 'client' | 'coreTeam' | 'advisor';
-
 export interface MasterCustomFieldDef {
   id: string;
   entity: CustomFieldEntity;
@@ -136,9 +120,7 @@ export interface MasterCustomFieldDef {
   showOnPayslip?: boolean;
   showOnInvoice?: boolean;
 }
-
 export type OverrideScope = 'State' | 'Client' | 'Individual';
-
 export interface MasterRuleOverride {
   id: string;
   scope: OverrideScope;
@@ -150,7 +132,6 @@ export interface MasterRuleOverride {
   approvedBy: string;
   notes?: string;
 }
-
 export interface MasterRulesChangeEntry {
   id: string;
   version: number;
@@ -159,7 +140,6 @@ export interface MasterRulesChangeEntry {
   summary: string;
   snapshotJson?: string;
 }
-
 export interface MasterRulesConfig {
   version: number;
   effectiveFrom: string;
@@ -183,6 +163,8 @@ export interface MasterRulesConfig {
     gratuityMonthlyRatePct: number;
     oshElEligibilityDays: number;
     basicPctOfCtcFloor: number;
+    statutoryGratuityCapInr?: number;
+    leaveEncashmentExemptCapInr?: number;
   };
   eligibility: {
     codeWageTreatSpecialAs: 'WAGES' | 'EXCLUDED_A_TO_I';
@@ -210,6 +192,9 @@ export interface MasterRulesConfig {
     clraDefaultThreshold: number;
     clraEnhancedThreshold: number;
     clraFiftyWorkerStates: string[];
+    billingOtMarkupMultiplier?: number;
+    billingArrearsMarkupMultiplier?: number;
+    billingIncentiveMarkupMultiplier?: number;
   };
   regulatoryOps: {
     taxActMode: 'AUTO_BY_DATE' | TaxActCode;
@@ -231,7 +216,31 @@ export interface MasterRulesConfig {
   oshwcFlags: OshwcNlcFlags;
   changeHistory: MasterRulesChangeEntry[];
 }
-
+const buildDefaultAllIndiaLwfRules = (): LwfJurisdictionRule[] =>
+  STATES.map((st) => {
+    const r = LWF_RULES[st];
+    const slug = st.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    return {
+      id: `lwf-${slug}-2026`,
+      state: st,
+      cityOrZone: 'ALL',
+      effectiveFrom: '2026-01-01',
+      status: 'ACTIVE' as const,
+      employeeAmountInr: r.ee,
+      employerAmountInr: r.er,
+      wageCeilingInr: null,
+      ...(r.wageRatePercent ? { wageRatePercent: r.wageRatePercent } : {}),
+      ...(r.employerMultiplier ? { employerMultiplier: r.employerMultiplier } : {}),
+      registerMonths: [...r.months],
+      frequency: r.freq,
+      paymentDueRule: r.dueLabel,
+      returnFormDueRule: r.dueLabel,
+      gazetteRef:
+        r.freq === 'Not Applicable'
+          ? `${st} — LWF Not Applicable`
+          : `${st} LWF Act 2026 (EE ₹${r.ee} / ER ₹${r.er})`,
+    };
+  });
 export const DEFAULT_MASTER_RULES: MasterRulesConfig = {
   version: 1,
   effectiveFrom: '2026-09-17',
@@ -255,6 +264,8 @@ export const DEFAULT_MASTER_RULES: MasterRulesConfig = {
     gratuityMonthlyRatePct: Number((STATUTORY_2026.GRATUITY_MONTHLY_RATE * 100).toFixed(2)),
     oshElEligibilityDays: STATUTORY_2026.OSH_EL_ELIGIBILITY_DAYS,
     basicPctOfCtcFloor: 51,
+    statutoryGratuityCapInr: 20_00_000,
+    leaveEncashmentExemptCapInr: 25_00_000,
   },
   eligibility: {
     codeWageTreatSpecialAs: 'WAGES',
@@ -282,6 +293,9 @@ export const DEFAULT_MASTER_RULES: MasterRulesConfig = {
     clraDefaultThreshold: DEFAULT_COMMERCIAL_CONFIG.clraDefaultThreshold,
     clraEnhancedThreshold: DEFAULT_COMMERCIAL_CONFIG.clraEnhancedThreshold,
     clraFiftyWorkerStates: [...DEFAULT_COMMERCIAL_CONFIG.clraFiftyWorkerStates],
+    billingOtMarkupMultiplier: 1.15,
+    billingArrearsMarkupMultiplier: 1.12,
+    billingIncentiveMarkupMultiplier: 1.1,
   },
   regulatoryOps: {
     taxActMode: 'AUTO_BY_DATE',
@@ -358,68 +372,7 @@ export const DEFAULT_MASTER_RULES: MasterRulesConfig = {
   ],
   customFields: [],
   overrides: [],
-  lwfJurisdictionRules: [
-    {
-      id: 'lwf-mh-2024',
-      state: 'Maharashtra',
-      cityOrZone: 'ALL',
-      effectiveFrom: '2024-06-01',
-      status: 'ACTIVE',
-      employeeAmountInr: 25,
-      employerAmountInr: 75,
-      wageCeilingInr: null,
-      registerMonths: [6, 12],
-      frequency: 'Half-Yearly',
-      paymentDueRule: 'Before 15 Jul & 15 Jan',
-      returnFormDueRule: 'Form A-1 by 31 Jul & 31 Jan',
-      gazetteRef: 'MLWF Amendment 2024 (Flat ₹25 EE / ₹75 ER, no wage slab)',
-    },
-    {
-      id: 'lwf-ka-2026',
-      state: 'Karnataka',
-      cityOrZone: 'ALL',
-      effectiveFrom: '2026-01-01',
-      status: 'ACTIVE',
-      employeeAmountInr: 20,
-      employerAmountInr: 40,
-      wageCeilingInr: null,
-      registerMonths: [12],
-      frequency: 'Annual',
-      paymentDueRule: 'Before 15 Jan',
-      returnFormDueRule: 'Form D by 15 Jan',
-      gazetteRef: 'Karnataka Labour Welfare Fund Rules',
-    },
-    {
-      id: 'lwf-gj-2026',
-      state: 'Gujarat',
-      cityOrZone: 'ALL',
-      effectiveFrom: '2026-01-01',
-      status: 'ACTIVE',
-      employeeAmountInr: 6,
-      employerAmountInr: 12,
-      wageCeilingInr: null,
-      registerMonths: [6, 12],
-      frequency: 'Half-Yearly',
-      paymentDueRule: 'Before 15 Jul & 15 Jan',
-      returnFormDueRule: 'Form A-1 by 15 Jul & 15 Jan',
-      gazetteRef: 'Gujarat Labour Welfare Fund Act',
-    },
-    {
-      id: 'lwf-tn-2026',
-      state: 'Tamil Nadu',
-      cityOrZone: 'ALL',
-      effectiveFrom: '2026-01-01',
-      status: 'ACTIVE',
-      employeeAmountInr: 20,
-      employerAmountInr: 40,
-      wageCeilingInr: null,
-      registerMonths: [12],
-      frequency: 'Annual',
-      paymentDueRule: 'Before 31 Jan',
-      returnFormDueRule: 'Form A by 31 Jan',
-      gazetteRef: 'Tamil Nadu Labour Welfare Fund Act',
-    },
-  ],
+  lwfJurisdictionRules: buildDefaultAllIndiaLwfRules(),
   oshwcFlags: {
     fourLabourCodesEffectiveDate: '2025-11-21',
     centralRulesNotifiedDate: '2026-05-08',
@@ -452,7 +405,6 @@ export const DEFAULT_MASTER_RULES: MasterRulesConfig = {
   },
   changeHistory: [],
 };
-
 const sanitizeMasterRules = (raw: Partial<MasterRulesConfig> | null | undefined): MasterRulesConfig => {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_MASTER_RULES };
   return {
@@ -497,10 +449,18 @@ const sanitizeMasterRules = (raw: Partial<MasterRulesConfig> | null | undefined)
       : DEFAULT_MASTER_RULES.dynamicEnums,
     customFields: Array.isArray(raw.customFields) ? raw.customFields : [],
     overrides: Array.isArray(raw.overrides) ? raw.overrides : [],
-    lwfJurisdictionRules:
-      Array.isArray(raw.lwfJurisdictionRules) && raw.lwfJurisdictionRules.length > 0
-        ? raw.lwfJurisdictionRules
-        : DEFAULT_MASTER_RULES.lwfJurisdictionRules,
+    lwfJurisdictionRules: (() => {
+      if (!Array.isArray(raw.lwfJurisdictionRules) || raw.lwfJurisdictionRules.length === 0) {
+        return DEFAULT_MASTER_RULES.lwfJurisdictionRules;
+      }
+      const existingStates = new Set(
+        raw.lwfJurisdictionRules.map((r) => `${r.state.trim().toLowerCase()}::${r.cityOrZone.trim().toLowerCase()}`)
+      );
+      const missingDefaults = DEFAULT_MASTER_RULES.lwfJurisdictionRules.filter(
+        (d) => !existingStates.has(`${d.state.trim().toLowerCase()}::${d.cityOrZone.trim().toLowerCase()}`)
+      );
+      return [...raw.lwfJurisdictionRules, ...missingDefaults];
+    })(),
     oshwcFlags: {
       ...DEFAULT_MASTER_RULES.oshwcFlags,
       ...(raw.oshwcFlags ?? {}),
@@ -508,19 +468,16 @@ const sanitizeMasterRules = (raw: Partial<MasterRulesConfig> | null | undefined)
     changeHistory: Array.isArray(raw.changeHistory) ? raw.changeHistory.slice(0, 50) : [],
   };
 };
-
 export const readMasterRules = (): MasterRulesConfig => {
   const parsed = storageRepo.getJson<Partial<MasterRulesConfig> | null>(MASTER_RULES_STORAGE_KEY, null);
   return parsed ? sanitizeMasterRules(parsed) : { ...DEFAULT_MASTER_RULES };
 };
-
 export const writeMasterRules = (config: MasterRulesConfig): MasterRulesConfig => {
   const clean = sanitizeMasterRules(config);
   storageRepo.setJson(MASTER_RULES_STORAGE_KEY, clean);
   notifyAuxStoreChanged(MASTER_RULES_STORAGE_KEY);
   return clean;
 };
-
 export const resetMasterRules = (actor: string): MasterRulesConfig => {
   const today = getTodayIso();
   const prev = readMasterRules();
@@ -542,7 +499,6 @@ export const resetMasterRules = (actor: string): MasterRulesConfig => {
   };
   return writeMasterRules(next);
 };
-
 export const getMasterVariableValue = <T extends string | number | boolean>(
   key: string,
   fallback: T
@@ -552,8 +508,6 @@ export const getMasterVariableValue = <T extends string | number | boolean>(
   if (!found) return fallback;
   return found.value as T;
 };
-
-
 export const updateMasterRules = (
   nextConfig: MasterRulesConfig,
   actor: string,
@@ -580,7 +534,6 @@ export const updateMasterRules = (
     ].slice(0, 50),
   });
 };
-
 export const rollbackMasterRulesToVersion = (
   targetVersion: number,
   actor: string
@@ -614,10 +567,8 @@ export const rollbackMasterRulesToVersion = (
     return null;
   }
 };
-
 export const useMasterRules = () => {
   const [rules, setRules] = useState<MasterRulesConfig>(() => readMasterRules());
-
   useEffect(() => {
     const onAux = (e: Event) => {
       const detail = (e as CustomEvent<{ key?: string }>).detail;
@@ -628,7 +579,6 @@ export const useMasterRules = () => {
     window.addEventListener(AUX_UPDATED_EVENT, onAux);
     return () => window.removeEventListener(AUX_UPDATED_EVENT, onAux);
   }, []);
-
   const saveRules = (
     nextConfig: MasterRulesConfig,
     actor: string,
@@ -638,18 +588,15 @@ export const useMasterRules = () => {
     setRules(saved);
     return saved;
   };
-
   const resetToDefaults = (actor: string): MasterRulesConfig => {
     const saved = resetMasterRules(actor);
     setRules(saved);
     return saved;
   };
-
   const rollbackToVersion = (targetVersion: number, actor: string): MasterRulesConfig | null => {
     const restored = rollbackMasterRulesToVersion(targetVersion, actor);
     if (restored) setRules(restored);
     return restored;
   };
-
   return { rules, saveRules, resetToDefaults, rollbackToVersion };
 };

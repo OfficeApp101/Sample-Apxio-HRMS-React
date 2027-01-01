@@ -42,23 +42,66 @@ main .rounded-2xl.border:not(.fixed):not(.absolute):not(.sticky) {
   transition: border-color 180ms ease, box-shadow 200ms ease;
 }
 
-/* 3. Tactile Spring-Press & Glow on All Interactive Buttons */
+/* 3. Unified Global Button Animation, Cursor & Semantic Hover Glow Engine */
 button:not(:disabled) {
+  cursor: pointer;
   transition:
-    transform 130ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 180ms ease,
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
     background-color 150ms ease,
     border-color 150ms ease,
-    color 150ms ease;
+    color 150ms ease,
+    opacity 150ms ease,
+    filter 150ms ease;
 }
 
-button:not(:disabled):not(aside button):not([aria-expanded]):active {
-  transform: scale(0.975);
+button:disabled {
+  cursor: not-allowed;
 }
 
-button.bg-gradient-to-r:not(:disabled):hover {
-  box-shadow: 0 8px 20px -6px rgba(99, 102, 241, 0.55);
-  filter: brightness(1.06);
+/* Primary / Brand Indigo CTA Hover Lift & Indigo Glow */
+button.bg-gradient-to-r:not(:disabled):hover,
+button.bg-indigo-600:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px -6px rgba(79, 70, 229, 0.48);
+  filter: brightness(1.05);
+}
+
+/* Approve / Confirm Emerald CTA Hover Lift & Emerald Glow */
+button.bg-emerald-600:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px -6px rgba(16, 185, 129, 0.45);
+  filter: brightness(1.05);
+}
+
+/* Danger / Reject / Delete Rose CTA Hover Lift & Rose Glow */
+button.bg-rose-600:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px -6px rgba(225, 29, 72, 0.45);
+  filter: brightness(1.05);
+}
+
+/* Warning / Escalate Amber CTA Hover Lift & Amber Glow */
+button.bg-amber-600:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px -6px rgba(217, 119, 6, 0.45);
+  filter: brightness(1.05);
+}
+
+/* Uniform Tactile Spring-Press on Active Click */
+button:not(:disabled):not(aside button):active {
+  transform: scale(0.97) translateY(0) !important;
+  box-shadow: none;
+}
+
+/* Crisp Accessible Keyboard Focus Ring (Dark & Light Themes) */
+button:focus-visible {
+  outline: 2px solid rgba(99, 102, 241, 0.72);
+  outline-offset: 2px;
+}
+
+html.light-theme button:focus-visible {
+  outline-color: rgba(67, 56, 202, 0.78);
 }
 
 /* 4. Crisp Table Row Glide & Left Accent Indicator */
@@ -131,8 +174,10 @@ html.light-theme ::-webkit-scrollbar-thumb:hover {
     animation: none !important;
   }
   main .grid > .rounded-2xl.border:not(.overflow-hidden):hover,
+  button:not(:disabled):hover,
   button:not(:disabled):active {
     transform: none !important;
+    transition: none !important;
   }
 }
 

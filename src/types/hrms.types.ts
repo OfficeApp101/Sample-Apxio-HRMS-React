@@ -221,6 +221,10 @@ export interface AgencyOffice extends AgencyProfile {
 export interface AuditLogEntry {
   id: string;
   timestamp: string;
+  /** Phase F2: Immutable user UUID for backend foreign-key & handover integrity */
+  actorUserId?: string;
+  /** Phase F3: Original Super Admin UUID when acting via audited View-As impersonation */
+  impersonatedByUserId?: string;
   actor: string;
   action: string;
   cycle: PayrollCycle;
@@ -231,6 +235,12 @@ export interface CycleAssociateOverride {
   overtimeHours?: number;
   arrearsAmount?: number;
   arrearsReason?: string;
+  /** Phase F1: Explicit historical statutory differentials from month-by-month Arrears Recalculator */
+  arrearsEpfEeDiff?: number;
+  arrearsEpfErDiff?: number;
+  arrearsEsicEeDiff?: number;
+  arrearsEsicErDiff?: number;
+  arrearsPtDiff?: number;
   timesheetStatus?: 'Approved' | 'Pending Client' | 'Flagged';
   salaryHold?: boolean;
   salaryHoldReason?: string;
@@ -422,6 +432,7 @@ export interface Associate {
   isDnr?: boolean;
   dnrReason?: string;
   /** Recruiter who handled client coordination & onboarding initiator audit */
+  recruiterUserId?: string;
   recruiterName?: string;
   initiatedBy?: string;
   fullName: string;
@@ -518,6 +529,11 @@ export interface Associate {
   salaryHoldReason: string;
   arrearsAmount: number;
   arrearsReason: string;
+  arrearsEpfEeDiff?: number;
+  arrearsEpfErDiff?: number;
+  arrearsEsicEeDiff?: number;
+  arrearsEsicErDiff?: number;
+  arrearsPtDiff?: number;
   payableDays: number;
   totalDays: number;
   overtimeHours: number;
@@ -799,6 +815,12 @@ export interface FnfRecord {
   hrCleared?: boolean;
   /** Determines Template 16 (Clean Relieving) vs Template 17 (Factual Service Certificate) */
   exitMode?: 'Clean Exit' | 'Absconding' | 'Termination';
+  /** Ex-Parte NOC Closure for Termination / Absconding when Client refuses KT sign-off (HR Head / Super Admin only) */
+  exParteNocClosed?: boolean;
+  exParteNocReason?: string;
+  exParteNocBy?: string;
+  exParteNocOn?: string;
+  exParteNocRef?: string;
   status: 'In Progress' | 'Approved' | 'Settled' | 'Needs Revision';
     /** Stamped automatically when billed to client (prevents double-billing) */
   billedInvoiceNo?: string;
@@ -917,6 +939,8 @@ export interface AtsCandidate {
   location?: string;
   poNumber?: string;
   state: IndianState;
+  /** Immutable user UUID of assigned recruiter (Phase F2) */
+  recruiterUserId?: string;
   /** Recruiter assigned to coordinate with client & toggle status */
   recruiterName: string;
   /** Onboarding team / SPOC who initiated the sourcing request */
@@ -1118,3 +1142,16 @@ export type PersonKycBase = Pick<
 export type ExternalAssociate = Associate & { employmentClass?: 'External Associate' };
 export type InternalStaffMember = Associate & { employmentClass: 'Internal Staff' };
 export type IndependentConsultant = Associate & { employmentClass: 'Consultant' };
+
+// ============================================================================
+// Phase F2: Persisted Form XX (OSH Code 2020 Sec 32) Annual Overrides
+// ============================================================================
+
+export interface FormXxYearOverride {
+  daysWorked?: number;
+  eligibilityOnlyDays?: number;
+  openingNormal?: number;
+  refusedDays?: number;
+  availedInYear?: number;
+  isAdolescent?: boolean;
+}

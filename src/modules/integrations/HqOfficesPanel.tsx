@@ -250,7 +250,7 @@ export const HqOfficesPanel: React.FC<HqOfficesPanelProps> = ({ dark }) => {
             type="button"
             onClick={() => setTab('offices')}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
-              tab === 'offices' ? 'bg-cyan-600 text-white shadow' : muted
+              tab === 'offices' ? 'bg-indigo-600 text-white shadow' : muted
             }`}
           >
             <MapPin className="w-3.5 h-3.5" /> Branch Offices ({agencyOffices.length})
@@ -259,7 +259,7 @@ export const HqOfficesPanel: React.FC<HqOfficesPanelProps> = ({ dark }) => {
             type="button"
             onClick={() => setTab('policies')}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
-              tab === 'policies' ? 'bg-fuchsia-600 text-white shadow' : muted
+              tab === 'policies' ? 'bg-indigo-600 text-white shadow' : muted
             }`}
           >
             <HeartPulse className="w-3.5 h-3.5" /> Insurance &amp; Leave Policy
@@ -753,7 +753,7 @@ export const HqOfficesPanel: React.FC<HqOfficesPanelProps> = ({ dark }) => {
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="inline-flex items-center gap-1 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-4 py-1.5 text-xs font-bold text-white cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-1.5 text-xs font-bold text-white cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" /> {editingOfficeId ? 'Save Office' : 'Add Branch Office'}
               </button>
@@ -1033,7 +1033,7 @@ export const HqOfficesPanel: React.FC<HqOfficesPanelProps> = ({ dark }) => {
                     type="button"
                     onClick={() => setLeavePolicyDraft((p) => ({ ...p, mode: 'State S&E Act' }))}
                     className={`rounded-lg px-3 py-1.5 text-[11px] font-bold cursor-pointer ${
-                      isStateWise ? 'bg-cyan-600 text-white shadow' : muted
+                      isStateWise ? 'bg-indigo-600 text-white shadow' : muted
                     }`}
                   >
                     State-Wise (S&amp;E Act)
@@ -1797,4 +1797,3 @@ export const HqOfficesPanel: React.FC<HqOfficesPanelProps> = ({ dark }) => {
     </div>
   );
 };
-

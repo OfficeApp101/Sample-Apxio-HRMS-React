@@ -819,7 +819,7 @@ export const DailyAttendancePanel: React.FC<DailyAttendancePanelProps> = ({
               <button
                 type="button"
                 onClick={applySync}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-3.5 py-1.5 font-bold text-white shadow cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 font-bold text-white shadow cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" /> Sync to Payroll
               </button>

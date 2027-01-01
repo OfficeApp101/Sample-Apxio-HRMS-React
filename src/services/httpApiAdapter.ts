@@ -7,6 +7,7 @@
 // ============================================================================
 
 import type { ApiResult } from '../types/api.types';
+import { getSessionSecurityHeaders } from './authSession.service';
 import { getIntegrationBaseUrl } from './integrations.service';
 
 export interface DataAdapterMutateOptions {
@@ -71,12 +72,21 @@ export class HttpApiDataAdapter implements IDataAdapter {
       const res = await fetch(`${this.baseUrl}${path}${buildQueryString(params)}`, {
         method: 'GET',
         credentials: 'include',
-        headers: { Accept: 'application/json' },
+        headers: {
+          Accept: 'application/json',
+          ...getSessionSecurityHeaders(),
+        },
       });
       if (!res.ok) {
+        const errBody = await res.json().catch(() => null) as { code?: string; message?: string; fieldErrors?: Record<string, string> } | null;
         return {
           ok: false,
-          error: { code: `HTTP_${res.status}`, message: `GET ${path} failed (${res.status})`, status: res.status },
+          error: {
+            code: errBody?.code || `HTTP_${res.status}`,
+            message: errBody?.message || `GET ${path} failed (${res.status})`,
+            status: res.status,
+            fieldErrors: errBody?.fieldErrors,
+          },
         };
       }
       const data = (await res.json()) as T;
@@ -102,6 +112,7 @@ export class HttpApiDataAdapter implements IDataAdapter {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         Accept: 'application/json',
+        ...getSessionSecurityHeaders(),
       };
       if (opts?.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
       if (opts?.expectedVersion !== undefined) headers['If-Match'] = `W/"${opts.expectedVersion}"`;
@@ -113,12 +124,14 @@ export class HttpApiDataAdapter implements IDataAdapter {
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
+        const errBody = await res.json().catch(() => null) as { code?: string; message?: string; fieldErrors?: Record<string, string> } | null;
         return {
           ok: false,
           error: {
-            code: res.status === 409 ? 'VERSION_CONFLICT' : `HTTP_${res.status}`,
-            message: `${opts?.method ?? 'POST'} ${path} failed (${res.status})`,
+            code: errBody?.code || (res.status === 409 ? 'VERSION_CONFLICT' : `HTTP_${res.status}`),
+            message: errBody?.message || `${opts?.method ?? 'POST'} ${path} failed (${res.status})`,
             status: res.status,
+            fieldErrors: errBody?.fieldErrors,
           },
         };
       }

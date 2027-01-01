@@ -257,7 +257,7 @@ export const ParentRollupAndRateCardsModal: React.FC<{
               type="button"
               onClick={() => setTab('ratecards')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold cursor-pointer ${
-                tab === 'ratecards' ? 'bg-cyan-600 text-white shadow' : muted
+                tab === 'ratecards' ? 'bg-indigo-600 text-white shadow' : muted
               }`}
             >
               <Layers className="w-3.5 h-3.5" /> Role / Hourly / Shift Rate Cards ({rateCards.length})
@@ -536,7 +536,7 @@ export const ParentRollupAndRateCardsModal: React.FC<{
                 />
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-4 py-2 font-bold text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 font-bold text-white cursor-pointer"
                 >
                   <Plus className="w-4 h-4" /> {editingRcId ? 'Save Rate Card' : 'Add Rate Card'}
                 </button>
@@ -648,4 +648,4 @@ export const ParentRollupAndRateCardsModal: React.FC<{
       </div>
     </Modal>
   );
-};
+};

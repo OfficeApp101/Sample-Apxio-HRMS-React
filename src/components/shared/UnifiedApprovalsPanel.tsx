@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, Search, ShieldCheck } from 'lucide-react';
 import { canApproveEntity, type ApprovalEntityDomain } from '../../config/rbac.config';
 import { STATUTORY_2026, getActiveEsicLockExpiryIso, getTodayIso, parseCycle } from '../../config/statutory.config';
 import { readMasterRules } from '../../services/masterRules.store';
-import { inr } from '../../engine/formatters';
+import { getAllUnifiedApprovals, type ApprovalDomain, type ApprovalWorkforceScope } from '../../services/unifiedApprovals.service';
 import type { DailyAttendanceEntry } from '../../engine/attendanceAndLeave.engine';
 import { syncCoreLeavesMapFromEntries } from '../../modules/coreTeam/coreTeamHelpers';
 import {
@@ -22,7 +22,6 @@ import {
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { ApprovalStageBadge } from '../ui/ApprovalStageBadge';
 import { Modal } from '../ui/Modal';
-
 type UnifiedApprovalKind =
   | 'core:leave'
   | 'core:reg'
@@ -39,7 +38,6 @@ type UnifiedApprovalKind =
   | 'asc:profile'
   | 'adv:invoice'
   | 'adv:profile';
-
 interface UnifiedApprovalItem {
   key: string;
   id: string;
@@ -53,11 +51,9 @@ interface UnifiedApprovalItem {
   subtitle: string;
   clientOrDept: string;
 }
-
 export interface UnifiedApprovalsPanelProps {
   dark: boolean;
 }
-
 export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ dark }) => {
   const {
     activeCycle,
@@ -94,9 +90,7 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
   const { regularizations: ascRegs, updateRegularizations: updateAscRegs } = useAttendanceRegularizations();
   const { revisions: ascRevs, decideSalaryRevision } = useSalaryRevisionApprovals();
   const { requests: extProfileReqs, decideRequests: decideExtProfiles } = useProfileChangeRequests();
-
   const { card, bdr, muted, inp } = getThemeClasses(dark);
-
   const [domainFilter, setDomainFilter] = useState<'all' | 'coreTeam' | 'associate' | 'advisor'>('all');
   const [search, setSearch] = useState('');
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
@@ -107,276 +101,71 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
     remark?: string;
     selfCount: number;
   } | null>(null);
-
   const stamp = `${activeUser.fullName} (${activeUser.role})`;
   const today = getTodayIso();
   const isSuperAdmin = activeUser.role === 'Super Admin';
-
   const canApproveCore = canApproveEntity(activeUser, 'coreTeam');
   const canApproveAsc = canApproveEntity(activeUser, 'associate');
   const canApproveAdv = canApproveEntity(activeUser, 'advisor');
-
   const allItems = useMemo<UnifiedApprovalItem[]>(() => {
+    void coreLeaves;
+    void coreRegs;
+    void coreClaims;
+    void coreRevs;
+    void coreProfiles;
+    void coreAdvs;
+    void coreResigns;
+    void coreFnfs;
+    void ascLeaves;
+    void ascRegs;
+    void ascRevs;
+    void extProfileReqs;
+    void advisorInvoices;
+    const KIND_META: Partial<
+      Record<
+        `${ApprovalWorkforceScope}:${ApprovalDomain}`,
+        { kind: UnifiedApprovalKind; badge: string; badgeCls: string; domain: ApprovalEntityDomain }
+      >
+    > = {
+      'coreTeam:leave': { kind: 'core:leave', badge: 'CORE LEAVE', badgeCls: 'bg-indigo-500/15 text-indigo-300', domain: 'coreTeam' },
+      'coreTeam:attendance_reg': { kind: 'core:reg', badge: 'CORE ATT REG', badgeCls: 'bg-cyan-500/15 text-cyan-300', domain: 'coreTeam' },
+      'coreTeam:expense_claim': { kind: 'core:claim', badge: 'CORE EXPENSE', badgeCls: 'bg-amber-500/15 text-amber-300', domain: 'coreTeam' },
+      'coreTeam:salary_revision': { kind: 'core:revision', badge: 'CORE REVISION', badgeCls: 'bg-violet-500/15 text-violet-300', domain: 'coreTeam' },
+      'coreTeam:profile_change': { kind: 'core:profile', badge: 'CORE PROFILE', badgeCls: 'bg-fuchsia-500/15 text-fuchsia-300', domain: 'coreTeam' },
+      'coreTeam:core_advance': { kind: 'core:advance', badge: 'CORE ADVANCE', badgeCls: 'bg-orange-500/15 text-orange-300', domain: 'coreTeam' },
+      'coreTeam:resignation': { kind: 'core:resignation', badge: 'CORE RESIGN', badgeCls: 'bg-rose-500/15 text-rose-300', domain: 'coreTeam' },
+      'coreTeam:core_fnf': { kind: 'core:fnf', badge: 'CORE F&F', badgeCls: 'bg-emerald-500/15 text-emerald-300', domain: 'coreTeam' },
+      'associate:leave': { kind: 'asc:leave', badge: 'ASC LEAVE', badgeCls: 'bg-blue-500/15 text-blue-300', domain: 'associate' },
+      'associate:attendance_reg': { kind: 'asc:reg', badge: 'ASC ATT REG', badgeCls: 'bg-sky-500/15 text-sky-300', domain: 'associate' },
+      'associate:expense_claim': { kind: 'asc:claim', badge: 'ASC REIMB', badgeCls: 'bg-amber-500/15 text-amber-300', domain: 'associate' },
+      'associate:salary_revision': { kind: 'asc:revision', badge: 'ASC REVISION', badgeCls: 'bg-purple-500/15 text-purple-300', domain: 'associate' },
+      'associate:profile_change': { kind: 'asc:profile', badge: 'ASC PROFILE', badgeCls: 'bg-pink-500/15 text-pink-300', domain: 'associate' },
+      'advisor:advisor_invoice': { kind: 'adv:invoice', badge: 'ADVISOR INV', badgeCls: 'bg-teal-500/15 text-teal-300', domain: 'advisor' },
+      'advisor:profile_change': { kind: 'adv:profile', badge: 'ADV PROFILE', badgeCls: 'bg-cyan-500/15 text-cyan-300', domain: 'advisor' },
+    };
+    const rawPending = getAllUnifiedApprovals({
+      claims,
+      onlyPending: true,
+      includeCoreAndAdvisors: true,
+    });
     const list: UnifiedApprovalItem[] = [];
-
-    coreLeaves
-      .filter((l) => l.status === 'Pending')
-      .forEach((l) =>
-        list.push({
-          key: `core:leave:${l.id}`,
-          id: l.id,
-          domain: 'coreTeam',
-          kind: 'core:leave',
-          badge: 'CORE LEAVE',
-          badgeCls: 'bg-indigo-500/15 text-indigo-300',
-          requesterId: l.staffId,
-          requesterName: l.staffName,
-          title: `${l.staffName} • ${l.leaveType} (${l.days}d: ${l.fromDate} → ${l.toDate})`,
-          subtitle: l.reason || 'Personal',
-          clientOrDept: 'Core Team',
-        })
-      );
-    coreRegs
-      .filter((r) => r.status === 'Pending')
-      .forEach((r) =>
-        list.push({
-          key: `core:reg:${r.id}`,
-          id: r.id,
-          domain: 'coreTeam',
-          kind: 'core:reg',
-          badge: 'CORE ATT REG',
-          badgeCls: 'bg-cyan-500/15 text-cyan-300',
-          requesterId: r.staffId,
-          requesterName: r.staffName,
-          title: `${r.staffName} • ${r.dateIso} → ${r.requestedStatus}`,
-          subtitle: r.reason || 'Regularization',
-          clientOrDept: 'Core Team',
-        })
-      );
-    coreClaims
-      .filter((c) => c.status === 'Pending')
-      .forEach((c) =>
-        list.push({
-          key: `core:claim:${c.id}`,
-          id: c.id,
-          domain: 'coreTeam',
-          kind: 'core:claim',
-          badge: 'CORE EXPENSE',
-          badgeCls: 'bg-amber-500/15 text-amber-300',
-          requesterId: c.staffId,
-          requesterName: c.staffName,
-          title: `${c.staffName} • ${c.category} • ${inr(c.amount)} (${c.billDate})`,
-          subtitle: c.notes || c.receiptRef || 'Expense claim',
-          clientOrDept: c.department || 'Core Team',
-        })
-      );
-    coreRevs
-      .filter((r) => r.status === 'Pending')
-      .forEach((r) =>
-        list.push({
-          key: `core:revision:${r.id}`,
-          id: r.id,
-          domain: 'coreTeam',
-          kind: 'core:revision',
-          badge: 'CORE REVISION',
-          badgeCls: 'bg-violet-500/15 text-violet-300',
-          requesterId: r.staffId,
-          requesterName: r.staffName,
-          title: `${r.staffName} (${r.empCode}) • ${inr(r.previousGross)} → ${inr(r.revisedGross)} w.e.f ${r.effectiveDate}`,
-          subtitle: r.reason || 'Salary revision',
-          clientOrDept: r.department || 'Core Team',
-        })
-      );
-    coreProfiles
-      .filter((p) => p.status === 'Pending')
-      .forEach((p) =>
-        list.push({
-          key: `core:profile:${p.id}`,
-          id: p.id,
-          domain: 'coreTeam',
-          kind: 'core:profile',
-          badge: 'CORE PROFILE',
-          badgeCls: 'bg-fuchsia-500/15 text-fuchsia-300',
-          requesterId: p.staffId,
-          requesterName: p.staffName,
-          title: `${p.staffName} • ${p.field}: ${p.oldValue || '—'} → ${p.newValue}`,
-          subtitle: p.reason || 'Self-service update',
-          clientOrDept: 'Core Team',
-        })
-      );
-    coreAdvs
-      .filter((a) => a.approvalStatus === 'Pending')
-      .forEach((a) =>
-        list.push({
-          key: `core:advance:${a.id}`,
-          id: a.id,
-          domain: 'coreTeam',
-          kind: 'core:advance',
-          badge: 'CORE ADVANCE',
-          badgeCls: 'bg-orange-500/15 text-orange-300',
-          requesterId: a.associateId,
-          requesterName: a.associateName,
-          title: `${a.associateName} • ${a.type} ${inr(a.principalAmount)} (EMI ${inr(a.monthlyEmi)}/mo)`,
-          subtitle: a.reason || 'Salary advance',
-          clientOrDept: 'Core Team',
-        })
-      );
-    coreResigns
-      .filter((r) => r.status === 'Pending')
-      .forEach((r) =>
-        list.push({
-          key: `core:resignation:${r.id}`,
-          id: r.id,
-          domain: 'coreTeam',
-          kind: 'core:resignation',
-          badge: 'CORE RESIGN',
-          badgeCls: 'bg-rose-500/15 text-rose-300',
-          requesterId: r.staffId,
-          requesterName: r.staffName,
-          title: `${r.staffName} (${r.empCode}) • Requested LWD ${r.requestedLwd}`,
-          subtitle: r.reason,
-          clientOrDept: r.department || 'Core Team',
-        })
-      );
-    coreFnfs
-      .filter((f) => f.status === 'In Progress')
-      .forEach((f) =>
-        list.push({
-          key: `core:fnf:${f.id}`,
-          id: f.id,
-          domain: 'coreTeam',
-          kind: 'core:fnf',
-          badge: 'CORE F&F',
-          badgeCls: 'bg-emerald-500/15 text-emerald-300',
-          requesterId: f.associateId,
-          requesterName: f.fullName,
-          title: `${f.fullName} (${f.empCode}) • ${f.exitReason} • LWD ${f.lastWorkingDay}`,
-          subtitle: `Worked ${f.workedDaysInExitMonth}d • EL ${f.unavailedLeaveDays}d`,
-          clientOrDept: 'Core Team',
-        })
-      );
-
-    ascLeaves
-      .filter((l) => l.status === 'Pending')
-      .forEach((l) =>
-        list.push({
-          key: `asc:leave:${l.id}`,
-          id: l.id,
-          domain: 'associate',
-          kind: 'asc:leave',
-          badge: 'ASC LEAVE',
-          badgeCls: 'bg-blue-500/15 text-blue-300',
-          requesterId: l.associateId,
-          requesterName: l.associateName,
-          title: `${l.associateName} (${l.empCode}) • ${l.leaveType} (${l.days}d: ${l.fromDate} → ${l.toDate})`,
-          subtitle: l.reason || 'Leave request',
-          clientOrDept: l.clientName,
-        })
-      );
-    ascRegs
-      .filter((r) => r.status === 'Pending')
-      .forEach((r) =>
-        list.push({
-          key: `asc:reg:${r.id}`,
-          id: r.id,
-          domain: 'associate',
-          kind: 'asc:reg',
-          badge: 'ASC ATT REG',
-          badgeCls: 'bg-sky-500/15 text-sky-300',
-          requesterId: r.associateId,
-          requesterName: r.associateName,
-          title: `${r.associateName} (${r.empCode}) • ${r.dateIso} → ${r.requestedStatus}`,
-          subtitle: r.reason || 'Attendance regularization',
-          clientOrDept: r.clientName,
-        })
-      );
-    claims
-      .filter((c) => c.status === 'Pending')
-      .forEach((c) =>
-        list.push({
-          key: `asc:claim:${c.id}`,
-          id: c.id,
-          domain: 'associate',
-          kind: 'asc:claim',
-          badge: 'ASC REIMB',
-          badgeCls: 'bg-amber-500/15 text-amber-300',
-          requesterId: c.associateId,
-          requesterName: c.associateName,
-          title: `${c.associateName} • ${c.category} • ${inr(c.amount + c.gstAmount)} (${c.billDate})`,
-          subtitle: `${c.billableToClient ? 'Client-Billable' : 'Internal'} • ${c.receiptRef}`,
-          clientOrDept: c.clientName,
-        })
-      );
-    ascRevs
-      .filter((r) => r.status === 'Pending Client Approval')
-      .forEach((r) =>
-        list.push({
-          key: `asc:revision:${r.id}`,
-          id: r.id,
-          domain: 'associate',
-          kind: 'asc:revision',
-          badge: 'ASC REVISION',
-          badgeCls: 'bg-purple-500/15 text-purple-300',
-          requesterId: r.associateId,
-          requesterName: r.associateName,
-          title: `${r.associateName} (${r.empCode}) • Gross ${inr(r.oldGross)} → ${inr(r.newGross)} • Bill ${inr(r.oldBillRate)} → ${inr(r.newBillRate)}`,
-          subtitle: `${r.effectiveCycle} • ${r.reason}`,
-          clientOrDept: r.clientName,
-        })
-      );
-    extProfileReqs
-      .filter((p) => p.status === 'Pending' && p.entityType === 'associate')
-      .forEach((p) =>
-        list.push({
-          key: `asc:profile:${p.id}`,
-          id: p.id,
-          domain: 'associate',
-          kind: 'asc:profile',
-          badge: 'ASC PROFILE',
-          badgeCls: 'bg-pink-500/15 text-pink-300',
-          requesterId: p.entityId,
-          requesterName: p.entityName,
-          title: `${p.entityName} (${p.empCode}) • ${p.field}: ${p.oldValue || '—'} → ${p.newValue}`,
-          subtitle: p.reason,
-          clientOrDept: p.clientName || 'Associate',
-        })
-      );
-
-    advisorInvoices
-      .filter((inv) => inv.status === 'Submitted')
-      .forEach((inv) =>
-        list.push({
-          key: `adv:invoice:${inv.id}`,
-          id: inv.id,
-          domain: 'advisor',
-          kind: 'adv:invoice',
-          badge: 'ADVISOR INV',
-          badgeCls: 'bg-teal-500/15 text-teal-300',
-          requesterId: inv.advisorId,
-          requesterName: inv.advisorName,
-          title: `${inv.advisorName} • ${inv.invoiceNo} (${inv.cycle}) • Net ${inr(inv.netPayable)}`,
-          subtitle: `Base ${inr(inv.retainerFee)} • TDS 194J -${inr(inv.tdsAmount)} • ${inv.deliverableSummary}`,
-          clientOrDept: 'Advisors & Consultants',
-        })
-      );
-    extProfileReqs
-      .filter((p) => p.status === 'Pending' && p.entityType === 'advisor')
-      .forEach((p) =>
-        list.push({
-          key: `adv:profile:${p.id}`,
-          id: p.id,
-          domain: 'advisor',
-          kind: 'adv:profile',
-          badge: 'ADV PROFILE',
-          badgeCls: 'bg-cyan-500/15 text-cyan-300',
-          requesterId: p.entityId,
-          requesterName: p.entityName,
-          title: `${p.entityName} (${p.empCode}) • ${p.field}: ${p.oldValue || '—'} → ${p.newValue}`,
-          subtitle: p.reason,
-          clientOrDept: p.clientName || 'Advisors',
-        })
-      );
-
+    rawPending.forEach((item) => {
+      const meta = KIND_META[`${item.workforceScope}:${item.domain}`];
+      if (!meta) return;
+      list.push({
+        key: `${meta.kind}:${item.entityId}`,
+        id: item.entityId,
+        domain: meta.domain,
+        kind: meta.kind,
+        badge: meta.badge,
+        badgeCls: meta.badgeCls,
+        requesterId: item.requesterId,
+        requesterName: item.subjectName,
+        title: item.title,
+        subtitle: item.subtitle,
+        clientOrDept: item.clientName || (meta.domain === 'coreTeam' ? 'Core Team' : meta.domain === 'advisor' ? 'Advisors' : 'Associate'),
+      });
+    });
     return list;
   }, [
     coreLeaves,
@@ -394,7 +183,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
     extProfileReqs,
     advisorInvoices,
   ]);
-
   const visibleItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     return allItems.filter((it) => {
@@ -403,11 +191,9 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
       return `${it.badge} ${it.title} ${it.subtitle} ${it.clientOrDept}`.toLowerCase().includes(q);
     });
   }, [allItems, domainFilter, search]);
-
   const countByDomain = (d: ApprovalEntityDomain) => allItems.filter((i) => i.domain === d).length;
   const allVisibleSelected =
     visibleItems.length > 0 && visibleItems.every((it) => selectedKeys.includes(it.key));
-
   const executeDecisions = (
     keys: string[],
     decision: 'Approved' | 'Rejected',
@@ -425,7 +211,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
       );
       return;
     }
-
     const actorEmail = activeUser.email.trim().toLowerCase();
     const actorIds = new Set<string>([activeUser.id]);
     coreStaff.forEach((s) => {
@@ -456,22 +241,18 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
       setOverrideDialog({ keys, decision, remark, selfCount: selfItems.length });
       return;
     }
-
     const cleanRemark = remark?.trim();
     const keySet = new Set(allowedByRole.map((a) => a.key));
-
     if (allowedByRole.some((a) => a.domain === 'coreTeam')) {
       updateCoreBundle((prev) => {
         let nextStaff = [...prev.staff];
         const nextAtt = { ...prev.attendanceMap };
-
         const nextLeaves = prev.leaveEntries.map((l) =>
           keySet.has(`core:leave:${l.id}`) && l.status === 'Pending'
             ? { ...l, status: decision, approvedBy: stamp, approvedOn: today }
             : l
         );
         const syncedLeavesMap = syncCoreLeavesMapFromEntries(nextLeaves, prev.leavesMap);
-
         const nextRegs = prev.regularizations.map((r) => {
           if (!keySet.has(`core:reg:${r.id}`) || r.status !== 'Pending') return r;
           if (decision === 'Approved') {
@@ -487,13 +268,11 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
           }
           return { ...r, status: decision, approvedBy: stamp, approvedOn: today };
         });
-
         const nextClaims = prev.claims.map((c) =>
           keySet.has(`core:claim:${c.id}`) && c.status === 'Pending'
             ? { ...c, status: decision, approvedBy: stamp, approvedOn: today }
             : c
         );
-
         const basicRatio = Math.max(0.5, (readMasterRules().statutory.basicPctOfCtcFloor || 51) / 100);
         const nextRevs = prev.salaryRevisions.map((r) => {
           if (!keySet.has(`core:revision:${r.id}`) || r.status !== 'Pending') return r;
@@ -532,7 +311,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
           }
           return { ...r, status: decision, approvedBy: stamp, approvedOn: today };
         });
-
         const nextProfiles = prev.profileChangeRequests.map((p) => {
           if (!keySet.has(`core:profile:${p.id}`) || p.status !== 'Pending') return p;
           if (decision === 'Approved') {
@@ -554,7 +332,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
           }
           return { ...p, status: decision, approvedBy: stamp, approvedOn: today };
         });
-
         const nextAdvs = prev.advances.map((a) =>
           keySet.has(`core:advance:${a.id}`) && a.approvalStatus === 'Pending'
             ? {
@@ -566,7 +343,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
               }
             : a
         );
-
         const nextResigns = prev.resignations.map((r) => {
           if (!keySet.has(`core:resignation:${r.id}`) || r.status !== 'Pending') return r;
           if (decision === 'Approved') {
@@ -582,7 +358,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
             approvedLwd: r.requestedLwd,
           };
         });
-
         const nextFnfs = prev.fnfs.map((f) =>
           keySet.has(`core:fnf:${f.id}`) && f.status === 'In Progress'
             ? {
@@ -591,7 +366,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
               }
             : f
         );
-
         return {
           ...prev,
           staff: nextStaff,
@@ -608,7 +382,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
         };
       });
     }
-
     const ascLeaveIds = allowedByRole.filter((a) => a.kind === 'asc:leave').map((a) => a.id);
     if (ascLeaveIds.length > 0) {
       const idSet = new Set(ascLeaveIds);
@@ -620,7 +393,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
         )
       );
     }
-
     const ascRegIds = allowedByRole.filter((a) => a.kind === 'asc:reg').map((a) => a.id);
     if (ascRegIds.length > 0) {
       const idSet = new Set(ascRegIds);
@@ -667,7 +439,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
         });
       }
     }
-
     const ascClaimIds = allowedByRole.filter((a) => a.kind === 'asc:claim').map((a) => a.id);
     if (ascClaimIds.length > 0) {
       const idSet = new Set(ascClaimIds);
@@ -675,7 +446,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
         prev.map((c) => (idSet.has(c.id) && c.status === 'Pending' ? { ...c, status: decision } : c))
       );
     }
-
     const ascRevItems = allowedByRole.filter((a) => a.kind === 'asc:revision');
     ascRevItems.forEach((it) => {
       const rev = ascRevs.find((r) => r.id === it.id);
@@ -728,7 +498,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
         );
       }
     });
-
     const extProfIds = allowedByRole
       .filter((a) => a.kind === 'asc:profile' || a.kind === 'adv:profile')
       .map((a) => a.id);
@@ -763,7 +532,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
             return acc;
           }, record);
         };
-
         const ascChanges = decided.filter((d) => d.entityType === 'associate');
         if (ascChanges.length > 0) {
           setAssociates((prev) =>
@@ -789,7 +557,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
         }
       }
     }
-
     const advInvIds = allowedByRole.filter((a) => a.kind === 'adv:invoice').map((a) => a.id);
     if (advInvIds.length > 0) {
       const idSet = new Set(advInvIds);
@@ -802,7 +569,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
         ),
       }));
     }
-
     setSelectedKeys((prev) => prev.filter((k) => !keySet.has(k)));
     logAudit(
       stamp,
@@ -820,18 +586,14 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
       decision === 'Approved' ? 'success' : 'warning'
     );
   };
-
   const triggerReject = (keys: string[]): void => {
     if (keys.length === 0) return;
     setRejectDialog({ keys, remark: '' });
   };
-
   const toggleKey = (key: string) => {
     setSelectedKeys((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
   };
-
   const canAnyApprove = canApproveCore || canApproveAsc || canApproveAdv;
-
   return (
     <div className="space-y-4">
       {!canAnyApprove && (
@@ -843,7 +605,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
           </span>
         </div>
       )}
-
       <div className={`rounded-2xl border p-3.5 space-y-3 ${card}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1.5">
@@ -869,7 +630,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
               </button>
             ))}
           </div>
-
           <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
             <Search className={`w-3.5 h-3.5 absolute left-3 top-2.5 ${muted}`} />
             <input
@@ -880,7 +640,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
             />
           </div>
         </div>
-
         {visibleItems.length > 0 && (
           <div className={`flex flex-wrap items-center justify-between gap-2 pt-2 border-t text-xs ${bdr}`}>
             <label className="inline-flex items-center gap-2 font-bold cursor-pointer">
@@ -918,7 +677,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
           </div>
         )}
       </div>
-
       {visibleItems.length === 0 ? (
         <div className={`rounded-2xl border p-10 text-center space-y-1.5 ${card}`}>
           <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
@@ -958,7 +716,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
                     </div>
                   </div>
                 </div>
-
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <ApprovalStageBadge lifecycle="Pending" />
                   <button
@@ -983,7 +740,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
           })}
         </div>
       )}
-
       {rejectDialog && (
         <Modal
           title={`Confirm Rejection (${rejectDialog.keys.length} item${rejectDialog.keys.length === 1 ? '' : 's'})`}
@@ -1035,7 +791,6 @@ export const UnifiedApprovalsPanel: React.FC<UnifiedApprovalsPanelProps> = ({ da
           </form>
         </Modal>
       )}
-
       {overrideDialog && (
         <Modal
           title="Maker–Checker Separation Override"

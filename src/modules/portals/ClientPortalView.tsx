@@ -66,7 +66,6 @@ import { isClientCycleLocked } from '../../services/auxiliaryStore';
 import type { DailyAttendanceEntry } from '../../engine/attendanceAndLeave.engine';
 import { NumberInput } from '../../components/ui/NumberInput';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
-
 type ClientPortalTab =
   | 'overview'
   | 'attendance'
@@ -77,15 +76,12 @@ type ClientPortalTab =
   | 'roster'
   | 'advisors'
   | 'compliance';
-
 const daysUntilIso = (isoDate?: string): number | null => {
   if (!isoDate) return null;
   const target = new Date(`${isoDate}T00:00:00`).getTime();
   if (Number.isNaN(target)) return null;
   return Math.ceil((target - Date.now()) / 86_400_000);
 };
-
-
 export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = ({ dark, clientId }) => {
   const {
     activeCycle,
@@ -142,10 +138,7 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
   const [attViewMode, setAttViewMode] = useState<'summary' | 'daily'>('summary');
   const [dailyAscId, setDailyAscId] = useState<string>('');
   const { card, bdr, muted, inp } = getThemeClasses(dark);
-
-
   const [tab, setTab] = useState<ClientPortalTab>('overview');
-
   const cycleChoices = useMemo(() => {
     const base = getSurroundingCycles(activeCycle, 11, 2);
     const known = Object.keys(cycleStatusMap);
@@ -156,7 +149,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
       return pb.year !== pa.year ? pb.year - pa.year : pb.monthIndex - pa.monthIndex;
     });
   }, [activeCycle, cycleStatusMap]);
-
   const [rosterSearch, setRosterSearch] = useState('');
   const [rosterSubView, setRosterSubView] = useState<'onroll' | 'prejoiners'>('onroll');
   const [selExtIds, setSelExtIds] = useState<string[]>([]);
@@ -170,7 +162,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
   const [reviewSheetInvId, setReviewSheetInvId] = useState<string | null>(null);
   const [viewInvoiceId, setViewInvoiceId] = useState<string | null>(null);
   const [viewNoteId, setViewNoteId] = useState<string | null>(null);
-
   const [reqModalOpen, setReqModalOpen] = useState(false);
   const [reqForm, setReqForm] = useState({
     role: '',
@@ -178,7 +169,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
     location: '',
     budgetNote: '',
   });
-
   const [payAdviceInvId, setPayAdviceInvId] = useState<string | null>(null);
   const [editingPayAdviceId, setEditingPayAdviceId] = useState<string | null>(null);
   const [payAdviceTab, setPayAdviceTab] = useState<'add' | 'manage'>('add');
@@ -215,17 +205,14 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
     mode: 'NEFT/RTGS',
     remark: '',
   });
-
   const activeClient = useMemo(
     () => (clientId ? clients.find((c) => c.id === clientId) : clients[0]) ?? clients[0] ?? null,
     [clients, clientId]
   );
-
   const cliAssociates = useMemo(
     () => (activeClient ? resolvedAssociates.filter((a) => a.clientId === activeClient.id) : []),
     [resolvedAssociates, activeClient]
   );
-
   // Pre-Joiners live on `associates` (excluded from `resolvedAssociates` by the Payroll Firewall)
   const cliPreJoiners = useMemo(() => {
     if (!activeClient) return [];
@@ -238,17 +225,14 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           (a.clientName ?? '').trim().toLowerCase() === targetName)
     );
   }, [associates, activeClient]);
-
   const cliPayrollRows = useMemo(() => {
     const ids = new Set(cliAssociates.map((a) => a.id));
     return payrollRows.filter((r) => ids.has(r.associateId));
   }, [payrollRows, cliAssociates]);
-
   const cliCandidates = useMemo(
     () => (activeClient ? candidates.filter((c) => c.clientId === activeClient.id) : []),
     [candidates, activeClient]
   );
-
   const cliInvoices = useMemo(
     () =>
       activeClient
@@ -258,7 +242,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
         : [],
     [invoices, notes, activeClient]
   );
-
   const cliNotes = useMemo(() => {
     if (!activeClient) return [];
     const invIds = new Set(cliInvoices.map((x) => x.inv.id));
@@ -270,12 +253,10 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
         (n.clientName ?? '').trim().toLowerCase() === targetName
     );
   }, [notes, cliInvoices, activeClient]);
-
   const cliFnfs = useMemo(
     () => (activeClient ? fnfs.filter((f) => matchesClientScope(f, activeClient)) : []),
     [fnfs, activeClient]
   );
-
   const cliMappedAdvisors = useMemo(
     () =>
       activeClient
@@ -287,17 +268,14 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
         : [],
     [allAdvisors, activeClient]
   );
-
   const cliPendingAdvisorInvs = useMemo(() => {
     const ids = new Set(cliMappedAdvisors.map((a) => a.id));
     return allAdvisorInvoices.filter((inv) => ids.has(inv.advisorId) && inv.status === 'Submitted').length;
   }, [cliMappedAdvisors, allAdvisorInvoices]);
-
   const cliClraSites = useMemo(
     () => (activeClient ? computeClraSiteMonitor([activeClient], associates) : []),
     [activeClient, associates]
   );
-
   if (!activeClient) {
     return (
       <div className={`rounded-2xl border border-dashed p-12 text-center space-y-3 ${card}`}>
@@ -311,7 +289,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
       </div>
     );
   }
-
   const cycleMeta = getCycleMeta(activeCycle);
   const monthlySpend = cliPayrollRows.reduce((s, r) => s + r.billAmount, 0);
   const pendingTimesheets = cliAssociates.filter((a) => a.timesheetStatus !== 'Approved').length;
@@ -335,13 +312,11 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
   const totalOutstanding = cliInvoices
     .filter((x) => x.fin.workflowStage === 'Final IRN')
     .reduce((s, x) => s + x.fin.outstanding, 0);
-
   const expiringContracts = cliAssociates.filter((a) => {
     if (a.status === 'Exited') return false;
     const d = daysUntilIso(a.contractEndDate);
     return d !== null && d <= 60;
   });
-
   const filteredRoster = cliAssociates.filter((a) => {
     const q = rosterSearch.trim().toLowerCase();
     if (!q) return true;
@@ -349,7 +324,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
       .toLowerCase()
       .includes(q);
   });
-
   const preJoinerRoster = cliPreJoiners.filter((a) => {
     const q = rosterSearch.trim().toLowerCase();
     if (!q) return true;
@@ -366,7 +340,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
         r.status === 'Client Review Pending'
     )
   ).length;
-
   const exportOnrollCsv = (): void => {
     if (onrollRoster.length === 0) {
       toast('No Onroll Associates', 'No confirmed associates match the current filter.', 'warning');
@@ -393,7 +366,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
     logClientAction(`Exported ${onrollRoster.length} onroll associate record(s) to CSV`);
     toast('Onroll Data Exported', `Downloaded ${onrollRoster.length} associate(s).`);
   };
-
   const exportPreJoinersCsv = (): void => {
     if (preJoinerRoster.length === 0) {
       toast('No Pre-Joiners', 'No pre-joiners match the current filter.', 'warning');
@@ -421,13 +393,10 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
     logClientAction(`Exported ${preJoinerRoster.length} pre-joiner record(s) to CSV`);
     toast('Pre-Joiners Exported', `Downloaded ${preJoinerRoster.length} pre-joiner(s).`);
   };
-
-
   const logClientAction = (action: string): void => {
     const actor = `[Client Portal] ${activeClient.name} — ${activeClient.contactName || 'Client SPOC'}`;
     logAudit(actor, action);
   };
-
   const approveAllTimesheets = (): void => {
     if (isCycleLocked) {
       toast('Cycle Locked', `${activeCycle} is locked by Finance.`, 'warning');
@@ -443,13 +412,11 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
     logClientAction(`Bulk approved ${updated} pending timesheet(s) for ${activeCycle}`);
     toast('Timesheets Approved', `Approved ${updated} pending timesheet(s) for ${activeCycle}.`);
   };
-
   const clientUpdateCandidateStage = (candId: string, fullName: string, nextStage: AtsStage): void => {
     setCandidates((prev) => prev.map((c) => (c.id === candId ? { ...c, stage: nextStage } : c)));
     logClientAction(`Updated ATS hiring decision for ${fullName} -> ${nextStage}`);
     toast('Hiring Decision Synced', `${fullName} moved to ${nextStage}.`);
   };
-
   const openPaymentAdvice = (
     invId: string,
     editEntry?: PaymentEntry,
@@ -496,9 +463,7 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
     );
     setPayAdviceInvId(invId);
   };
-
   const fieldLabelCls = `block text-[11px] font-bold mb-1 ${dark ? 'text-slate-300' : 'text-slate-700'}`;
-
   return (
     <div className="space-y-6">
       <div className={`rounded-2xl border p-5 flex flex-wrap items-center justify-between gap-4 ${card}`}>
@@ -551,7 +516,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           </span>
         </div>
       </div>
-
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
           label="Active Deployed Workforce"
@@ -586,7 +550,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           mutedCls={muted}
         />
       </div>
-
       {/* Consolidated 6-Pillar Client Portal Navigation + Contextual Sub-Pills */}
       {(() => {
         const cliPendingClaimsCount = claims.filter(
@@ -604,7 +567,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
             : tab === 'billing' || tab === 'reimbursements'
             ? 'billing_claims'
             : 'compliance';
-
         const cliPillars = [
           { key: 'overview', label: 'Overview & POs', Icon: Building2, defaultTab: 'overview' as ClientPortalTab },
           {
@@ -628,7 +590,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           },
           { key: 'compliance', label: 'Compliance Vault', Icon: ShieldCheck, defaultTab: 'compliance' as ClientPortalTab },
         ];
-
         const cliSubPills: Array<{ key: ClientPortalTab; label: string }> =
           activeCliPillar === 'time_leaves'
             ? [
@@ -646,7 +607,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                 { key: 'reimbursements', label: `Reimbursements (${cliPendingClaimsCount})` },
               ]
             : [];
-
         return (
           <div className="space-y-2">
             <div className={`flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar items-center gap-1.5 rounded-2xl border p-1.5 ${dark ? 'bg-slate-900/70 border-slate-800' : 'bg-white border-slate-200'}`}>
@@ -684,26 +644,76 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           </div>
         );
       })()}
-
       {tab === 'overview' && (() => {
-        const pendingApprovalCards: Array<{ label: string; count: number; target: ClientPortalTab; tone: string }> = [
-          { label: 'Timesheets', count: pendingTimesheets, target: 'attendance', tone: 'text-indigo-400' },
-          { label: 'Regularizations', count: cliPendingRegsCount, target: 'attendance', tone: 'text-cyan-400' },
+        const jumpToApprovalTile = (item: {
+          target: ClientPortalTab;
+          rosterSub?: 'onroll' | 'prejoiners';
+          attMode?: 'summary' | 'daily';
+          invStage?: 'ALL' | 'Proforma' | 'Client Approved' | 'Final IRN';
+          scrollId?: string;
+        }): void => {
+          setTab(item.target);
+          if (item.rosterSub) setRosterSubView(item.rosterSub);
+          if (item.attMode) setAttViewMode(item.attMode);
+          if (item.invStage) setInvStageFilter(item.invStage);
+          if (item.scrollId) {
+            window.setTimeout(() => {
+              document.getElementById(item.scrollId!)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 80);
+          }
+        };
+        const pendingApprovalCards: Array<{
+          label: string;
+          count: number;
+          target: ClientPortalTab;
+          tone: string;
+          rosterSub?: 'onroll' | 'prejoiners';
+          attMode?: 'summary' | 'daily';
+          invStage?: 'ALL' | 'Proforma' | 'Client Approved' | 'Final IRN';
+          scrollId?: string;
+        }> = [
+          { label: 'Timesheets', count: pendingTimesheets, target: 'attendance', attMode: 'summary', tone: 'text-indigo-400' },
+          { label: 'Regularizations', count: cliPendingRegsCount, target: 'attendance', attMode: 'daily', tone: 'text-cyan-400' },
           { label: 'Leave Requests', count: cliPendingLeavesCount, target: 'leaves', tone: 'text-emerald-400' },
-          { label: 'Pre-Joiner Offers', count: pendingPreJoinerOffers, target: 'roster', tone: 'text-violet-400' },
-          { label: 'Salary Revisions', count: pendingSalaryRevs.length, target: 'roster', tone: 'text-amber-400' },
-          { label: 'Exit KT / NOC', count: pendingClientNocs, target: 'roster', tone: 'text-rose-400' },
-          { label: 'Proforma Invoices', count: pendingProformas, target: 'billing', tone: 'text-indigo-300' },
+          {
+            label: 'Pre-Joiner Offers',
+            count: pendingPreJoinerOffers,
+            target: 'roster',
+            rosterSub: 'prejoiners',
+            scrollId: 'cp-roster-subtabs',
+            tone: 'text-violet-400',
+          },
+          {
+            label: 'Salary Revisions',
+            count: pendingSalaryRevs.length,
+            target: 'roster',
+            rosterSub: 'onroll',
+            tone: 'text-amber-400',
+          },
+          {
+            label: 'Exit KT / NOC',
+            count: pendingClientNocs,
+            target: 'roster',
+            rosterSub: 'onroll',
+            scrollId: 'cp-exit-noc',
+            tone: 'text-rose-400',
+          },
+          {
+            label: 'Proforma Invoices',
+            count: pendingProformas,
+            target: 'billing',
+            invStage: 'Proforma',
+            tone: 'text-indigo-300',
+          },
           {
             label: 'Expense Claims',
-            count: claims.filter((c) => c.clientName === activeClient.name && c.billableToClient && c.status === 'Pending').length,
+            count: claims.filter((c) => matchesClientScope(c, activeClient) && c.billableToClient && c.status === 'Pending').length,
             target: 'reimbursements',
             tone: 'text-amber-300',
           },
           { label: 'Advisor Invoices', count: cliPendingAdvisorInvs, target: 'advisors', tone: 'text-cyan-300' },
         ];
         const totalPendingInbox = pendingApprovalCards.reduce((s, x) => s + x.count, 0);
-
         return (
           <div className="space-y-5">
             {/* Unified Pending Approvals Inbox */}
@@ -712,14 +722,14 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                 <div className="text-sm font-extrabold text-amber-400 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4" /> Pending Approvals Inbox ({totalPendingInbox})
                 </div>
-                <span className={`text-[11px] ${muted}`}>Click any tile to jump directly to pending approvals</span>
+                <span className={`text-[11px] ${muted}`}>Click any tile to jump directly to that exact approval tab</span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
                 {pendingApprovalCards.map((item) => (
                   <button
                     key={item.label}
                     type="button"
-                    onClick={() => setTab(item.target)}
+                    onClick={() => jumpToApprovalTile(item)}
                     className={`rounded-xl border p-3 text-left transition cursor-pointer ${
                       item.count > 0 ? 'border-amber-500/40 bg-amber-500/5 hover:border-amber-400' : `${bdr} opacity-75 hover:opacity-100`
                     }`}
@@ -732,7 +742,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                 ))}
               </div>
             </div>
-
             {/* Work Locations, PO Burn-Rate & Expiring Contracts (merged from ClientOverviewTab) */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
               <div className={`lg:col-span-2 rounded-2xl border p-5 space-y-3.5 ${card}`}>
@@ -780,7 +789,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           </div>
         );
       })()}
-
       {tab === 'attendance' && (() => {
         const cliPendingRegs = cliPendingRegsCount;
         const activeDailyAsc =
@@ -809,7 +817,7 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                   type="button"
                   onClick={() => setAttViewMode('daily')}
                   className={`rounded-lg px-3 py-1.5 font-bold cursor-pointer ${
-                    attViewMode === 'daily' ? 'bg-cyan-600 text-white' : muted
+                    attViewMode === 'daily' ? 'bg-indigo-600 text-white' : muted
                   }`}
                 >
                   Daily Calendar{cliPendingRegs > 0 ? ` (${cliPendingRegs} Req)` : ''}
@@ -882,7 +890,11 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                           max={cycleMeta.daysInMonth}
                           disabled={effectiveAttLocked}
                           value={billDays}
-                          onValueChange={(__num) => patchCycleOverride(a.id, { billableDays: __num || 0 })}
+                          onValueChange={(__num) => {
+                            const nextVal = __num || 0;
+                            patchCycleOverride(a.id, { billableDays: nextVal });
+                            logClientAction(`Updated Billable Days for ${a.fullName} (${a.empCode}) to ${nextVal}d (${activeCycle})`);
+                          }}
                           className={`w-16 rounded-lg border px-2 py-1 font-mono ${inp}`}
                         />
                       </td>
@@ -892,9 +904,11 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                           max={120}
                           disabled={effectiveAttLocked}
                           value={a.overtimeHours || 0}
-                          onValueChange={(__num) =>
-                            patchCycleOverride(a.id, { overtimeHours: Math.max(0, __num || 0) })
-                          }
+                          onValueChange={(__num) => {
+                            const nextOt = Math.max(0, __num || 0);
+                            patchCycleOverride(a.id, { overtimeHours: nextOt });
+                            logClientAction(`Updated Overtime Hours for ${a.fullName} (${a.empCode}) to ${nextOt}h (${activeCycle})`);
+                          }}
                           className={`w-16 rounded-lg border px-2 py-1 font-mono ${inp}`}
                         />
                       </td>
@@ -904,13 +918,15 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                           step={500}
                           disabled={effectiveAttLocked}
                           value={a.variableIncentive || 0}
-                          onValueChange={(__num) =>
+                          onValueChange={(__num) => {
+                            const nextVar = Math.max(0, __num || 0);
                             patchCycleOverride(a.id, {
-                              variableIncentive: Math.max(0, __num || 0),
+                              variableIncentive: nextVar,
                               variableIncentiveLabel:
-                                (__num || 0) > 0 ? 'Client Approved Variable / Incentive' : '',
-                            })
-                          }
+                                nextVar > 0 ? 'Client Approved Variable / Incentive' : '',
+                            });
+                            logClientAction(`Updated Variable Pay for ${a.fullName} (${a.empCode}) to ${inr(nextVar)} (${activeCycle})`);
+                          }}
                           className={`w-24 rounded-lg border px-2 py-1 font-mono ${inp}`}
                         />
                       </td>
@@ -1119,14 +1135,12 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
         </div>
         );
       })()}
-
       {tab === 'leaves' && (
         <div className="space-y-5">
           <ClientLeaveApprovalPanel dark={dark} client={activeClient} />
           <ClientHolidayCalendarPanel dark={dark} client={activeClient} />
         </div>
       )}
-
       {tab === 'hiring' && (() => {
         const cliReqs = requisitions.filter((r) => r.clientId === activeClient.id);
         return (
@@ -1146,7 +1160,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
               <Plus className="w-3.5 h-3.5" /> Raise Hiring Request
             </button>
           </div>
-
           {cliReqs.length > 0 && (
             <div className={`rounded-2xl border overflow-hidden ${card}`}>
               <div className={`px-4 py-2.5 border-b text-[11px] font-extrabold text-cyan-400 ${bdr}`}>
@@ -1195,7 +1208,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
               </div>
             </div>
           )}
-
           <div className={`rounded-2xl border overflow-hidden ${card}`}>
             <div className={`px-4 py-2.5 border-b text-[11px] font-extrabold text-indigo-400 ${bdr}`}>
               Shared Candidate Profiles ({cliCandidates.length})
@@ -1244,7 +1256,7 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                           <button
                             type="button"
                             onClick={() => clientUpdateCandidateStage(c.id, c.fullName, 'Client Interview')}
-                            className="rounded-lg bg-cyan-600 hover:bg-cyan-500 px-2.5 py-1 text-[10px] font-bold text-white cursor-pointer"
+                            className="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-2.5 py-1 text-[10px] font-bold text-white cursor-pointer"
                           >
                             Shortlist
                           </button>
@@ -1279,7 +1291,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
         </div>
         );
       })()}
-
       {/* TAB 4: PROFORMA SIGN-OFF & REIMBURSEMENT APPROVALS */}
       {tab === 'billing' && (() => {
         const overdueInvs = cliInvoices.filter(
@@ -1336,7 +1347,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
             const allProformasSelected =
               selectableProformas.length > 0 &&
               selectableProformas.every(({ inv }) => selectedInvIds.includes(inv.id));
-
             const handleBulkApproveProformas = (): void => {
               const targets =
                 selectedProformas.length > 0 ? selectedProformas : selectableProformas;
@@ -1355,7 +1365,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                 `${targets.length} Proforma invoice(s) approved for Final IRN generation.`
               );
             };
-
             return (
           <>
           <div className={`rounded-2xl border p-3 flex flex-wrap items-center gap-2.5 ${card}`}>
@@ -1401,7 +1410,7 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
               <button
                 type="button"
                 onClick={handleBulkApproveProformas}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-3 py-1.5 text-xs font-bold text-white shadow cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 text-xs font-bold text-white shadow cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 {selectedProformas.length > 0
@@ -1618,7 +1627,7 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                             <button
                               type="button"
                               onClick={() => setViewInvoiceId(inv.id)}
-                              className="rounded-lg bg-cyan-600 hover:bg-cyan-500 px-2.5 py-1 text-[10px] font-bold text-white cursor-pointer"
+                              className="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-2.5 py-1 text-[10px] font-bold text-white cursor-pointer"
                             >
                               Review &amp; Approve for IRN
                             </button>
@@ -1677,7 +1686,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           </>
             );
           })()}
-
           {/* CREDIT & DEBIT NOTES ISSUED AGAINST CLIENT INVOICES */}
           <div className={`rounded-2xl border overflow-hidden ${card}`}>
             <div className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2 ${bdr}`}>
@@ -1762,17 +1770,14 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
               </div>
             )}
           </div>
-
         </div>
         );
       })()}
-
       {tab === 'reimbursements' && (
         <div className="space-y-4">
           <ClientReimbApprovalPanel dark={dark} client={activeClient} />
         </div>
       )}
-
       {tab === 'advisors' && (
         <ClientAdvisorsTab
           dark={dark}
@@ -1780,7 +1785,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           logClientAction={logClientAction}
         />
       )}
-
       {tab === 'compliance' && (
         <ClientComplianceTab
           dark={dark}
@@ -1796,7 +1800,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           logClientAction={logClientAction}
         />
       )}
-
       {tab === 'roster' && (
         <div className="space-y-4">
           {/* CLIENT PORTAL SALARY REVISION APPROVAL QUEUE (SINGLE-TENANT) */}
@@ -1958,7 +1961,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                   )}
                 </div>
               </div>
-
               {pendingSalaryRevs.length === 0 ? (
                 <div className={`text-[11px] ${muted}`}>
                   All salary revision requests for {activeClient.name} have been reviewed.
@@ -1971,7 +1973,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                       className={`rounded-xl border p-3.5 flex flex-wrap items-center justify-between gap-3 ${card}`}
                     >
                       <div className="space-y-1 min-w-0">
-
                         <div className="flex flex-wrap items-center gap-1.5 font-bold">
                           <input
                             type="checkbox"
@@ -2013,7 +2014,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                           </span>
                         </div>
                       </div>
-
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
                         {rejectRevState?.id === rev.id ? (
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -2115,12 +2115,10 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                           </>
                         )}
                       </div>
-
                     </div>
                   ))}
                 </div>
               )}
-
               {showRevHistory && (() => {
                 const decidedRevs = cliSalaryRevisions.filter(
                   (r) => r.status !== 'Pending Client Approval'
@@ -2144,11 +2142,9 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                 });
                 const monthKeys = Array.from(grouped.keys());
                 const visibleMonthKeys =
-
                   revHistoryMonth === 'ALL'
                     ? monthKeys
                     : monthKeys.filter((k) => k === revHistoryMonth);
-
                 return (
                   <div className="space-y-3 pt-2.5 border-t border-inherit">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2179,7 +2175,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                         ))}
                       </div>
                     </div>
-
                     {visibleMonthKeys.map((mk) => {
                       const items = grouped.get(mk) ?? [];
                       return (
@@ -2219,7 +2214,7 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
             </div>
           )}
           {resignations.filter((r) => r.clientId === activeClient.id && r.status !== 'F&F Created').length > 0 && (
-            <div className="rounded-2xl border border-amber-500/40 bg-amber-500/5 p-4 space-y-2.5 text-xs">
+            <div id="cp-exit-noc" className="rounded-2xl border border-amber-500/40 bg-amber-500/5 p-4 space-y-2.5 text-xs">
               <div className="font-extrabold text-amber-300">
                 Associate Resignation &amp; Revocation Requests ({resignations.filter((r) => r.clientId === activeClient.id && r.status !== 'F&F Created').length})
               </div>
@@ -2243,7 +2238,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                               ? 2
                               : 1
                           }
-
                           labels={['Submitted', 'Client Cleared', 'F&F Settled']}
                           rejectedLabel={req.status}
                         />
@@ -2309,7 +2303,7 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                             logClientAction(`Approved resignation revocation for ${req.associateName} (${req.empCode})`);
                               toast('Revocation Approved', `${req.associateName} continues active deployment.`);
                           }}
-                          className="rounded-lg bg-cyan-600 hover:bg-cyan-500 px-2.5 py-1 text-[10px] font-bold text-white cursor-pointer"
+                          className="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-2.5 py-1 text-[10px] font-bold text-white cursor-pointer"
                         >
                           Approve Revocation
                         </button>
@@ -2319,8 +2313,7 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                 ))}
             </div>
           )}
-
-          <div className={`rounded-2xl border overflow-hidden ${card}`}>
+          <div id="cp-roster-subtabs" className={`rounded-2xl border overflow-hidden ${card}`}>
             <div className={`p-3 border-b flex flex-wrap items-center gap-2 ${bdr}`}>
               <div className={`inline-flex rounded-xl border p-0.5 gap-0.5 text-xs ${bdr}`}>
                 <button
@@ -2336,7 +2329,7 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                   type="button"
                   onClick={() => setRosterSubView('prejoiners')}
                   className={`rounded-lg px-3 py-1.5 font-bold cursor-pointer ${
-                    rosterSubView === 'prejoiners' ? 'bg-violet-600 text-white shadow' : muted
+                    rosterSubView === 'prejoiners' ? 'bg-indigo-600 text-white shadow' : muted
                   }`}
                 >
                   Pre-Joiners ({preJoinerRoster.length})
@@ -2584,7 +2577,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
             </div>
             )}
           </div>
-
           {/* EXITED ASSOCIATES — KT & EXIT NOC CLEARANCES (BELOW ROSTER TABLE) */}
           {cliFnfs.length > 0 && (
             <div className={`rounded-2xl border overflow-hidden ${card}`}>
@@ -2655,7 +2647,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           )}
         </div>
       )}
-
       {extReqModal && (() => {
         const selectedAscs = cliAssociates.filter((a) => extReqModal.associateIds.includes(a.id));
         const clientPoOptions = activeClient.workLocations.flatMap((loc) =>
@@ -2737,7 +2728,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                   ))}
                 </div>
               </div>
-
               <div>
                 <label className={fieldLabelCls}>Extension Duration *</label>
                 <div className="grid grid-cols-4 gap-2">
@@ -2757,7 +2747,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                   ))}
                 </div>
               </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {extReqModal.preset === 'custom' && (
                   <div>
@@ -2795,7 +2784,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                   )}
                 </div>
               </div>
-
               <div>
                 <label className={fieldLabelCls}>Remarks / Approval Note (Optional)</label>
                 <textarea
@@ -2806,7 +2794,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                   className={`w-full rounded-xl border p-2.5 ${inp}`}
                 />
               </div>
-
               <div className="flex justify-end gap-2 pt-2 border-t border-inherit">
                 <button
                   type="button"
@@ -2827,7 +2814,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           </Modal>
         );
       })()}
-
       {reqModalOpen && (
         <Modal title={`Hiring Request — ${activeClient.name}`} onClose={() => setReqModalOpen(false)} dark={dark} maxW="max-w-md">
           <form
@@ -2899,7 +2885,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           </form>
         </Modal>
       )}
-
       {flagModalAsc && (
         <Modal
           title={`Flag Attendance Discrepancy — ${flagModalAsc.fullName}`}
@@ -2945,7 +2930,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           </form>
         </Modal>
       )}
-
       {reqLetterModal && (
         <Modal
           title={`Request Official HR Letter — ${reqLetterModal.fullName}`}
@@ -3014,12 +2998,11 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
             </div>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setReqLetterModal(null)} className={`rounded-xl border px-4 py-2 font-bold cursor-pointer ${bdr}`}>Cancel</button>
-              <button type="submit" className="rounded-xl bg-cyan-600 hover:bg-cyan-500 px-5 py-2 font-bold text-white cursor-pointer">Send Request to HR</button>
+              <button type="submit" className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-5 py-2 font-bold text-white cursor-pointer">Send Request to HR</button>
             </div>
           </form>
         </Modal>
       )}
-
       {approveResignModal && (
         <Modal
           title={`Approve Resignation & F&F Clearance — ${approveResignModal.req.associateName}`}
@@ -3105,7 +3088,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                 </select>
               </div>
             </div>
-
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
                 <label className={fieldLabelCls}>Worked Days (Exit Mo)</label>
@@ -3166,7 +3148,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                 />
               </div>
             </div>
-
             <div className={`rounded-xl border p-3 grid grid-cols-2 sm:grid-cols-3 gap-2 ${bdr}`}>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -3242,14 +3223,12 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                 )}
               </label>
             </div>
-
             <input
               placeholder="Client Manager Remarks (optional)..."
               value={approveResignModal.form.managerRemarks}
               onChange={(e) => setApproveResignModal({ ...approveResignModal, form: { ...approveResignModal.form, managerRemarks: e.target.value } })}
               className={`w-full rounded-xl border px-3 py-2 ${inp}`}
             />
-
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setApproveResignModal(null)} className={`rounded-xl border px-4 py-2 font-bold cursor-pointer ${bdr}`}>Cancel</button>
               <button type="submit" className="rounded-xl bg-emerald-600 hover:bg-emerald-500 px-5 py-2 font-bold text-white cursor-pointer">
@@ -3259,7 +3238,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           </form>
         </Modal>
       )}
-
       {rejectResignModal && (
         <Modal
           title={`Reject Resignation — ${rejectResignModal.req.associateName}`}
@@ -3298,7 +3276,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           </form>
         </Modal>
       )}
-
       {payAdviceInvId && (() => {
         const targetMatch = cliInvoices.find((x) => x.inv.id === payAdviceInvId);
         if (!targetMatch) return null;
@@ -3350,7 +3327,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                 Manage &amp; Edit Advices ({paInv.payments.length})
               </button>
             </div>
-
             {payAdviceTab === 'manage' ? (
               <div className="space-y-3 text-xs">
                 {paInv.payments.length === 0 ? (
@@ -3521,13 +3497,11 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                 </div>
               </div>
             </div>
-
             {editingEntry && !isSa && (
               <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
                 <strong>One-Time Correction Policy:</strong> Once you submit this edit, this Payment Advice locks permanently (only Super Admin can edit again).
               </div>
             )}
-
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className={fieldLabelCls}>Cash Paid (₹) *</label>
@@ -3622,7 +3596,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
         </Modal>
         );
       })()}
-
       {reviewSheetInvId && (() => {
         const sheet = getSheetForInvoice(reviewSheetInvId);
         const inv = invoices.find((i) => i.id === reviewSheetInvId);
@@ -3666,7 +3639,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           />
         );
       })()}
-
       {viewInvoiceId && (() => {
         const match = cliInvoices.find((x) => x.inv.id === viewInvoiceId);
         if (!match) return null;
@@ -3737,8 +3709,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                       }
                       className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-2 text-[11px] font-bold cursor-pointer ${bdr} hover:border-indigo-500`}
                     >
-
-
                       <Printer className="w-3 h-3 text-amber-400" /> {cn.type}: {cn.noteNo}
                     </button>
                   ))}
@@ -3752,7 +3722,7 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                         logClientAction(`Approved Draft Proforma ${inv.invoiceNo} for IRN generation (${inv.billingMonth}, ${inr(inv.totalAmount)})`);
                         setViewInvoiceId(null);
                       }}
-                      className="rounded-xl bg-cyan-600 hover:bg-cyan-500 px-4 py-2 font-bold text-white shadow cursor-pointer"
+                      className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 font-bold text-white shadow cursor-pointer"
                     >
                       Approve Draft for IRN
                     </button>
@@ -3782,7 +3752,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           </Modal>
         );
       })()}
-
       {viewNoteId && (() => {
         const cn = cliNotes.find((n) => n.id === viewNoteId);
         if (!cn) return null;
@@ -3829,7 +3798,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           </Modal>
         );
       })()}
-
       {rejectRegModal && (
         <Modal
           title={`Reject Attendance Regularization — ${rejectRegModal.req.associateName}`}
@@ -3893,7 +3861,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           </form>
         </Modal>
       )}
-
       {viewOfferRec && (() => {
         const pjAsc = associates.find((a) => a.id === viewOfferRec.associateId);
         const effAgency = getClientBillingOffice(activeClient.id);
@@ -3921,7 +3888,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
               minWagesTable: minWagesConfig.table,
             })
           : null;
-
         return (
           <Modal
             title={`Official Offer Letter PDF — ${viewOfferRec.associateName} (v${viewOfferRec.version})`}
@@ -3944,7 +3910,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                   {effectiveText}
                 </pre>
               )}
-
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <div className="flex flex-wrap items-center gap-2">
                   {brandedOfferHtml && (
@@ -3957,9 +3922,7 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                     </button>
                   )}
                 </div>
-
                 <div className="flex flex-wrap items-center gap-2">
-
                   {viewOfferRec.status === 'Client Review Pending' && (
                     <>
                       <button
@@ -4085,7 +4048,6 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
             icon: <Kanban className="w-4 h-4" />,
             active: tab === 'hiring',
             onClick: () => {
-
               setTab('hiring');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             },

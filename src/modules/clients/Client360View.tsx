@@ -953,7 +953,7 @@ export const Client360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                               <button
                                 type="button"
                                 onClick={() => toggleRowExpand(cli.id)}
-                                className={`rounded-md border p-1 cursor-pointer ${bdr} ${muted} hover:text-indigo-400`}
+                                className={`rounded-lg border p-1 cursor-pointer ${bdr} ${muted} hover:text-indigo-400`}
                                 title="Expand Work Locations & PO Burn"
                               >
                                 {isExpanded ? (
@@ -2493,7 +2493,7 @@ export const Client360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                                     !form.insurance.gmcEnabled
                                       ? 'opacity-40 cursor-not-allowed border border-slate-700'
                                       : active
-                                      ? 'bg-fuchsia-600 text-white shadow cursor-pointer'
+                                      ? 'bg-indigo-600 text-white shadow cursor-pointer'
                                       : `border ${bdr} ${muted} cursor-pointer`
                                   }`}
                                 >
@@ -2895,7 +2895,7 @@ export const Client360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                                   key={pr.pct}
                                   type="button"
                                   onClick={() => setLww({ provisionMode: 'MONTHLY_PCT', monthlyProvisionPct: pr.pct })}
-                                  className={`rounded-md border px-2 py-0.5 text-[10px] font-bold cursor-pointer ${
+                                  className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold cursor-pointer ${
                                     lww.provisionMode === 'MONTHLY_PCT' && lww.monthlyProvisionPct === pr.pct
                                       ? 'border-cyan-400 bg-cyan-500/20 text-cyan-300'
                                       : `${bdr} ${muted}`

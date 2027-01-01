@@ -2131,7 +2131,7 @@ export const CoreTeamAssetsPanel: React.FC<{ dark: boolean }> = ({ dark }) => {
               onChange={(e) => setAssetForm({ ...assetForm, conditionNote: e.target.value })}
               className={`flex-1 min-w-[200px] rounded-xl border px-3 py-2 ${inp}`}
             />
-            <button type="submit" className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-4 py-2 font-bold text-white cursor-pointer">
+            <button type="submit" className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 font-bold text-white cursor-pointer">
               <Plus className="w-4 h-4" /> {editingId ? 'Save Changes' : 'Issue Asset'}
             </button>
           </div>
@@ -2473,7 +2473,7 @@ export const CoreTeamMaternityPanel: React.FC<{ dark: boolean }> = ({ dark }) =>
               onChange={(e) => setForm({ ...form, notes: e.target.value })}
               className={`flex-1 min-w-[200px] rounded-xl border px-3 py-2 ${inp}`}
             />
-            <button type="submit" className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 px-4 py-2 font-bold text-white cursor-pointer">
+            <button type="submit" className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 font-bold text-white cursor-pointer">
               <Plus className="w-4 h-4" /> {editingId ? 'Save Changes' : 'Activate Maternity Leave'}
             </button>
           </div>
@@ -3443,7 +3443,7 @@ export const CoreTeamFnfPanel: React.FC<PanelProps> = ({ dark, canApprove, heade
                           type="button"
                           disabled={!canApprove}
                           onClick={() => markTrack1Paid(rec)}
-                          className={`rounded-md px-1.5 py-0.5 text-[9px] font-bold cursor-pointer disabled:opacity-40 ${
+                          className={`rounded-lg px-1.5 py-0.5 text-[9px] font-bold cursor-pointer disabled:opacity-40 ${
                             rec.earnedWagesSettled
                               ? 'bg-emerald-500/15 text-emerald-400'
                               : 'bg-amber-500/20 text-amber-300 hover:bg-amber-500/30'

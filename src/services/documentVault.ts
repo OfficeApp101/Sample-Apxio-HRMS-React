@@ -1,10 +1,9 @@
 import { notifyAuxStoreChanged } from './auxiliaryStore';
 import type { RejectedVaultArchiveEntry } from '../types/contracts.types';
 import { validateUploadFile } from '../utils/hygiene';
+import { activeDataAdapter } from './httpApiAdapter';
 import { storageRepo } from './storageRepository';
-
 export const VAULT_REJECTIONS_KEY = 'apxio_vault_rejections_v1';
-
 export interface VaultRejectionNotice {
   docKey: VaultDocKey;
   customTitle?: string;
@@ -13,7 +12,6 @@ export interface VaultRejectionNotice {
   rejectedBy?: string;
   rejectedHistory?: RejectedVaultArchiveEntry[];
 }
-
 const readAllVaultRejections = (): Record<string, Record<string, VaultRejectionNotice>> => {
   const parsed = storageRepo.getJson<Record<string, Record<string, VaultRejectionNotice>>>(
     VAULT_REJECTIONS_KEY,
@@ -21,15 +19,12 @@ const readAllVaultRejections = (): Record<string, Record<string, VaultRejectionN
   );
   return parsed && typeof parsed === 'object' ? parsed : {};
 };
-
 const writeAllVaultRejections = (map: Record<string, Record<string, VaultRejectionNotice>>): void => {
   storageRepo.setJson(VAULT_REJECTIONS_KEY, map);
 };
-
 export const readVaultRejections = (associateId: string): Record<string, VaultRejectionNotice> => {
   return readAllVaultRejections()[associateId] ?? {};
 };
-
 export const clearVaultRejection = (associateId: string, docKey: VaultDocKey): void => {
   const all = readAllVaultRejections();
   if (!all[associateId]?.[docKey]) return;
@@ -39,7 +34,6 @@ export const clearVaultRejection = (associateId: string, docKey: VaultDocKey): v
   writeAllVaultRejections(all);
   notifyAuxStoreChanged('vault');
 };
-
 export type StandardVaultDocKey =
   | 'panCard'
   | 'aadhaar'
@@ -47,9 +41,7 @@ export type StandardVaultDocKey =
   | 'educationCert'
   | 'photo'
   | 'prevRelieving';
-
 export type VaultDocKey = StandardVaultDocKey | `other:${string}`;
-
 export interface VaultDocumentMeta {
   id: string;
   associateId: string;
@@ -62,14 +54,11 @@ export interface VaultDocumentMeta {
   status: 'In Review' | 'Submitted' | 'Verified' | 'Rejected';
   rejectReason?: string;
 }
-
 interface StoredVaultRecord extends VaultDocumentMeta {
   blob?: Blob;
 }
-
 export const hasVaultFile = (doc?: Pick<VaultDocumentMeta, 'fileName' | 'sizeBytes'> | null): boolean =>
   Boolean(doc && doc.sizeBytes > 0 && doc.fileName.trim().length > 0);
-
 export const VAULT_DOC_CATALOG: {
   key: StandardVaultDocKey;
   label: string;
@@ -83,14 +72,12 @@ export const VAULT_DOC_CATALOG: {
   { key: 'photo', label: 'Passport Size Photo', mandatory: false, hint: 'For Apxio & Client ID card' },
   { key: 'prevRelieving', label: 'Previous Relieving / Payslips', mandatory: false, hint: 'For lateral / transfer hires' },
 ];
-
 const DB_NAME = 'apxio_document_vault_db';
 const DB_VERSION = 3;
 const STORE_NAME = 'associate_documents';
 const RECEIPT_STORE_NAME = 'claim_receipts';
 const TAX_PROOF_STORE_NAME = 'tax_proofs';
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
-
 const openVaultDb = (): Promise<IDBDatabase> =>
   new Promise((resolve, reject) => {
     if (typeof window === 'undefined' || !('indexedDB' in window)) {
@@ -115,9 +102,7 @@ const openVaultDb = (): Promise<IDBDatabase> =>
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error('Failed to open Document Vault DB'));
   });
-
 export const isOtherDocKey = (docKey: VaultDocKey): boolean => docKey.startsWith('other:');
-
 export const makeOtherDocKey = (docName: string): VaultDocKey => {
   const slug =
     docName
@@ -128,14 +113,12 @@ export const makeOtherDocKey = (docName: string): VaultDocKey => {
       .slice(0, 32) || 'doc';
   return `other:${Date.now()}_${slug}`;
 };
-
 export const getVaultDocLabel = (doc: Pick<VaultDocumentMeta, 'docKey' | 'customTitle'>): string => {
   if (doc.customTitle?.trim()) return doc.customTitle.trim();
   const std = VAULT_DOC_CATALOG.find((c) => c.key === doc.docKey);
   if (std) return std.label;
   return doc.docKey.replace(/^other:\d+_?/, '').replace(/_/g, ' ') || 'Other Document';
 };
-
 export const saveVaultDocument = async (
   associateId: string,
   docKey: VaultDocKey,
@@ -148,6 +131,23 @@ export const saveVaultDocument = async (
   }
   if (isOtherDocKey(docKey) && !customTitle?.trim()) {
     throw new Error('Enter a document name before uploading.');
+  }
+  if (activeDataAdapter.driver === 'http') {
+    const presign = await activeDataAdapter.presignUpload({
+      entityId: associateId,
+      docKey,
+      mimeType: check.detectedMime || file.type || 'application/octet-stream',
+      sizeBytes: file.size,
+    });
+    if (presign.ok) {
+      await fetch(presign.data.uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': check.detectedMime || file.type || 'application/octet-stream' },
+        body: file,
+      }).catch(() => {
+        // Cloud upload best-effort; local IndexedDB copy remains available as offline fallback
+      });
+    }
   }
   const db = await openVaultDb();
   const id = `${associateId}::${docKey}`;
@@ -163,20 +163,17 @@ export const saveVaultDocument = async (
     status: 'In Review',
     blob: file,
   };
-
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
     tx.objectStore(STORE_NAME).put(record);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error('Failed to store document'));
   });
-
   clearVaultRejection(associateId, docKey);
   notifyAuxStoreChanged('vault');
   const { blob: _ignored, ...meta } = record;
   return meta;
 };
-
 export const listVaultDocuments = async (associateId: string): Promise<VaultDocumentMeta[]> => {
   try {
     const db = await openVaultDb();
@@ -194,7 +191,6 @@ export const listVaultDocuments = async (associateId: string): Promise<VaultDocu
     return [];
   }
 };
-
 export const getVaultDocumentObjectUrl = async (
   associateId: string,
   docKey: VaultDocKey
@@ -215,7 +211,6 @@ export const getVaultDocumentObjectUrl = async (
     return null;
   }
 };
-
 export const openVaultDocumentPreview = async (
   associateId: string,
   docKey: VaultDocKey
@@ -226,12 +221,12 @@ export const openVaultDocumentPreview = async (
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   return true;
 };
-
 export const updateVaultDocumentStatus = async (
   associateId: string,
   docKey: VaultDocKey,
   status: VaultDocumentMeta['status'],
-  rejectReason?: string
+  rejectReason?: string,
+  rejectedBy?: string
 ): Promise<VaultDocumentMeta | null> => {
   const db = await openVaultDb();
   const id = `${associateId}::${docKey}`;
@@ -242,7 +237,6 @@ export const updateVaultDocumentStatus = async (
     req.onerror = () => reject(req.error);
   });
   if (!existing) return null;
-
   if (status === 'Rejected') {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -255,6 +249,7 @@ export const updateVaultDocumentStatus = async (
     const prevNotice = allRej[associateId]?.[docKey];
     const prevHistory = prevNotice?.rejectedHistory ?? [];
     const rejectedAt = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    const actorLabel = rejectedBy?.trim() || 'HR / Super Admin';
     const archiveEntry: RejectedVaultArchiveEntry = {
       version: prevHistory.length + 1,
       fileName: existing.fileName,
@@ -262,7 +257,7 @@ export const updateVaultDocumentStatus = async (
       sizeBytes: existing.sizeBytes,
       uploadedAt: existing.uploadedAt,
       rejectedAt,
-      rejectedBy: 'HR / Super Admin',
+      rejectedBy: actorLabel,
       reason,
     };
     allRej[associateId] = {
@@ -272,7 +267,7 @@ export const updateVaultDocumentStatus = async (
         ...(existing.customTitle ? { customTitle: existing.customTitle } : {}),
         reason,
         rejectedAt,
-        rejectedBy: 'HR / Super Admin',
+        rejectedBy: actorLabel,
         rejectedHistory: [archiveEntry, ...prevHistory].slice(0, 20),
       },
     };
@@ -291,11 +286,9 @@ export const updateVaultDocumentStatus = async (
       rejectReason: reason,
     };
   }
-
   if (status === 'Verified' && (!existing.blob || existing.sizeBytes <= 0)) {
     return null;
   }
-
   const updated: StoredVaultRecord = {
     ...existing,
     status,
@@ -312,7 +305,6 @@ export const updateVaultDocumentStatus = async (
   const { blob: _ignored, ...meta } = updated;
   return meta;
 };
-
 export const deleteVaultDocument = async (
   associateId: string,
   docKey: VaultDocKey
@@ -328,7 +320,6 @@ export const deleteVaultDocument = async (
   clearVaultRejection(associateId, docKey);
   notifyAuxStoreChanged('vault');
 };
-
 export interface ClaimReceiptMeta {
   claimId: string;
   fileName: string;
@@ -336,11 +327,9 @@ export interface ClaimReceiptMeta {
   sizeBytes: number;
   uploadedAt: string;
 }
-
 interface StoredReceiptRecord extends ClaimReceiptMeta {
   blob: Blob;
 }
-
 export const saveClaimReceipt = async (
   claimId: string,
   file: File
@@ -367,7 +356,6 @@ export const saveClaimReceipt = async (
   const { blob: _ignored, ...meta } = record;
   return meta;
 };
-
 export const listAllClaimReceiptMeta = async (): Promise<Record<string, ClaimReceiptMeta>> => {
   try {
     const db = await openVaultDb();
@@ -387,7 +375,6 @@ export const listAllClaimReceiptMeta = async (): Promise<Record<string, ClaimRec
     return {};
   }
 };
-
 export const openClaimReceiptPreview = async (claimId: string): Promise<boolean> => {
   const db = await openVaultDb();
   const rec = await new Promise<StoredReceiptRecord | undefined>((resolve, reject) => {
@@ -402,7 +389,6 @@ export const openClaimReceiptPreview = async (claimId: string): Promise<boolean>
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   return true;
 };
-
 export const deleteClaimReceipt = async (claimId: string): Promise<void> => {
   const db = await openVaultDb();
   await new Promise<void>((resolve, reject) => {
@@ -412,7 +398,6 @@ export const deleteClaimReceipt = async (claimId: string): Promise<void> => {
     tx.onerror = () => reject(tx.error);
   });
 };
-
 interface StoredTaxProofBlob {
   proofId: string;
   associateId: string;
@@ -422,7 +407,6 @@ interface StoredTaxProofBlob {
   uploadedAt: string;
   blob: Blob;
 }
-
 export const saveTaxProofFile = async (
   proofId: string,
   associateId: string,
@@ -455,7 +439,6 @@ export const saveTaxProofFile = async (
     uploadedAt: record.uploadedAt,
   };
 };
-
 export const openTaxProofPreview = async (proofId: string): Promise<boolean> => {
   const db = await openVaultDb();
   const rec = await new Promise<StoredTaxProofBlob | undefined>((resolve, reject) => {
@@ -470,7 +453,6 @@ export const openTaxProofPreview = async (proofId: string): Promise<boolean> => 
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   return true;
 };
-
 export const deleteTaxProofFile = async (proofId: string): Promise<void> => {
   const db = await openVaultDb();
   await new Promise<void>((resolve, reject) => {
@@ -480,7 +462,6 @@ export const deleteTaxProofFile = async (proofId: string): Promise<void> => {
     tx.onerror = () => reject(tx.error);
   });
 };
-
 export const formatFileSize = (bytes: number): string => {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;

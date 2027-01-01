@@ -372,7 +372,7 @@ export const RequisitionsPanel: React.FC<{ dark: boolean }> = ({ dark }) => {
                     setReqStatusFilter(st);
                     setReqPage(1);
                   }}
-                  className={`rounded-md px-2.5 py-1 font-bold cursor-pointer ${
+                  className={`rounded-lg px-2.5 py-1 font-bold cursor-pointer ${
                     reqStatusFilter === st ? 'bg-indigo-600 text-white' : muted
                   }`}
                 >

@@ -14,6 +14,7 @@ import type {
 } from '../types/hrms.types';
 import { AGENCY_PROFILE, getTodayIso } from '../config/statutory.config';
 import { openBrandedPrintWindow } from './brandedPrint.engine';
+import { buildJoiningKitFilename } from './fileNaming';
 import {
   buildStructuredJoiningKitFormHtml,
   type JoiningKitClickwrapLike,
@@ -461,7 +462,7 @@ export const openOfficialJoiningKitPdf = async (
     if (!win) {
       const a = document.createElement('a');
       a.href = blobUrl;
-      a.download = `${params.docKey}_${params.associate.empCode || params.associate.applicationRef || 'FORM'}.pdf`;
+      a.download = buildJoiningKitFilename({ empCodeOrRef: params.associate.empCode || params.associate.applicationRef || 'FORM', fullName: params.associate.fullName, ext: 'pdf' });
       a.click();
     }
     window.setTimeout(() => URL.revokeObjectURL(blobUrl), 120_000);

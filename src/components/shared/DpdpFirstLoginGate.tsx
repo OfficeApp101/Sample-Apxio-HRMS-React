@@ -9,12 +9,12 @@ import {
 } from 'lucide-react';
 import {
   DPDP_OPTIONAL_PURPOSES,
+  DPDP_PURPOSES,
   hasAcknowledgedNoticeVersion,
   useDpdpConsentStore,
   type DpdpPurposeKey,
 } from '../../services/dpdpConsent.store';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
-
 export interface DpdpFirstLoginGateProps {
   dark: boolean;
   subjectId: string;
@@ -24,7 +24,6 @@ export interface DpdpFirstLoginGateProps {
   isPreJoining?: boolean;
   children: React.ReactNode;
 }
-
 export const DpdpFirstLoginGate: React.FC<DpdpFirstLoginGateProps> = ({
   dark,
   subjectId,
@@ -37,27 +36,22 @@ export const DpdpFirstLoginGate: React.FC<DpdpFirstLoginGateProps> = ({
   const { activeUser, logAudit, toast } = useWorkspace();
   const { policy, consents, recordConsent, submitRightsRequest } = useDpdpConsentStore();
   const { card, bdr, muted, inp } = getThemeClasses(dark);
-
   const [noticeChecked, setNoticeChecked] = useState(false);
   const [optionalChoices, setOptionalChoices] = useState<Record<string, boolean>>({});
   const [rightsOpen, setRightsOpen] = useState(false);
   const [rightsType, setRightsType] = useState<'Access' | 'Correction' | 'Erasure'>('Access');
   const [rightsNote, setRightsNote] = useState('');
   const [adminBypass, setAdminBypass] = useState(false);
-
   const isSec6ContractBasis = isPreJoining || portalType === 'advisor';
   const acknowledged = useMemo(
     () => hasAcknowledgedNoticeVersion(consents, subjectId, policy.noticeVersion),
     [consents, subjectId, policy.noticeVersion]
   );
-
   if (acknowledged || adminBypass) {
     return <>{children}</>;
   }
-
   const subjectType = isPreJoining ? 'candidate' : portalType;
   const source = isPreJoining ? 'Pre-Joining' : 'ESS';
-
   const handleContinue = (): void => {
     if (!noticeChecked) return;
     recordConsent({
@@ -72,7 +66,21 @@ export const DpdpFirstLoginGate: React.FC<DpdpFirstLoginGateProps> = ({
         ? 'Section 6 Explicit Consent — Pre-Joining / Consultancy Contract'
         : 'Section 7(i) Legitimate Employment Use Notice Acknowledged',
     });
-
+    const corePurposes = DPDP_PURPOSES.filter(
+      (p) => p.mandatoryForPayroll && (portalType !== 'coreTeam' || p.key !== 'client_sharing')
+    );
+    corePurposes.forEach((cp) => {
+      recordConsent({
+        subjectType,
+        subjectId,
+        subjectRef,
+        subjectName,
+        purpose: cp.key,
+        status: 'Granted',
+        source,
+        note: 'Auto-synced from First-Login DPDP Notice Acknowledgement',
+      });
+    });
     DPDP_OPTIONAL_PURPOSES.forEach((opt) => {
       const granted = Boolean(optionalChoices[opt.key]);
       recordConsent({
@@ -86,7 +94,6 @@ export const DpdpFirstLoginGate: React.FC<DpdpFirstLoginGateProps> = ({
         note: 'First-Login DPDP Gate Selection',
       });
     });
-
     logAudit(
       subjectName,
       `Acknowledged DPDP Privacy Notice ${policy.noticeVersion} (${portalType})`
@@ -96,7 +103,6 @@ export const DpdpFirstLoginGate: React.FC<DpdpFirstLoginGateProps> = ({
       `Your preferences under ${policy.noticeVersion} have been logged securely.`
     );
   };
-
   const handleRightsSubmit = (e: React.FormEvent): void => {
     e.preventDefault();
     submitRightsRequest({
@@ -112,7 +118,6 @@ export const DpdpFirstLoginGate: React.FC<DpdpFirstLoginGateProps> = ({
     setRightsNote('');
     setRightsOpen(false);
   };
-
   return (
     <div className="max-w-3xl mx-auto my-4 space-y-4">
       <div className={`rounded-2xl border p-6 space-y-5 ${card}`}>
@@ -146,7 +151,6 @@ export const DpdpFirstLoginGate: React.FC<DpdpFirstLoginGateProps> = ({
             </button>
           )}
         </div>
-
         {/* Section 1: Mandatory Legal Notice */}
         <div className={`rounded-xl border p-4 space-y-2.5 ${bdr}`}>
           <div className="flex items-center gap-2 text-xs font-extrabold text-cyan-400">
@@ -177,7 +181,6 @@ export const DpdpFirstLoginGate: React.FC<DpdpFirstLoginGateProps> = ({
             </span>
           </label>
         </div>
-
         {/* Section 2: Strictly Optional Toggles */}
         <div className={`rounded-xl border p-4 space-y-3 ${bdr}`}>
           <div>
@@ -210,7 +213,6 @@ export const DpdpFirstLoginGate: React.FC<DpdpFirstLoginGateProps> = ({
             ))}
           </div>
         </div>
-
         {/* Safe-Harbour Footer: Grievance Officer + Rights Request */}
         <div className={`rounded-xl border p-3.5 flex flex-wrap items-center justify-between gap-3 text-[11px] ${bdr}`}>
           <div className="flex items-center gap-2">
@@ -228,7 +230,6 @@ export const DpdpFirstLoginGate: React.FC<DpdpFirstLoginGateProps> = ({
             <ShieldAlert className="w-3.5 h-3.5" /> Raise Data Rights Request
           </button>
         </div>
-
         {rightsOpen && (
           <form onSubmit={handleRightsSubmit} className={`rounded-xl border p-4 space-y-3 text-xs ${bdr}`}>
             <div className="font-extrabold">Exercise Your DPDP Rights (Always Accessible)</div>
@@ -270,7 +271,6 @@ export const DpdpFirstLoginGate: React.FC<DpdpFirstLoginGateProps> = ({
             </div>
           </form>
         )}
-
         {/* Continue CTA */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <div className={`text-[11px] flex items-center gap-1.5 ${muted}`}>

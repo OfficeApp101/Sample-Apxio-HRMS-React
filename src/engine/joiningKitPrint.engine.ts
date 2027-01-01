@@ -16,6 +16,7 @@ import type {
   JoiningKitDocKey,
 } from '../types/hrms.types';
 import { AGENCY_PROFILE, getTodayIso } from '../config/statutory.config';
+import { buildJoiningKitFilename } from './fileNaming';
 import { escHtml as esc, getEsicLockLabel, inr, sumStructure } from './formatters';
 
 export interface JoiningKitClickwrapLike {
@@ -823,7 +824,7 @@ export const buildStructuredJoiningKitFormHtml = (
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>${esc(formName)} — ${esc(params.associate.fullName)}</title>
+  <title>${esc(buildJoiningKitFilename({ empCodeOrRef: params.associate.empCode || params.associate.applicationRef || 'DRAFT', fullName: params.associate.fullName }))}</title>
   <style>${OFFICIAL_FORM_STYLES}</style>
 </head>
 <body>
@@ -860,7 +861,7 @@ export const buildFullJoiningKitBundleHtml = (params: {
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Joining Kit Forms — ${esc(params.associate.fullName)}</title>
+  <title>${esc(buildJoiningKitFilename({ empCodeOrRef: params.associate.empCode || params.associate.applicationRef || 'DRAFT', fullName: params.associate.fullName }))}</title>
   <style>${OFFICIAL_FORM_STYLES}</style>
 </head>
 <body>

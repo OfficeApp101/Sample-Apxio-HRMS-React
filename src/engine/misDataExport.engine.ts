@@ -2,7 +2,6 @@
 // Apxio HRMS — Master MIS Data Export & Client FY Compliance ZIP Engine
 // Zero external dependencies: builds RFC-4180 CSVs & standard STORE .zip files
 // ============================================================================
-
 import type {
   Associate,
   AssociateLeaveRecord,
@@ -28,39 +27,30 @@ import { buildZipBlobFromTextEntries, downloadBlobFile } from './zipUtils';
 import { csvEsc } from './formatters';
 import { getCycleMeta, getTodayIso } from '../config/statutory.config';
 import type { DailyAttendanceRecordMap } from './attendanceAndLeave.engine';
-
 export interface CsvExportResult {
   filename: string;
   content: string;
   rowCount: number;
 }
-
 export interface ZipEntryInput {
   name: string;
   content: string;
 }
-
-
 const toCsv = (headers: string[], rows: unknown[][]): string => {
   const lines = [headers.map(csvEsc).join(',')];
   rows.forEach((r) => lines.push(r.map(csvEsc).join(',')));
   return lines.join('\r\n');
 };
-
 // Shared PKZIP (STORE) Wrappers (delegated to ./zipUtils)
 export const buildTextZipBlob = (entries: ZipEntryInput[]): Blob =>
   buildZipBlobFromTextEntries(entries);
-
 export const triggerZipDownload = (filename: string, entries: ZipEntryInput[]): void => {
   downloadBlobFile(filename, buildTextZipBlob(entries), 60_000);
 };
-
 const safeTag = (v: string): string => v.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
-
 // ============================================================================
 // INDIVIDUAL DATASET CSV BUILDERS
 // ============================================================================
-
 export const buildClientsMasterCsv = (
   clients: ClientAccount[],
   associates: Associate[],
@@ -126,7 +116,6 @@ export const buildClientsMasterCsv = (
     rowCount: rows.length,
   };
 };
-
 export const buildClientPosRegisterCsv = (
   clients: ClientAccount[],
   scopeTag: string
@@ -173,7 +162,6 @@ export const buildClientPosRegisterCsv = (
     rowCount: rows.length,
   };
 };
-
 export const buildAssociatesMasterCsv = (
   associates: Associate[],
   mode: 'confirmed' | 'prejoining',
@@ -252,7 +240,6 @@ export const buildAssociatesMasterCsv = (
     rowCount: rows.length,
   };
 };
-
 export const buildPayrollRegisterCsv = (
   payrollRows: PayrollRow[],
   cycle: PayrollCycle,
@@ -322,7 +309,6 @@ export const buildPayrollRegisterCsv = (
     rowCount: rows.length,
   };
 };
-
 export const buildLeavesRegisterCsv = (
   associates: Associate[],
   leavesMap: Record<string, AssociateLeaveRecord>,
@@ -349,7 +335,6 @@ export const buildLeavesRegisterCsv = (
     rowCount: rows.length,
   };
 };
-
 export const buildClaimsRegisterCsv = (
   claims: ReimbursementClaim[],
   scopeTag: string
@@ -376,7 +361,6 @@ export const buildClaimsRegisterCsv = (
     rowCount: rows.length,
   };
 };
-
 export const buildAdvancesRegisterCsv = (
   advances: SalaryAdvance[],
   scopeTag: string
@@ -402,7 +386,6 @@ export const buildAdvancesRegisterCsv = (
     rowCount: rows.length,
   };
 };
-
 export const buildFnfRegisterCsv = (fnfs: FnfRecord[], scopeTag: string): CsvExportResult => {
   const headers = ['FnfId', 'EmpCode', 'FullName', 'ClientName', 'ExitReason', 'ExitMode', 'LWD', 'WorkedDays', 'UnavailedEL', 'NoticeShortfall', 'BonusAmount', 'PendingReimb', 'Status'];
   const rows = fnfs.map((f) => [
@@ -426,7 +409,6 @@ export const buildFnfRegisterCsv = (fnfs: FnfRecord[], scopeTag: string): CsvExp
     rowCount: rows.length,
   };
 };
-
 export const buildExtensionsRegisterCsv = (
   extensions: ExtensionRecord[],
   scopeTag: string
@@ -448,7 +430,6 @@ export const buildExtensionsRegisterCsv = (
     rowCount: rows.length,
   };
 };
-
 export const buildRevisionsRegisterCsv = (
   revisions: SalaryRevisionRecord[],
   scopeTag: string
@@ -475,7 +456,6 @@ export const buildRevisionsRegisterCsv = (
     rowCount: rows.length,
   };
 };
-
 export const buildRedeploymentsRegisterCsv = (
   redeployments: RedeploymentRecord[],
   scopeTag: string
@@ -501,7 +481,6 @@ export const buildRedeploymentsRegisterCsv = (
     rowCount: rows.length,
   };
 };
-
 export const buildRequisitionsRegisterCsv = (
   requisitions: ClientRequisition[],
   scopeTag: string
@@ -528,7 +507,6 @@ export const buildRequisitionsRegisterCsv = (
     rowCount: rows.length,
   };
 };
-
 export const buildAtsCandidatesCsv = (
   candidates: AtsCandidate[],
   scopeTag: string
@@ -557,7 +535,6 @@ export const buildAtsCandidatesCsv = (
     rowCount: rows.length,
   };
 };
-
 export const buildInvoicesRegisterCsv = (
   invoices: ClientInvoice[],
   scopeTag: string
@@ -589,7 +566,6 @@ export const buildInvoicesRegisterCsv = (
     rowCount: rows.length,
   };
 };
-
 export const buildNotesRegisterCsv = (
   notes: CreditDebitNote[],
   scopeTag: string
@@ -614,7 +590,6 @@ export const buildNotesRegisterCsv = (
     rowCount: rows.length,
   };
 };
-
 export const buildComplianceRegisterCsv = (
   compliance: ComplianceFiling[],
   scopeTag: string
@@ -635,7 +610,6 @@ export const buildComplianceRegisterCsv = (
     rowCount: rows.length,
   };
 };
-
 export const buildFlagsRegisterCsv = (flags: SupportFlag[], scopeTag: string): CsvExportResult => {
   const headers = ['TicketNo', 'Channel', 'Category', 'Priority', 'Status', 'Title', 'ClientName', 'RaisedBy', 'AssignedRole', 'CreatedAt'];
   const rows = flags.map((f) => [
@@ -656,7 +630,6 @@ export const buildFlagsRegisterCsv = (flags: SupportFlag[], scopeTag: string): C
     rowCount: rows.length,
   };
 };
-
 export const buildDnrWatchlistCsv = (
   dnrList: DnrBlacklistEntry[],
   scopeTag: string
@@ -677,7 +650,6 @@ export const buildDnrWatchlistCsv = (
     rowCount: rows.length,
   };
 };
-
 export const buildAuditLogsCsv = (auditLogs: AuditLogEntry[], scopeTag: string): CsvExportResult => {
   const headers = ['Timestamp', 'Cycle', 'Actor', 'Action'];
   const rows = auditLogs.map((a) => [a.timestamp, a.cycle, a.actor, a.action]);
@@ -687,8 +659,64 @@ export const buildAuditLogsCsv = (auditLogs: AuditLogEntry[], scopeTag: string):
     rowCount: rows.length,
   };
 };
-
-
+export const buildCoreTeamMasterCsv = (
+  coreStaff: Associate[],
+  scopeTag: string
+): CsvExportResult => {
+  const headers = [
+    'EmpCode',
+    'ApplicationRef',
+    'FullName',
+    'Status',
+    'Gender',
+    'DOB',
+    'Mobile',
+    'Email',
+    'Department',
+    'Role',
+    'Location',
+    'State',
+    'DOJ',
+    'Basic',
+    'HRA',
+    'SpecialAllowance',
+    'MonthlyGross',
+    'PAN',
+    'UAN',
+    'ESICNo',
+    'BankAccountLast4',
+    'IFSC',
+  ];
+  const rows = coreStaff.map((s) => [
+    s.empCode,
+    s.applicationRef ?? '',
+    s.fullName,
+    s.status,
+    s.gender,
+    s.dob ?? '',
+    s.mobileNumber ?? '',
+    s.email ?? '',
+    s.department || 'Core Team',
+    s.role,
+    s.location,
+    s.state,
+    s.joiningDate,
+    s.salaryStructure.basic,
+    s.salaryStructure.hra,
+    s.salaryStructure.specialAllowance,
+    s.monthlyGross,
+    s.panNumber,
+    s.uanNumber,
+    s.esicNumber ?? '',
+    s.bankAccountLast4,
+    s.ifscCode,
+  ]);
+  return {
+    filename: `Apxio_MIS_CoreTeam_Master_${safeTag(scopeTag)}_${getTodayIso()}.csv`,
+    content: toCsv(headers, rows),
+    rowCount: rows.length,
+  };
+};
 export const buildAdvisorsPayoutMisCsv = (
   advisors: Associate[],
   scopeTag: string
@@ -725,10 +753,7 @@ export const buildAdvisorsPayoutMisCsv = (
     rowCount: rows.length,
   };
 };
-
-
 export type WorkforceKind = 'Core Team' | 'Associate';
-
 export interface UnifiedAttendanceRow {
   workforceType: WorkforceKind;
   cycle: PayrollCycle;
@@ -764,7 +789,6 @@ export interface UnifiedAttendanceRow {
   timesheetStatus: string;
   dailyStatusLog: string;
 }
-
 export const buildUnifiedAttendanceRows = (params: {
   activeCycle: PayrollCycle;
   associates: Associate[];
@@ -775,7 +799,6 @@ export const buildUnifiedAttendanceRows = (params: {
   const { activeCycle, associates, coreStaff, dailyAttendanceMap, workforceFilter = 'ALL' } = params;
   const cycleDays = getCycleMeta(activeCycle).daysInMonth;
   const cycleGrid = dailyAttendanceMap?.[activeCycle] ?? {};
-
   const toRow = (m: Associate, kind: WorkforceKind): UnifiedAttendanceRow => {
     const grid = cycleGrid[m.id] ?? {};
     let presentDaysGrid = 0;
@@ -792,10 +815,8 @@ export const buildUnifiedAttendanceRows = (params: {
     let punchInDaysGrid = 0;
     let totalWorkedMinutes = 0;
     let gridOtHours = 0;
-
     const sortedDates = Object.keys(grid).sort();
     const dayLogs: string[] = [];
-
     sortedDates.forEach((iso) => {
       const entry = grid[iso];
       if (!entry) return;
@@ -816,7 +837,6 @@ export const buildUnifiedAttendanceRows = (params: {
       if (entry.punchInTime) punchInDaysGrid += 1;
       if (entry.workedMinutes) totalWorkedMinutes += Number(entry.workedMinutes) || 0;
       if (entry.otHours) gridOtHours += Number(entry.otHours) || 0;
-
       const dayNum = iso.slice(-2);
       const punch =
         entry.punchInTime || entry.punchOutTime
@@ -826,7 +846,6 @@ export const buildUnifiedAttendanceRows = (params: {
       const mode = entry.workMode ? `[${entry.workMode}]` : '';
       dayLogs.push(`${dayNum}:${entry.status}${punch}${ot}${mode}`);
     });
-
     const totalDays = m.totalDays || cycleDays;
     const payableDays = Math.min(totalDays, Math.max(0, m.payableDays ?? totalDays));
     const billableDays =
@@ -835,7 +854,6 @@ export const buildUnifiedAttendanceRows = (params: {
         : Math.min(totalDays, Math.max(0, m.billableDays ?? payableDays));
     const lopDays = Math.max(0, Number((totalDays - payableDays).toFixed(2)));
     const overtimeHours = Math.max(Number(m.overtimeHours) || 0, gridOtHours);
-
     return {
       workforceType: kind,
       cycle: activeCycle,
@@ -872,7 +890,6 @@ export const buildUnifiedAttendanceRows = (params: {
       dailyStatusLog: dayLogs.join(' | '),
     };
   };
-
   const rows: UnifiedAttendanceRow[] = [];
   if (workforceFilter === 'ALL' || workforceFilter === 'Core Team') {
     coreStaff
@@ -886,7 +903,6 @@ export const buildUnifiedAttendanceRows = (params: {
   }
   return rows;
 };
-
 export const buildUnifiedAttendanceRegisterCsv = (params: {
   activeCycle: PayrollCycle;
   associates: Associate[];
@@ -976,7 +992,6 @@ export const buildUnifiedAttendanceRegisterCsv = (params: {
     rowCount: rows.length,
   };
 };
-
 export interface FullMisPackParams {
   activeCycle: PayrollCycle;
   scopeLabel: string;
@@ -1001,46 +1016,55 @@ export interface FullMisPackParams {
   advisors?: Associate[];
   coreStaff?: Associate[];
   dailyAttendanceMap?: DailyAttendanceRecordMap;
+  workforceFilter?: 'ALL' | 'Associate' | 'Core Team' | 'Advisor';
 }
-
 export const downloadFullMisDataPackZip = (
   params: FullMisPackParams
 ): { filename: string; fileCount: number } => {
-  const tag = safeTag(params.scopeLabel);
+  const wf = params.workforceFilter ?? 'ALL';
+  const tag = safeTag(wf === 'ALL' ? params.scopeLabel : `${params.scopeLabel}_${wf}`);
+  const includeAsc = wf === 'ALL' || wf === 'Associate';
+  const includeCore = wf === 'ALL' || wf === 'Core Team';
+  const includeAdv = wf === 'ALL' || wf === 'Advisor';
   const datasets: { folder: string; res: CsvExportResult }[] = [
-    { folder: '01_Masters', res: buildClientsMasterCsv(params.clients, params.associates, tag) },
-    { folder: '01_Masters', res: buildClientPosRegisterCsv(params.clients, tag) },
-    { folder: '01_Masters', res: buildAssociatesMasterCsv(params.associates, 'confirmed', tag) },
-    { folder: '01_Masters', res: buildAssociatesMasterCsv(params.associates, 'prejoining', tag) },
-    { folder: '02_Operations', res: buildPayrollRegisterCsv(params.payrollRows, params.activeCycle, tag) },
-    {
-      folder: '02_Operations',
-      res: buildUnifiedAttendanceRegisterCsv({
-        activeCycle: params.activeCycle,
-        associates: params.associates,
-        coreStaff: params.coreStaff ?? [],
-        dailyAttendanceMap: params.dailyAttendanceMap,
-        scopeTag: tag,
-      }),
-    },
-    { folder: '02_Operations', res: buildLeavesRegisterCsv(params.associates, params.leavesMap, tag) },
-    { folder: '02_Operations', res: buildClaimsRegisterCsv(params.claims, tag) },
-    { folder: '02_Operations', res: buildAdvancesRegisterCsv(params.advances, tag) },
-    { folder: '03_Lifecycle_Hiring', res: buildFnfRegisterCsv(params.fnfs, tag) },
-    { folder: '03_Lifecycle_Hiring', res: buildExtensionsRegisterCsv(params.extensions, tag) },
-    { folder: '03_Lifecycle_Hiring', res: buildRevisionsRegisterCsv(params.salaryRevisions, tag) },
-    { folder: '03_Lifecycle_Hiring', res: buildRedeploymentsRegisterCsv(params.redeployments, tag) },
-    { folder: '03_Lifecycle_Hiring', res: buildRequisitionsRegisterCsv(params.requisitions, tag) },
-    { folder: '03_Lifecycle_Hiring', res: buildAtsCandidatesCsv(params.candidates, tag) },
+    ...(includeAsc ? [{ folder: '01_Masters', res: buildClientsMasterCsv(params.clients, params.associates, tag) }] : []),
+    ...(includeAsc ? [{ folder: '01_Masters', res: buildClientPosRegisterCsv(params.clients, tag) }] : []),
+    ...(includeAsc ? [{ folder: '01_Masters', res: buildAssociatesMasterCsv(params.associates, 'confirmed', tag) }] : []),
+    ...(includeAsc ? [{ folder: '01_Masters', res: buildAssociatesMasterCsv(params.associates, 'prejoining', tag) }] : []),
+    ...(includeCore && params.coreStaff && params.coreStaff.length > 0 ? [{ folder: '01_Masters', res: buildCoreTeamMasterCsv(params.coreStaff, tag) }] : []),
+    ...(includeAdv && params.advisors && params.advisors.length > 0 ? [{ folder: '01_Masters', res: buildAdvisorsPayoutMisCsv(params.advisors, tag) }] : []),
+    ...(includeAsc ? [{ folder: '02_Operations', res: buildPayrollRegisterCsv(params.payrollRows, params.activeCycle, tag) }] : []),
+    ...(includeAsc || includeCore
+      ? [
+          {
+            folder: '02_Operations',
+            res: buildUnifiedAttendanceRegisterCsv({
+              activeCycle: params.activeCycle,
+              associates: includeAsc ? params.associates : [],
+              coreStaff: includeCore ? (params.coreStaff ?? []) : [],
+              dailyAttendanceMap: params.dailyAttendanceMap,
+              scopeTag: tag,
+              workforceFilter: wf === 'Core Team' ? 'Core Team' : wf === 'Associate' ? 'Associate' : 'ALL',
+            }),
+          },
+        ]
+      : []),
+    ...(includeAsc ? [{ folder: '02_Operations', res: buildLeavesRegisterCsv(params.associates, params.leavesMap, tag) }] : []),
+    ...(includeAsc ? [{ folder: '02_Operations', res: buildClaimsRegisterCsv(params.claims, tag) }] : []),
+    ...(includeAsc ? [{ folder: '02_Operations', res: buildAdvancesRegisterCsv(params.advances, tag) }] : []),
+    ...(includeAsc ? [{ folder: '03_Lifecycle_Hiring', res: buildFnfRegisterCsv(params.fnfs, tag) }] : []),
+    ...(includeAsc ? [{ folder: '03_Lifecycle_Hiring', res: buildExtensionsRegisterCsv(params.extensions, tag) }] : []),
+    ...(includeAsc ? [{ folder: '03_Lifecycle_Hiring', res: buildRevisionsRegisterCsv(params.salaryRevisions, tag) }] : []),
+    ...(includeAsc ? [{ folder: '03_Lifecycle_Hiring', res: buildRedeploymentsRegisterCsv(params.redeployments, tag) }] : []),
+    ...(includeAsc ? [{ folder: '03_Lifecycle_Hiring', res: buildRequisitionsRegisterCsv(params.requisitions, tag) }] : []),
+    ...(includeAsc ? [{ folder: '03_Lifecycle_Hiring', res: buildAtsCandidatesCsv(params.candidates, tag) }] : []),
     { folder: '04_Finance_Governance', res: buildInvoicesRegisterCsv(params.invoices, tag) },
     { folder: '04_Finance_Governance', res: buildNotesRegisterCsv(params.notes, tag) },
     { folder: '04_Finance_Governance', res: buildComplianceRegisterCsv(params.compliance, tag) },
     { folder: '04_Finance_Governance', res: buildFlagsRegisterCsv(params.flags, tag) },
     { folder: '04_Finance_Governance', res: buildDnrWatchlistCsv(params.dnrList, tag) },
     { folder: '04_Finance_Governance', res: buildAuditLogsCsv(params.auditLogs, tag) },
-    ...(params.advisors && params.advisors.length > 0 ? [{ folder: '01_Masters', res: buildAdvisorsPayoutMisCsv(params.advisors, tag) }] : []),
   ];
-
   const entries: ZipEntryInput[] = [];
   const summaryLines = [
     '====================================================================',
@@ -1052,19 +1076,16 @@ export const downloadFullMisDataPackZip = (
     '--------------------------------------------------------------------',
     'INCLUDED DATASETS:',
   ];
-
   datasets.forEach(({ folder, res }) => {
     summaryLines.push(`  • ${folder}/${res.filename} (${res.rowCount} rows)`);
     if (res.rowCount > 0) {
       entries.push({ name: `${folder}/${res.filename}`, content: res.content });
     }
   });
-
   entries.unshift({
     name: '00_Apxio_MIS_Export_Summary.txt',
     content: summaryLines.join('\r\n'),
   });
-
   const filename = `Apxio_Full_MIS_Data_Pack_${tag}_${safeTag(params.activeCycle)}_${getTodayIso()}.zip`;
   triggerZipDownload(filename, entries);
   return { filename, fileCount: entries.length };

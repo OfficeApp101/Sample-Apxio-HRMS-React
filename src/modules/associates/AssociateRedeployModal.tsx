@@ -189,7 +189,7 @@ export const AssociateRedeployModal: React.FC<AssociateRedeployModalProps> = ({
                 ...form,
               })
             }
-            className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-4 py-2 font-bold text-white cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 font-bold text-white cursor-pointer"
           >
             <ArrowRightLeft className="w-4 h-4" /> Confirm Redeployment
           </button>

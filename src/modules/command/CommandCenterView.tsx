@@ -35,7 +35,7 @@ import { useMasterRules } from '../../services/masterRules.store';
 import { evaluateWagePaymentSla } from '../../engine/nlcOshwc.engine';
 import { storageRepo } from '../../services/storageRepository';
 
-export const CommandCenterView: React.FC<{ dark: boolean; onNavigate?: (section: NavSection) => void }> = ({ dark, onNavigate }) => {
+export const CommandCenterView: React.FC<{ dark: boolean; onNavigate?: (section: NavSection, subTab?: string) => void }> = ({ dark, onNavigate }) => {
   const {
     clients,
     associates,
@@ -547,7 +547,7 @@ export const CommandCenterView: React.FC<{ dark: boolean; onNavigate?: (section:
 
         <button
           type="button"
-          onClick={() => onNavigate?.('fnf')}
+          onClick={() => onNavigate?.('fnf', 'track1')}
           className={`text-left rounded-2xl border px-4 py-3 transition cursor-pointer flex items-center justify-between gap-3 ${
             fnfTwoClockSummary.wageBreached > 0 || fnfTwoClockSummary.gratuityBreached > 0
               ? 'border-rose-500/45 bg-rose-500/10 hover:bg-rose-500/15'
@@ -732,10 +732,10 @@ export const CommandCenterView: React.FC<{ dark: boolean; onNavigate?: (section:
                 {onNavigate && (
                   <button
                     type="button"
-                    onClick={() => onNavigate('payroll')}
+                    onClick={() => onNavigate('compliance', 'wages')}
                     className="inline-flex items-center gap-1 text-[10px] text-indigo-400 hover:underline cursor-pointer"
                   >
-                    Payroll Run <ArrowRight className="w-3 h-3" />
+                    Min Wages <ArrowRight className="w-3 h-3" />
                   </button>
                 )}
               </div>
@@ -757,7 +757,7 @@ export const CommandCenterView: React.FC<{ dark: boolean; onNavigate?: (section:
                 {onNavigate && (
                   <button
                     type="button"
-                    onClick={() => onNavigate('compliance')}
+                    onClick={() => onNavigate('compliance', 'lwf_challans')}
                     className="inline-flex items-center gap-1 text-[10px] text-indigo-400 hover:underline cursor-pointer"
                   >
                     Compliance Hub <ArrowRight className="w-3 h-3" />
@@ -981,10 +981,10 @@ export const CommandCenterView: React.FC<{ dark: boolean; onNavigate?: (section:
                       {onNavigate && (
                         <button
                           type="button"
-                          onClick={() => onNavigate('associates')}
+                          onClick={() => onNavigate('associates', 'salaries')}
                           className="inline-flex items-center gap-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 px-2 py-0.5 text-[10px] font-bold text-cyan-400 cursor-pointer"
                         >
-                          Associate 360° <ArrowRight className="w-3 h-3" />
+                          Salary Revisions <ArrowRight className="w-3 h-3" />
                         </button>
                       )}
                     </div>
@@ -998,10 +998,10 @@ export const CommandCenterView: React.FC<{ dark: boolean; onNavigate?: (section:
                       {onNavigate && (
                         <button
                           type="button"
-                          onClick={() => onNavigate('fnf')}
+                          onClick={() => onNavigate('fnf', 'resignations')}
                           className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 px-2 py-0.5 text-[10px] font-bold text-amber-400 cursor-pointer"
                         >
-                          F&amp;F Settlement <ArrowRight className="w-3 h-3" />
+                          Resignations <ArrowRight className="w-3 h-3" />
                         </button>
                       )}
                     </div>
@@ -1040,7 +1040,7 @@ export const CommandCenterView: React.FC<{ dark: boolean; onNavigate?: (section:
                       {onNavigate && (
                         <button
                           type="button"
-                          onClick={() => onNavigate('associates')}
+                          onClick={() => onNavigate('associates', 'prejoining')}
                           className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 px-2 py-0.5 text-[10px] font-bold text-amber-400 cursor-pointer"
                         >
                           Pre-Joining <ArrowRight className="w-3 h-3" />
@@ -1065,10 +1065,10 @@ export const CommandCenterView: React.FC<{ dark: boolean; onNavigate?: (section:
                       {onNavigate && (
                         <button
                           type="button"
-                          onClick={() => onNavigate('mis')}
+                          onClick={() => onNavigate('bank_recon')}
                           className="inline-flex items-center gap-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 px-2 py-0.5 text-[10px] font-bold text-rose-400 cursor-pointer"
                         >
-                          UTR Reconciler <ArrowRight className="w-3 h-3" />
+                          Bank Reconciliation <ArrowRight className="w-3 h-3" />
                         </button>
                       )}
                     </div>
@@ -1090,7 +1090,12 @@ export const CommandCenterView: React.FC<{ dark: boolean; onNavigate?: (section:
                       {onNavigate && (
                         <button
                           type="button"
-                          onClick={() => onNavigate(ex.kind === 'Client PO / SOW' ? 'clients' : 'associates')}
+                          onClick={() =>
+                            onNavigate(
+                              ex.kind === 'Client PO / SOW' ? 'clients' : 'associates',
+                              ex.kind === 'Client PO / SOW' ? undefined : 'extensions'
+                            )
+                          }
                           className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 px-2 py-0.5 text-[10px] font-bold text-amber-300 cursor-pointer"
                         >
                           {ex.kind === 'Client PO / SOW' ? 'Client 360°' : 'Associate 360°'} <ArrowRight className="w-3 h-3" />
@@ -1115,10 +1120,10 @@ export const CommandCenterView: React.FC<{ dark: boolean; onNavigate?: (section:
                       {onNavigate && (
                         <button
                           type="button"
-                          onClick={() => onNavigate('compliance')}
+                          onClick={() => onNavigate('compliance', 'lwf_challans')}
                           className="inline-flex items-center gap-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 px-2 py-0.5 text-[10px] font-bold text-rose-400 cursor-pointer"
                         >
-                          Compliance Hub <ArrowRight className="w-3 h-3" />
+                          LWF &amp; Challans <ArrowRight className="w-3 h-3" />
                         </button>
                       )}
                     </div>
@@ -1306,7 +1311,7 @@ export const CommandCenterView: React.FC<{ dark: boolean; onNavigate?: (section:
                   <button
                     type="button"
                     onClick={() => setMarginView('margin_wip')}
-                    className={`rounded-md px-2 py-1 cursor-pointer ${
+                    className={`rounded-lg px-2 py-1 cursor-pointer ${
                       marginView === 'margin_wip' ? 'bg-emerald-600 text-white' : muted
                     }`}
                   >
@@ -1315,7 +1320,7 @@ export const CommandCenterView: React.FC<{ dark: boolean; onNavigate?: (section:
                   <button
                     type="button"
                     onClick={() => setMarginView('top_clients')}
-                    className={`rounded-md px-2 py-1 cursor-pointer ${
+                    className={`rounded-lg px-2 py-1 cursor-pointer ${
                       marginView === 'top_clients' ? 'bg-indigo-600 text-white' : muted
                     }`}
                   >
@@ -1591,9 +1596,9 @@ export const CommandCenterView: React.FC<{ dark: boolean; onNavigate?: (section:
                         setFootprintDim(dKey);
                         setSelectedFootprintKey(null);
                       }}
-                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold cursor-pointer ${
+                      className={`rounded-lg px-2 py-0.5 text-[10px] font-bold cursor-pointer ${
                         footprintDim === dKey
-                          ? 'bg-cyan-600 text-white'
+                          ? 'bg-indigo-600 text-white'
                           : `border ${bdr} ${muted} hover:text-cyan-400`
                       }`}
                     >

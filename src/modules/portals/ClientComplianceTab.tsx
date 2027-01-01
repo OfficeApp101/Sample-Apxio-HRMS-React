@@ -322,7 +322,7 @@ export const ClientComplianceTab: React.FC<ClientComplianceTabProps> = ({
                     );
                     toast('FY Compliance Pack Downloaded', `${selectedFy}: ${fyFiledCompliance.length} challans & ${fyLockedCycles.length} locked month(s).`);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 disabled:cursor-not-allowed px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" /> Download {selectedFy} Pack (.zip)
                 </button>

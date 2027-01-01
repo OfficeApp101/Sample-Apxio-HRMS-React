@@ -220,7 +220,7 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
             type="button"
             onClick={() => setHubTab('master_rules')}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
-              hubTab === 'master_rules' ? 'bg-violet-600 text-white shadow' : muted
+              hubTab === 'master_rules' ? 'bg-indigo-600 text-white shadow' : muted
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" /> 2. Master Rules
@@ -247,7 +247,7 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
             type="button"
             onClick={() => setHubTab('migration')}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
-              hubTab === 'migration' ? 'bg-cyan-600 text-white shadow' : muted
+              hubTab === 'migration' ? 'bg-indigo-600 text-white shadow' : muted
             }`}
           >
             <Database className="w-3.5 h-3.5" /> 5. Data Vault &amp; Parity

@@ -6,7 +6,6 @@
 //   • Daily Log View (Long — 1 row / person / day, IN/OUT/Hours/OT/Status/Payroll Status)
 //   • Multi-Sheet Excel (.xlsx) workbook generator (zero external dependencies)
 // ============================================================================
-
 import type {
   Associate,
   ClientAccount,
@@ -24,7 +23,6 @@ import { colIndexToLetter } from './excelWorkbook.engine';
 import { csvQuote } from './formatters';
 import type { BankReverseFeedRow } from './misReports.engine';
 import { buildZipUint8Array } from './zipUtils';
-
 export type PayrollProcessingStatus =
   | 'Not Started'
   | 'Draft'
@@ -35,9 +33,7 @@ export type PayrollProcessingStatus =
   | 'Paid'
   | 'F&F Hold'
   | 'Excluded';
-
 export type AllStaffWorkforceType = 'Associate' | 'Core Team';
-
 export interface DailyPunchDetail {
   dateIso: string;
   dayNum: number;
@@ -51,7 +47,6 @@ export interface DailyPunchDetail {
   note: string;
   isRegularized: boolean;
 }
-
 export interface AllStaffAttendanceRecord {
   id: string;
   empCode: string;
@@ -80,7 +75,6 @@ export interface AllStaffAttendanceRecord {
   bankUtrStatus: string;
   daily: DailyPunchDetail[];
 }
-
 const xmlEsc = (val: string | number | boolean | null | undefined): string =>
   String(val ?? '')
     .replace(/&/g, '&amp;')
@@ -88,29 +82,24 @@ const xmlEsc = (val: string | number | boolean | null | undefined): string =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;');
-
 const sanitizeSheetName = (raw: string, idx: number): string => {
   const cleaned = raw.replace(/[\\/?*[\]:]/g, '_').trim().slice(0, 31);
   return cleaned || `Sheet_${idx + 1}`;
 };
-
 const safeSpreadsheetCell = (val: string | number | boolean | null | undefined): string | number => {
   if (typeof val === 'number' && Number.isFinite(val)) return val;
   const s = String(val ?? '');
   if (/^[=+\-@\t\r]/.test(s)) return `'${s}`;
   return s;
 };
-
 export interface MultiSheetInput {
   name: string;
   headers: string[];
   rows: Array<Array<string | number | boolean | null | undefined>>;
 }
-
 /** Pure-TS Multi-Sheet Excel (.xlsx) generator with styled header row and formula-injection protection */
 export const buildMultiSheetXlsxBytes = (sheets: MultiSheetInput[]): Uint8Array => {
   const safeSheets = sheets.length > 0 ? sheets : [{ name: 'Data', headers: ['Empty'], rows: [] }];
-
   const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <fonts count="2">
@@ -129,12 +118,10 @@ export const buildMultiSheetXlsxBytes = (sheets: MultiSheetInput[]): Uint8Array 
     <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
   </cellXfs>
 </styleSheet>`;
-
   const sheetFiles: Array<{ name: string; content: string }> = [];
   const wbSheetsXml: string[] = [];
   const wbRelsXml: string[] = [];
   const contentOverrides: string[] = [];
-
   safeSheets.forEach((sh, idx) => {
     const sIdx = idx + 1;
     const sName = sanitizeSheetName(sh.name, idx);
@@ -145,7 +132,6 @@ export const buildMultiSheetXlsxBytes = (sheets: MultiSheetInput[]): Uint8Array 
     contentOverrides.push(
       `<Override PartName="/xl/worksheets/sheet${sIdx}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
     );
-
     const rowXmlParts: string[] = [];
     const headerCells = sh.headers
       .map((h, ci) => {
@@ -154,7 +140,6 @@ export const buildMultiSheetXlsxBytes = (sheets: MultiSheetInput[]): Uint8Array 
       })
       .join('');
     rowXmlParts.push(`<row r="1">${headerCells}</row>`);
-
     sh.rows.forEach((r, ri) => {
       const rNum = ri + 2;
       const cells = r
@@ -171,41 +156,33 @@ export const buildMultiSheetXlsxBytes = (sheets: MultiSheetInput[]): Uint8Array 
         .join('');
       rowXmlParts.push(`<row r="${rNum}">${cells}</row>`);
     });
-
     const colsXml = sh.headers
       .map((_, ci) => `<col min="${ci + 1}" max="${ci + 1}" width="18" customWidth="1"/>`)
       .join('');
-
     const wsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
   <cols>${colsXml}</cols>
   <sheetData>${rowXmlParts.join('')}</sheetData>
 </worksheet>`;
-
     sheetFiles.push({ name: `xl/worksheets/sheet${sIdx}.xml`, content: wsXml });
   });
-
   const styleRelId = `rId${safeSheets.length + 1}`;
   wbRelsXml.push(
     `<Relationship Id="${styleRelId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`
   );
-
   const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheets>${wbSheetsXml.join('')}</sheets>
 </workbook>`;
-
   const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   ${wbRelsXml.join('')}
 </Relationships>`;
-
   const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
 </Relationships>`;
-
   const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -214,7 +191,6 @@ export const buildMultiSheetXlsxBytes = (sheets: MultiSheetInput[]): Uint8Array 
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
   ${contentOverrides.join('')}
 </Types>`;
-
   return buildZipUint8Array([
     { name: '[Content_Types].xml', content: contentTypesXml },
     { name: '_rels/.rels', content: rootRelsXml },
@@ -224,7 +200,6 @@ export const buildMultiSheetXlsxBytes = (sheets: MultiSheetInput[]): Uint8Array 
     ...sheetFiles,
   ]);
 };
-
 export const downloadMultiSheetXlsx = (filename: string, sheets: MultiSheetInput[]): void => {
   const bytes = buildMultiSheetXlsxBytes(sheets);
   const safeName = filename.endsWith('.xlsx') ? filename : `${filename}.xlsx`;
@@ -240,7 +215,6 @@ export const downloadMultiSheetXlsx = (filename: string, sheets: MultiSheetInput
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
-
 export const resolvePayrollProcessingStatus = (params: {
   member: Associate;
   payrollRow?: PayrollRow;
@@ -259,7 +233,6 @@ export const resolvePayrollProcessingStatus = (params: {
     bankFeedRow,
     pendingRegCount,
   } = params;
-
   if (member.status === 'Pre-Joining') {
     return { payrollStatus: 'Excluded', bankUtrStatus: 'Pre-Joining' };
   }
@@ -289,7 +262,6 @@ export const resolvePayrollProcessingStatus = (params: {
   }
   return { payrollStatus: 'Draft', bankUtrStatus: 'Not Dispatched' };
 };
-
 export const buildAllStaffAttendanceRecords = (params: {
   cycle: PayrollCycle;
   associates: Associate[];
@@ -322,14 +294,12 @@ export const buildAllStaffAttendanceRecords = (params: {
     bankFeedRows,
     pendingRegCountByPersonId,
   } = params;
-
   const meta = getCycleMeta(cycle);
   const dates = getCycleDates(cycle, 1);
   const clientMap = new Map(clients.map((c) => [c.id, c]));
   const prMap = new Map<string, PayrollRow>();
   payrollRows.forEach((r) => prMap.set(r.associateId, r));
   corePayrollRows.forEach((r) => prMap.set(r.associateId, r));
-
   const fnfActiveSet = new Set(
     fnfs.filter((f) => f.status !== 'Settled').map((f) => f.associateId)
   );
@@ -338,13 +308,11 @@ export const buildAllStaffAttendanceRecords = (params: {
     if (row.matchedAssociateId) bankByAsc.set(row.matchedAssociateId, row);
     if (row.empCode) bankByAsc.set(row.empCode.toLowerCase(), row);
   });
-
   const buildOne = (member: Associate, wfType: AllStaffWorkforceType): AllStaffAttendanceRecord => {
     const grid: Record<string, DailyAttendanceEntry> =
       wfType === 'Associate'
         ? dailyAttendanceMap[cycle]?.[member.id] ?? {}
         : coreDailyAttendanceMap[cycle]?.[member.id] ?? {};
-
     let presentDays = 0;
     let halfDays = 0;
     let weeklyOffDays = 0;
@@ -352,32 +320,27 @@ export const buildAllStaffAttendanceRecords = (params: {
     let leaveDays = 0;
     let totalWorkedMins = 0;
     let totalOtHours = 0;
-
     const daily: DailyPunchDetail[] = dates.map((iso, i) => {
       const e = grid[iso];
       const d = new Date(`${iso}T00:00:00`);
       const isSun = d.getDay() === 0;
       const st = e?.status ?? (isSun ? 'WO' : member.status === 'Pre-Joining' ? 'A' : 'P');
-      const workedMins =
-        e?.workedMinutes ??
-        (st === 'P' || st === 'OT' ? 480 : st === 'HD' ? 240 : 0);
+      const hasRealPunch = Boolean(e?.punchInTime || e?.punchOutTime || (e?.workedMinutes ?? 0) > 0);
+      const workedMins = hasRealPunch ? Math.max(0, Number(e?.workedMinutes ?? 0)) : 0;
       const otHrs = Number(e?.otHours ?? 0);
-
       if (st === 'P' || st === 'OT') presentDays += 1;
       else if (st === 'HD') halfDays += 1;
       else if (st === 'WO') weeklyOffDays += 1;
       else if (st === 'H') holidayDays += 1;
       else if (st === 'L') leaveDays += 1;
-
       totalWorkedMins += workedMins;
       totalOtHours += otHrs;
-
       return {
         dateIso: iso,
         dayNum: i + 1,
         status: st,
-        punchIn: e?.punchInTime || (st === 'P' || st === 'OT' ? '09:30' : st === 'HD' ? '09:30' : '—'),
-        punchOut: e?.punchOutTime || (st === 'P' || st === 'OT' ? '18:30' : st === 'HD' ? '13:30' : '—'),
+        punchIn: e?.punchInTime || '—',
+        punchOut: e?.punchOutTime || '—',
         workedHours: Number((workedMins / 60).toFixed(2)),
         otHours: otHrs,
         shift: e?.shiftType || 'Day',
@@ -386,12 +349,10 @@ export const buildAllStaffAttendanceRecords = (params: {
         isRegularized: Boolean(e?.note && /regularized/i.test(e.note)),
       };
     });
-
     const pr = prMap.get(member.id);
     const paidDays = pr ? pr.payableDays : Math.min(meta.daysInMonth, presentDays + halfDays * 0.5 + weeklyOffDays + holidayDays + leaveDays);
     const lopDays = Math.max(0, Number((meta.daysInMonth - paidDays).toFixed(2)));
     const pendingRegCount = pendingRegCountByPersonId.get(member.id) ?? 0;
-
     const bankFeedRow = bankByAsc.get(member.id) ?? (member.empCode ? bankByAsc.get(member.empCode.toLowerCase()) : undefined);
     const { payrollStatus, bankUtrStatus } = resolvePayrollProcessingStatus({
       member,
@@ -402,9 +363,7 @@ export const buildAllStaffAttendanceRecords = (params: {
       bankFeedRow,
       pendingRegCount,
     });
-
     const clientName = clientMap.get(member.clientId)?.name || member.clientName || 'Internal HQ';
-
     return {
       id: member.id,
       empCode: member.empCode || member.applicationRef || member.id,
@@ -434,13 +393,11 @@ export const buildAllStaffAttendanceRecords = (params: {
       daily,
     };
   };
-
   return [
     ...associates.map((a) => buildOne(a, 'Associate')),
     ...coreStaff.map((s) => buildOne(s, 'Core Team')),
   ];
 };
-
 export const buildAllStaffWideSheet = (
   records: AllStaffAttendanceRecord[],
   cycle: PayrollCycle
@@ -471,7 +428,6 @@ export const buildAllStaffWideSheet = (
     'PayrollProcessingStatus',
     'BankUtrStatus',
   ];
-
   const rows = records.map((r) => {
     const dayCells = Array.from({ length: daysCount }, (_, idx) => {
       const d = r.daily[idx];
@@ -505,10 +461,8 @@ export const buildAllStaffWideSheet = (
       r.bankUtrStatus,
     ];
   });
-
   return { name: 'Monthly_Grid', headers, rows };
 };
-
 export const buildAllStaffDailyLogSheet = (
   records: AllStaffAttendanceRecord[]
 ): MultiSheetInput => {
@@ -533,7 +487,6 @@ export const buildAllStaffDailyLogSheet = (
     'PayrollProcessingStatus',
     'BankUtrStatus',
   ];
-
   const rows: Array<Array<string | number>> = [];
   records.forEach((r) => {
     r.daily.forEach((d) => {
@@ -560,10 +513,8 @@ export const buildAllStaffDailyLogSheet = (
       ]);
     });
   });
-
   return { name: 'Daily_Punch_Log', headers, rows };
 };
-
 export const sheetToCsvString = (sheet: MultiSheetInput): string => {
   const lines = [
     sheet.headers.map(csvQuote).join(','),

@@ -11,6 +11,7 @@ import type { AgencyProfile, ClientInvoice } from '../../types/hrms.types';
 import {
   buildNetPaySheetCsv,
   buildNetPaySheetPrintHtml,
+  downloadNetPaySheetXlsx,
   type NetPayReviewSheet,
 } from '../../engine/netPaySheet.engine';
 import { downloadFile, inr } from '../../engine/formatters';
@@ -56,6 +57,10 @@ export const NetPaySheetReviewModal: React.FC<NetPaySheetReviewModalProps> = ({
       : sType === 'F&F'
       ? 'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/40'
       : 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40';
+
+  const handleExportExcel = (): void => {
+    downloadNetPaySheetXlsx(sheet, showMargins);
+  };
 
   const handleExportCsv = (): void => {
     const res = buildNetPaySheetCsv(sheet, showMargins);
@@ -115,10 +120,17 @@ export const NetPaySheetReviewModal: React.FC<NetPaySheetReviewModalProps> = ({
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
+              onClick={handleExportExcel}
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-[11px] font-bold text-white shadow cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" /> Export Excel (.xlsx)
+            </button>
+            <button
+              type="button"
               onClick={handleExportCsv}
               className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold cursor-pointer ${bdr}`}
             >
-              <Download className="w-3.5 h-3.5 text-emerald-400" /> Export CSV
+              <Download className="w-3.5 h-3.5 text-emerald-400" /> CSV
             </button>
             <button
               type="button"

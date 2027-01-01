@@ -7,7 +7,7 @@ import {
   RotateCcw,
   Trash2,
 } from 'lucide-react';
-import type { Associate, AssociateLeaveRecord, IndianState } from '../../types/hrms.types';
+import type { Associate, AssociateLeaveRecord, FormXxYearOverride, IndianState } from '../../types/hrms.types';
 import { STATES, getDynamicYearRange, parseCycle } from '../../config/statutory.config';
 import {
   WEEKDAY_NAMES,
@@ -18,21 +18,29 @@ import {
 } from '../../engine/attendanceAndLeave.engine';
 import {
   countRefusedLeaveDaysForAssociate,
+  useDailyAttendance,
   useHolidayConfig,
 } from '../../services/attendance.store';
+import { storageRepo } from '../../services/storageRepository';
 import { downloadFile, inr } from '../../engine/formatters';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { NumberInput } from '../../components/ui/NumberInput';
 
-interface ManualOshInputs {
-  daysWorked: number;
-  eligibilityOnlyDays: number;
-  openingNormal: number;
-  refusedDays: number;
-  availedInYear: number;
-  isAdolescent: boolean;
-}
+type ManualOshInputs = FormXxYearOverride;
+
+const FORM_XX_STORAGE_KEY = 'apxio_form_xx_overrides_v1';
+
+const loadPersistedFormXxOverrides = (): Record<string, Record<string, ManualOshInputs>> => {
+  try {
+    const raw = storageRepo.getItem(FORM_XX_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, Record<string, ManualOshInputs>>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+};
 
 export const LeaveWithWagesPanel: React.FC<{
   dark: boolean;
@@ -56,11 +64,16 @@ export const LeaveWithWagesPanel: React.FC<{
     removeHoliday,
     resetDefaultHolidays,
   } = useHolidayConfig();
+  const { attendanceMap } = useDailyAttendance();
   const { card, bdr, muted, inp } = getThemeClasses(dark);
 
   const [calYear, setCalYear] = useState<number>(() => parseCycle(activeCycle).year || 2026);
   const [subTab, setSubTab] = useState<'formxx' | 'holidays'>('formxx');
-  const [overrides, setOverrides] = useState<Record<string, Partial<ManualOshInputs>>>({});
+  const [overridesByYear, setOverridesByYear] = useState<
+    Record<string, Record<string, ManualOshInputs>>
+  >(loadPersistedFormXxOverrides);
+  const yearKey = String(calYear);
+  const overrides = overridesByYear[yearKey] ?? {};
   const [confirmDelHolId, setConfirmDelHolId] = useState<string | null>(null);
   const [newHol, setNewHol] = useState<{
     date: string;
@@ -89,7 +102,19 @@ export const LeaveWithWagesPanel: React.FC<{
       const ov = overrides[a.id] ?? {};
       const autoRefused = countRefusedLeaveDaysForAssociate(a.id, calYear);
       const lvUsed = leavesMap[a.id]?.elUsed ?? 0;
-      const defaultDaysWorked =
+      let recordedDaysWorked = 0;
+      const yearPrefix = `${calYear}-`;
+      Object.values(attendanceMap).forEach((byAsc) => {
+        const grid = byAsc?.[a.id];
+        if (!grid) return;
+        Object.entries(grid).forEach(([dateIso, entry]) => {
+          if (!dateIso.startsWith(yearPrefix) || !entry) return;
+          if (entry.status === 'P') recordedDaysWorked += 1;
+          else if (entry.status === 'HD') recordedDaysWorked += 0.5;
+        });
+      });
+
+      const heuristicDaysWorked =
         a.joiningDate && a.joiningDate > `${calYear}-01-01`
           ? Math.max(
               0,
@@ -103,6 +128,8 @@ export const LeaveWithWagesPanel: React.FC<{
               )
             )
           : 260;
+      const defaultDaysWorked =
+        recordedDaysWorked > 0 ? Math.round(recordedDaysWorked) : heuristicDaysWorked;
 
       const input = {
         associateId: a.id,
@@ -122,7 +149,7 @@ export const LeaveWithWagesPanel: React.FC<{
       };
       return { asc: a, input, result: computeOshLeaveWithWages(input) };
     });
-  }, [scopedAssociates, overrides, leavesMap, calYear]);
+  }, [scopedAssociates, overrides, leavesMap, attendanceMap, calYear]);
 
   const totals = useMemo(
     () =>
@@ -140,10 +167,22 @@ export const LeaveWithWagesPanel: React.FC<{
   );
 
   const setField = (ascId: string, patch: Partial<ManualOshInputs>): void => {
-    setOverrides((prev) => ({
-      ...prev,
-      [ascId]: { ...(prev[ascId] ?? {}), ...patch },
-    }));
+    setOverridesByYear((prev) => {
+      const yearMap = prev[yearKey] ?? {};
+      const next: Record<string, Record<string, ManualOshInputs>> = {
+        ...prev,
+        [yearKey]: {
+          ...yearMap,
+          [ascId]: { ...(yearMap[ascId] ?? {}), ...patch },
+        },
+      };
+      try {
+        storageRepo.setItem(FORM_XX_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota issues
+      }
+      return next;
+    });
   };
 
   const activeAgency = getClientBillingOffice(clientFilter !== 'ALL' ? clientFilter : undefined);
@@ -166,7 +205,7 @@ export const LeaveWithWagesPanel: React.FC<{
             type="button"
             onClick={() => setSubTab('holidays')}
             className={`rounded-lg px-3 py-1.5 font-bold cursor-pointer ${
-              subTab === 'holidays' ? 'bg-cyan-600 text-white' : muted
+              subTab === 'holidays' ? 'bg-indigo-600 text-white' : muted
             }`}
           >
             Holidays, Weekly Off &amp; Shifts ({holidayConfig.holidays.length})
@@ -502,7 +541,7 @@ export const LeaveWithWagesPanel: React.FC<{
             </div>
             <button
               type="submit"
-              className="inline-flex items-center gap-1 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-4 py-2 font-bold text-white cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 font-bold text-white cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Add Holiday
             </button>
@@ -566,4 +605,3 @@ export const LeaveWithWagesPanel: React.FC<{
     </div>
   );
 };
-

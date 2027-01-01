@@ -69,6 +69,7 @@ export const resolveStateTaxMeta = (stateOrGstin?: string): StateTaxMeta => {
 export const resolveStateAlpha2 = (stateOrGstin?: string): string =>
   resolveStateTaxMeta(stateOrGstin).alpha2;
 
+import { buildInvoiceFilename, buildNoteFilename } from './fileNaming';
 export { amountInIndianWords } from './formatters';
 
 const escHtml = (v?: string | number): string =>
@@ -243,11 +244,13 @@ const extractAgencyExtras = (agency: AgencyProfile) => {
 /** Tight, single-page A4 print styles (zero Page-2 footer spillover) */
 const SHARED_STYLES = `
   @page { size: A4; margin: 9mm; }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; }
+  html, body { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   body { font-family: 'Segoe UI', -apple-system, Arial, sans-serif; color: #0f172a; margin: 0; padding: 10px; background: #fff; font-size: 10.5px; line-height: 1.34; position: relative; }
-  .wm { position: fixed; top: 44%; left: 50%; transform: translate(-50%, -50%) rotate(-30deg); font-size: 48px; font-weight: 900; color: rgba(217, 119, 6, 0.10); letter-spacing: 6px; pointer-events: none; z-index: 0; white-space: nowrap; }
-  .wrap { position: relative; z-index: 1; max-width: 780px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; page-break-inside: avoid; }
-  .topbar { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #fff; padding: 12px 16px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .wm { position: fixed; top: 48%; left: 50%; transform: translate(-50%, -50%) rotate(-30deg); font-size: 46px; font-weight: 900; color: rgba(217, 119, 6, 0.08); letter-spacing: 6px; pointer-events: none; z-index: 0; white-space: nowrap; }
+  .wrap { position: relative; z-index: 1; max-width: 780px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff; page-break-inside: avoid; }
+  .topbar { background: #0f172a !important; background-image: linear-gradient(135deg, #0f172a 0%, #1e293b 100%) !important; color: #ffffff !important; padding: 12px 16px; display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
+  .topbar-right { text-align: right; flex-shrink: 0; white-space: nowrap; }
   .copy-tag { font-size: 9px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: #cbd5e1; margin-top: 2px; }
   .doc-badge { display: inline-block; padding: 2.5px 9px; border-radius: 999px; font-size: 9.5px; font-weight: 800; letter-spacing: 0.5px; }
   .content { padding: 12px 16px; }
@@ -277,7 +280,18 @@ const SHARED_STYLES = `
   .no-print-bar { max-width: 780px; margin: 0 auto 10px; display: flex; justify-content: flex-end; gap: 8px; }
   .no-print-btn { background: #4f46e5; color: #fff; border: 0; border-radius: 6px; padding: 6px 14px; font-weight: 700; font-size: 11px; cursor: pointer; }
   .no-print-btn.sec { background: #334155; }
-  @media print { .no-print-bar { display: none !important; } body { padding: 0; } }
+  @media print {
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; }
+    .no-print-bar { display: none !important; }
+    body { padding: 0; background: #fff !important; }
+    .wrap { max-width: 100%; margin: 0; box-shadow: none; }
+    .topbar { background: #0f172a !important; background-image: linear-gradient(135deg, #0f172a 0%, #1e293b 100%) !important; color: #ffffff !important; }
+    th { background: #1e293b !important; color: #ffffff !important; }
+    .meta-strip, .box, .foot-note { background: #f8fafc !important; }
+    .words-box { background: #f1f5f9 !important; }
+    .irn-box { background: #ecfdf5 !important; }
+    .draft-box { background: #fffbeb !important; }
+  }
 `;
 
 export const buildEnterpriseInvoicePdfHtml = (params: {
@@ -332,7 +346,7 @@ export const buildEnterpriseInvoicePdfHtml = (params: {
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>${escHtml(inv.invoiceNo)} — ${escHtml(docTitle)}</title>
+<title>${escHtml(buildInvoiceFilename({ invoiceNo: inv.invoiceNo, category: inv.category, billingMonth: inv.billingMonth, isFinalIrn }))}</title>
 <style>${SHARED_STYLES}</style>
 </head>
 <body>
@@ -353,11 +367,11 @@ ${isFinalIrn ? '' : '<div class="wm">DRAFT / PROFORMA</div>'}
       <div style="font-size:9.3px;color:#94a3b8;margin-top:1.5px;">${escHtml(sup.address)}</div>
       ${sup.statStrip ? `<div style="font-size:8.4px;color:#cbd5e1;margin-top:1.5px;">${escHtml(sup.statStrip)}</div>` : ''}
     </div>
-    <div style="text-align:right;">
+    <div class="topbar-right">
       <div class="doc-badge" style="${badgeStyle}">${escHtml(docTitle)}</div>
       <div class="copy-tag">${isFinalIrn ? 'Original For Recipient' : 'Draft Verification Copy'}</div>
-      <div class="mono" style="font-size:13px;font-weight:900;margin-top:4px;">${escHtml(inv.invoiceNo)}</div>
-      <div style="font-size:9.5px;color:#cbd5e1;">Date: ${escHtml(inv.issueDate)} &nbsp;|&nbsp; Due: ${escHtml(inv.dueDate)}</div>
+      <div class="mono" style="font-size:13px;font-weight:900;margin-top:4px;color:#fff;">${escHtml(inv.invoiceNo)}</div>
+      <div style="font-size:9.2px;color:#cbd5e1;white-space:nowrap;">Date: ${escHtml(inv.issueDate)} &nbsp;|&nbsp; Due: ${escHtml(inv.dueDate)}</div>
     </div>
   </div>
 
@@ -616,7 +630,7 @@ export const buildEnterpriseCreditDebitNotePdfHtml = (params: {
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>${escHtml(note.noteNo)} — ${escHtml(docTitle)}</title>
+<title>${escHtml(buildNoteFilename({ noteNo: note.noteNo, type: note.type, dateOrMonth: note.issueDate }))}</title>
 <style>${SHARED_STYLES}</style>
 </head>
 <body>
@@ -637,11 +651,11 @@ ${isIrn ? '' : '<div class="wm">DRAFT</div>'}
       <div style="font-size:9.3px;color:#94a3b8;margin-top:1.5px;">${escHtml(sup.address)}</div>
       ${sup.statStrip ? `<div style="font-size:8.4px;color:#cbd5e1;margin-top:1.5px;">${escHtml(sup.statStrip)}</div>` : ''}
     </div>
-    <div style="text-align:right;">
+    <div class="topbar-right">
       <div class="doc-badge" style="background:${isCredit ? '#e11d48' : '#0891b2'};color:#fff;">${escHtml(docTitle)}</div>
       <div class="copy-tag">${isIrn ? 'Original For Recipient' : 'Draft Verification Copy'}</div>
-      <div class="mono" style="font-size:13px;font-weight:900;margin-top:4px;">${escHtml(note.noteNo)}</div>
-      <div style="font-size:9.5px;color:#cbd5e1;">Note Date: ${escHtml(note.issueDate)}</div>
+      <div class="mono" style="font-size:13px;font-weight:900;margin-top:4px;color:#fff;">${escHtml(note.noteNo)}</div>
+      <div style="font-size:9.2px;color:#cbd5e1;white-space:nowrap;">Note Date: ${escHtml(note.issueDate)}</div>
     </div>
   </div>
 

@@ -30,7 +30,6 @@ import {
 import { AUX_UPDATED_EVENT } from '../../services/auxiliaryStore';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { Modal } from '../ui/Modal';
-
 export interface DocumentVaultPanelProps {
   dark: boolean;
   member: Associate;
@@ -45,7 +44,6 @@ export interface DocumentVaultPanelProps {
   /** Client / Employer label for escalation flags */
   clientLabel?: string;
 }
-
 const KYC_CHECKLIST_ITEMS: Array<{
   key: keyof DocChecklist;
   label: string;
@@ -57,7 +55,6 @@ const KYC_CHECKLIST_ITEMS: Array<{
   { key: 'educationCert', label: 'Education / Relieving Certificates', vaultKey: 'educationCert' },
   { key: 'bgvCleared', label: 'Background Verification (BGV) Cleared' },
 ];
-
 export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
   dark,
   member,
@@ -71,7 +68,6 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
   const { activeUser, logAudit, raiseFlag, toast } = useWorkspace();
   const { card, bdr, muted, inp } = getThemeClasses(dark);
   const isSuperAdmin = activeUser.role === 'Super Admin';
-
   const [vaultDocs, setVaultDocs] = useState<VaultDocumentMeta[]>([]);
   const [vaultRejections, setVaultRejections] = useState<Record<string, VaultRejectionNotice>>({});
   const [otherDocName, setOtherDocName] = useState('');
@@ -81,19 +77,16 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
     label: string;
     reason: string;
   } | null>(null);
-
   const refreshVault = useCallback((): void => {
     void listVaultDocuments(member.id).then(setVaultDocs);
     setVaultRejections(readVaultRejections(member.id));
   }, [member.id]);
-
   useEffect(() => {
     refreshVault();
     const onAux = (): void => refreshVault();
     window.addEventListener(AUX_UPDATED_EVENT, onAux);
     return () => window.removeEventListener(AUX_UPDATED_EVENT, onAux);
   }, [refreshVault]);
-
   const syncKycFlag = (docKey: VaultDocKey, checked: boolean): void => {
     if (
       docKey === 'panCard' ||
@@ -104,7 +97,6 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
       onSyncDocFlag(docKey, checked);
     }
   };
-
   const toggleChecklistItem = (key: keyof DocChecklist, label: string): void => {
     if (mode !== 'admin') return;
     if (!canApprove) {
@@ -118,7 +110,6 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
       `Marked ${scopeLabel} KYC checklist "${label}" as ${nextVal ? 'Completed' : 'Pending'} for ${member.fullName}`
     );
   };
-
   const handleUploadDoc = async (
     docKey: VaultDocKey,
     file: File | undefined,
@@ -140,7 +131,6 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
       toast('Upload Failed', err instanceof Error ? err.message : 'Could not store file.', 'warning');
     }
   };
-
   const handleDeleteDoc = async (docKey: VaultDocKey): Promise<void> => {
     await deleteVaultDocument(member.id, docKey);
     setVaultDocs((prev) => prev.filter((d) => d.docKey !== docKey));
@@ -151,7 +141,6 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
     );
     toast('Document Removed', 'File deleted from Document Vault.', 'warning');
   };
-
   const handleVerify = async (docKey: VaultDocKey, label: string): Promise<void> => {
     if (!isSuperAdmin) {
       toast('Super Admin Required', `Only Super Admin can mark ${scopeLabel} Vault documents as Verified.`, 'warning');
@@ -170,7 +159,6 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
     );
     toast('Document Verified & Locked', `${label} verified for ${member.fullName}.`);
   };
-
   const handleConfirmReject = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
     if (!rejectModal) return;
@@ -186,7 +174,7 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
     }
     const reason =
       rejectModal.reason.trim() || 'Rejected by HR Head / Super Admin — file deleted, please upload a clear copy';
-    await updateVaultDocumentStatus(member.id, rejectModal.docKey, 'Rejected', reason);
+    await updateVaultDocumentStatus(member.id, rejectModal.docKey, 'Rejected', reason, `${activeUser.fullName} (${activeUser.role})`);
     syncKycFlag(rejectModal.docKey, false);
     refreshVault();
     logAudit(
@@ -196,7 +184,6 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
     toast('Document Rejected & Deleted', `${rejectModal.label} deleted; member prompted to upload a fresh copy.`, 'warning');
     setRejectModal(null);
   };
-
   const handleFlagVerifiedChange = (label: string, fileName?: string): void => {
     const flg = raiseFlag({
       channel: 'Associate Ticket',
@@ -216,10 +203,8 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
     );
     toast('Change Request Raised', `Ticket ${flg.ticketNo} routed to HR Head to unlock "${label}".`);
   };
-
   const isAdvisorVault = scopeLabel === 'Advisor' || member.employmentClass === 'Consultant';
   const MAX_OTHER_DOCS = 2;
-
   const advisorCatalog: Array<{
     key: VaultDocKey;
     label: string;
@@ -246,7 +231,6 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
       customTitle: 'Signed Consultancy Agreement',
     },
   ];
-
   const activeCatalog: Array<{
     key: VaultDocKey;
     label: string;
@@ -264,7 +248,6 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
             ? 'Bank Proof'
             : item.label,
       }));
-
   const activeKeySet = new Set(activeCatalog.map((i) => i.key));
   const standardUploaded = activeCatalog.filter((item) =>
     hasVaultFile(vaultDocs.find((d) => d.docKey === item.key))
@@ -274,7 +257,6 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
     : vaultDocs.filter((d) => isOtherDocKey(d.docKey) && !activeKeySet.has(d.docKey));
   const otherLimitReached = otherDocs.length >= MAX_OTHER_DOCS;
   const checklistDoneCount = KYC_CHECKLIST_ITEMS.filter((i) => member.docs[i.key]).length;
-
   return (
     <div className={`rounded-2xl border p-5 space-y-4 ${card}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -293,7 +275,6 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
           {standardUploaded} / {activeCatalog.length} Standard{!isAdvisorVault ? ` • ${otherDocs.length}/${MAX_OTHER_DOCS} Other` : ''}
         </span>
       </div>
-
       {/* INTEGRATED KYC & BGV CHECKLIST (ASSOCIATES & CORE TEAM) */}
       {!isAdvisorVault && (
       <div className={`rounded-xl border p-3.5 space-y-2.5 text-xs ${bdr} ${dark ? 'bg-slate-950/40' : 'bg-slate-50/70'}`}>
@@ -357,9 +338,7 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
           })}
         </div>
       </div>
-
       )}
-
       {/* Standard Catalog (Role-Scoped: Associates/Core Team vs. Advisors) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         {activeCatalog.map((item) => {
@@ -368,7 +347,6 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
           const hasFile = hasVaultFile(existing);
           const isVerified = existing?.status === 'Verified' && hasFile;
           const isRejected = !hasFile && Boolean(rejNotice);
-
           return (
             <div key={item.key} className={`rounded-xl border p-3.5 space-y-2.5 text-xs ${bdr}`}>
               <div className="flex items-start justify-between gap-2">
@@ -401,14 +379,12 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
                   </span>
                 )}
               </div>
-
               {isRejected && (
                 <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[10px] text-rose-200">
                   <strong>Rejected by HR (Archived v{rejNotice?.rejectedHistory?.length ?? 1}):</strong>{' '}
                   {rejNotice?.reason || 'Please upload a clear, valid copy.'}
                 </div>
               )}
-
               {hasFile && existing && (
                 <div className={`rounded-lg border px-2.5 py-1.5 flex items-center justify-between gap-2 ${bdr}`}>
                   <div className="min-w-0">
@@ -483,7 +459,6 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
                   </div>
                 </div>
               )}
-
               {isVerified && mode === 'ess' ? (
                 <div className="w-full rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] font-bold text-emerald-300">
                   <span className="inline-flex items-center gap-1">
@@ -492,7 +467,7 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => handleFlagVerifiedChange(item.label, existing?.fileName)}
-                    className="inline-flex items-center gap-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 px-2 py-0.5 text-[10px] font-bold text-amber-300 cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 px-2 py-0.5 text-[10px] font-bold text-amber-300 cursor-pointer"
                     title="Verified documents cannot be deleted — raise a ticket to HR Head for changes"
                   >
                     <Flag className="w-3 h-3" /> Flag for Change
@@ -534,7 +509,6 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
           );
         })}
       </div>
-
       {/* OTHER DOCUMENTS (ASSOCIATES & CORE TEAM — MAX 2 DOCUMENTS) */}
       {!isAdvisorVault && (
       <div className={`rounded-xl border p-4 space-y-3 text-xs ${bdr}`}>
@@ -591,7 +565,6 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
             />
           </label>
         </div>
-
         {otherDocs.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
             {otherDocs.map((doc) => {
@@ -700,9 +673,7 @@ export const DocumentVaultPanel: React.FC<DocumentVaultPanelProps> = ({
           </div>
         )}
       </div>
-
       )}
-
       {/* Reject Document Reason Modal */}
       {rejectModal && (
         <Modal

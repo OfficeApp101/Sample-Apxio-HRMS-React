@@ -719,7 +719,7 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
               downloadFile(csv.filename, csv.content, 'text/csv');
               toast('Payout Exported', `${payoutPreviews.length} advisor row(s) exported for Form 26Q / 16A.`);
             }}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" /> Export Payout (.csv)
           </button>
@@ -752,7 +752,7 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
             type="button"
             onClick={() => setTab(k)}
             className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
-              tab === k ? 'bg-cyan-600 text-white shadow' : `${muted} hover:text-cyan-400`
+              tab === k ? 'bg-indigo-600 text-white shadow' : `${muted} hover:text-cyan-400`
             }`}
           >
             {lbl}
@@ -994,7 +994,7 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   });
                   setReimbModalOpen(true);
                 }}
-                className="inline-flex items-center gap-1 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-3 py-1.5 font-bold text-white cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 font-bold text-white cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" /> Add Claim
               </button>
@@ -1017,7 +1017,7 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   toast('Bulk Approved', `Approved selected reimbursement claim(s).`);
                   setSelReimbIds([]);
                 }}
-                className="rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 px-3 py-1.5 font-bold text-white cursor-pointer"
+                className="rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 px-3 py-1.5 font-bold text-white cursor-pointer"
               >
                 Approve ({selReimbIds.length})
               </button>
@@ -1125,7 +1125,7 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
                                   ),
                                 }))
                               }
-                              className="rounded-lg bg-cyan-600 hover:bg-cyan-500 px-2 py-1 text-[10px] font-bold text-white cursor-pointer"
+                              className="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-2 py-1 text-[10px] font-bold text-white cursor-pointer"
                             >
                               Approve
                             </button>
@@ -1194,7 +1194,7 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     toast('Bulk Approved', `Approved selected advisor invoice(s).`);
                     setSelInvIds([]);
                   }}
-                  className="rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 px-3 py-1.5 font-bold text-white cursor-pointer"
+                  className="rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 px-3 py-1.5 font-bold text-white cursor-pointer"
                 >
                   Bulk Approve ({selInvIds.length})
                 </button>
@@ -1304,7 +1304,7 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
                               type="button"
                               disabled={!canApproveAdvisor}
                               onClick={() => updateBundle((p) => ({ ...p, invoices: p.invoices.map((x) => x.id === inv.id ? { ...x, status: 'Approved' } : x) }))}
-                              className="rounded-lg bg-cyan-600 disabled:opacity-40 px-2.5 py-1 text-[10px] font-bold text-white cursor-pointer"
+                              className="rounded-lg bg-indigo-600 disabled:opacity-40 px-2.5 py-1 text-[10px] font-bold text-white cursor-pointer"
                             >
                               Approve
                             </button>
@@ -1507,7 +1507,7 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
             </div>
             <div className="flex justify-end gap-2 pt-2 border-t border-inherit">
               <button type="button" onClick={() => setModalOpen(false)} className={`rounded-xl border px-4 py-2 font-bold cursor-pointer ${bdr}`}>Cancel</button>
-              <button type="submit" className="rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 px-5 py-2 font-bold text-white cursor-pointer">
+              <button type="submit" className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2 font-bold text-white cursor-pointer">
                 {editingId ? 'Save Advisor' : 'Add Advisor'}
               </button>
             </div>
@@ -1789,7 +1789,7 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
               <button type="button" onClick={() => setReimbModalOpen(false)} className={`rounded-xl border px-4 py-2 font-bold cursor-pointer ${bdr}`}>
                 Cancel
               </button>
-              <button type="submit" className="rounded-xl bg-cyan-600 hover:bg-cyan-500 px-4 py-2 font-bold text-white cursor-pointer">
+              <button type="submit" className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 font-bold text-white cursor-pointer">
                 Submit Claim
               </button>
             </div>
@@ -1799,4 +1799,3 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
     </div>
   );
 };
-
