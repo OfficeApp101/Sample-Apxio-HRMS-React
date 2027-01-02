@@ -1,0 +1,250 @@
+/* ============================================================================
+   Apxio HRMS — UI Pass 1: Synchronized Light & Dark Tokens + Auto-Responsive Fit
+   Zero behavior changes. Preserves Agency Sidebar & custom-branded print/PDFs.
+   ============================================================================ */
+
+/* 1. Semantic Design Tokens (Light Mode Default) */
+[data-theme='light'] {
+  --apx-bg-canvas: #f8fafc;
+  --apx-bg-surface: #ffffff;
+  --apx-bg-elevated: #ffffff;
+  --apx-bg-subtle: #f1f5f9;
+  --apx-border-hairline: #e2e8f0;
+  --apx-text-primary: #0f172a;
+  --apx-text-secondary: #475569;
+  --apx-brand-primary: #4f46e5;
+  --apx-row-hover: #f1f5f9;
+  --apx-status-success-fg: #047857;
+  --apx-status-warning-fg: #b45309;
+  --apx-status-danger-fg: #be123c;
+  --apx-status-info-fg: #0369a1;
+  --apx-print-surface: #ffffff;
+  color-scheme: light;
+}
+
+/* 2. Semantic Design Tokens (Dark Mode) */
+[data-theme='dark'] {
+  --apx-bg-canvas: #0b1120;
+  --apx-bg-surface: #111827;
+  --apx-bg-elevated: #1e293b;
+  --apx-bg-subtle: #172033;
+  --apx-border-hairline: #1f2937;
+  --apx-text-primary: #f8fafc;
+  --apx-text-secondary: #94a3b8;
+  --apx-brand-primary: #6366f1;
+  --apx-row-hover: rgba(30, 41, 59, 0.6);
+  --apx-status-success-fg: #34d399;
+  --apx-status-warning-fg: #fbbf24;
+  --apx-status-danger-fg: #fb7185;
+  --apx-status-info-fg: #38bdf8;
+  --apx-print-surface: #ffffff;
+  color-scheme: dark;
+}
+
+/* 3. Smooth Canvas & Tabular Currency Alignment Across All 5 Portals */
+[data-theme] {
+  background-color: var(--apx-bg-canvas);
+  color: var(--apx-text-primary);
+}
+
+[data-theme] .font-mono,
+[data-theme] td.text-right,
+[data-theme] th.text-right {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 4. Light-Mode Automatic Contrast Rescue (Fixes pale dark-only text & dark dividers) */
+[data-theme='light'] .text-slate-200,
+[data-theme='light'] .text-slate-300 {
+  color: #334155 !important;
+}
+
+[data-theme='light'] .text-amber-200,
+[data-theme='light'] .text-amber-300 {
+  color: #b45309 !important;
+}
+
+[data-theme='light'] .text-rose-200,
+[data-theme='light'] .text-rose-300 {
+  color: #be123c !important;
+}
+
+[data-theme='light'] .text-emerald-200,
+[data-theme='light'] .text-emerald-300 {
+  color: #047857 !important;
+}
+
+[data-theme='light'] .text-cyan-200,
+[data-theme='light'] .text-cyan-300 {
+  color: #0369a1 !important;
+}
+
+[data-theme='light'] .text-indigo-200,
+[data-theme='light'] .text-indigo-300 {
+  color: #4338ca !important;
+}
+
+[data-theme='light'] .text-violet-200,
+[data-theme='light'] .text-violet-300 {
+  color: #6d28d9 !important;
+}
+
+/* Fix hardcoded dark table row dividers & dark pill backgrounds in Light Mode */
+[data-theme='light'] .divide-slate-800\/40 > :not([hidden]) ~ :not([hidden]),
+[data-theme='light'] .divide-slate-800\/50 > :not([hidden]) ~ :not([hidden]),
+[data-theme='light'] .divide-slate-800\/60 > :not([hidden]) ~ :not([hidden]),
+[data-theme='light'] .divide-slate-800 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #e2e8f0 !important;
+}
+
+[data-theme='light'] .bg-slate-800\/70,
+[data-theme='light'] .bg-slate-800\/80,
+[data-theme='light'] .bg-slate-900\/70,
+[data-theme='light'] .bg-slate-900\/60 {
+  background-color: #f1f5f9 !important;
+  color: #0f172a;
+}
+
+/* 5. Accessible Keyboard Focus Rings & Subtle Scrollbars */
+[data-theme] button:focus-visible,
+[data-theme] input:focus-visible,
+[data-theme] select:focus-visible,
+[data-theme] textarea:focus-visible,
+[data-theme] a:focus-visible {
+  outline: 2px solid var(--apx-brand-primary);
+  outline-offset: 2px;
+}
+
+[data-theme] ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+[data-theme] ::-webkit-scrollbar-thumb {
+  background-color: var(--apx-border-hairline);
+  border-radius: 9999px;
+}
+
+/* 6. Auto-Responsive Device Alignment (Desktop vs. Laptop vs. Tablet vs. Mobile) */
+.apx-main-container {
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  transition: max-width 150ms ease, padding 150ms ease;
+}
+
+[data-device='mobile'] .apx-main-container,
+[data-view-mode='compact'] .apx-main-container {
+  max-width: 100%;
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+}
+
+[data-device='tablet'] .apx-main-container {
+  max-width: 100%;
+  padding-left: 1.25rem;
+  padding-right: 1.25rem;
+}
+
+[data-device='laptop'] .apx-main-container {
+  max-width: 1440px;
+}
+
+[data-device='desktop'] .apx-main-container {
+  max-width: 1600px;
+}
+
+[data-device='ultrawide'] .apx-main-container {
+  max-width: 1760px;
+}
+
+/* Force fluid full-width desktop layout when user explicitly picks Desktop View */
+[data-view-mode='desktop'] .apx-main-container {
+  max-width: 1680px;
+}
+
+/* Smooth horizontal touch-scroll for wide payroll / billing tables on smaller screens */
+[data-theme] .overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Compact Mode spacing tighten for smaller devices or high-density ops preference */
+[data-view-mode='compact'] table th,
+[data-view-mode='compact'] table td {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+/* 7. Custom-Branded Document & Print Surface Lock (Always Crisp White #FFFFFF) */
+.apx-print-locked,
+[data-print-surface='light'] {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  color-scheme: light !important;
+}
+
+@media print {
+  [data-theme] {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+  }
+}
+
+/* ============================================================================
+   UI Pass 3 — Table Density, Mobile Touch Ergonomics & WCAG 2.1 AA A11y Polish
+   ============================================================================ */
+
+.apx-skip-link {
+  position: fixed;
+  top: -48px;
+  left: 1rem;
+  z-index: 100;
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.75rem;
+  background-color: var(--apx-brand-primary);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  transition: top 120ms ease;
+}
+
+.apx-skip-link:focus {
+  top: 0.75rem;
+}
+
+[data-density='compact'] table th,
+[data-density='compact'] table td {
+  padding-top: 0.45rem !important;
+  padding-bottom: 0.45rem !important;
+  line-height: 1.25rem;
+}
+
+[data-density='comfortable'] table th,
+[data-density='comfortable'] table td {
+  padding-top: 0.72rem;
+  padding-bottom: 0.72rem;
+}
+
+@media (max-width: 767px) {
+  [data-theme] button,
+  [data-theme] select,
+  [data-theme] input[type='text'],
+  [data-theme] input[type='date'],
+  [data-theme] input[type='number'] {
+    min-height: 36px;
+  }
+
+  [data-theme] .overflow-x-auto {
+    background-image: linear-gradient(to right, transparent 92%, rgba(99, 102, 241, 0.08));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme] *,
+  [data-theme] *::before,
+  [data-theme] *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

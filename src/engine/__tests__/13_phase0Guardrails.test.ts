@@ -48,7 +48,7 @@ describe('13. Phase 0 Statutory Guardrails (Sec 18(3) 50% Cap, Opt-In LWW, 2-Rol
     expect(gate.warnings.some((w) => w.code === 'SEC18_DEDUCTION_CAP')).toBe(true);
   });
 
-  it('enforces Sec. 18(3) 50% cap on Track 1 earned exit-month wages in F&F settlements', () => {
+  it('does NOT apply the 50% monthly carry-forward cap to terminal F&F settlements', () => {
     const asc = makeTestAssociate({ vpfPercent: 40 });
     const fnf: FnfRecord = {
       id: 'fnf-p0-1',
@@ -78,8 +78,8 @@ describe('13. Phase 0 Statutory Guardrails (Sec 18(3) 50% Cap, Opt-In LWW, 2-Rol
       status: 'Draft',
     };
     const res = calcFnf(fnf, [asc]);
-    expect(res.track1NetWages).toBeGreaterThanOrEqual(Math.ceil(res.salary * 0.5));
-    expect(res.sec18MaxWageDeduction).toBe(Math.floor(res.salary * 0.5));
+    expect(res.sec18DeductionCapApplied).toBe(false);
+    expect(res.sec18ExcessRecoverableOutsideWages).toBe(0);
   });
 
   it('skips LWW provision unless lwwApplicable is explicitly checked true during onboarding', () => {

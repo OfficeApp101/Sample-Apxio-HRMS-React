@@ -1,7 +1,6 @@
 // ============================================================================
 // ApexWork — Joining Kit Forms, Editable Staffing Letters & Payslip Engine
 // ============================================================================
-
 import type {
   AgencyProfile,
   Associate,
@@ -17,16 +16,13 @@ import { AGENCY_PROFILE, CYCLE_META, DEFAULT_MIN_WAGES_TABLE, getEpfoCeiling, ge
 import { addMonths, getEsicLockLabel, inr, inrToWords, sumStructure } from './formatters';
 import { computePayroll } from './payroll.engine';
 import { normalizeInsuranceTagLabel, resolveAssociateLeaveBalances } from './leavePolicyLink.engine';
-
 export { inrToWords } from './formatters';
-
 const addCalendarDaysIso = (iso: string, daysToAdd: number): string => {
   const d = new Date(`${iso}T00:00:00`);
   if (Number.isNaN(d.getTime())) return iso;
   d.setDate(d.getDate() + daysToAdd);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-
 export const buildSalaryTableText = (
   asc: Associate,
   cycle: PayrollCycle,
@@ -52,7 +48,6 @@ export const buildSalaryTableText = (
   const totalCtc = gross + erStat + asc.insuranceMonthlyCost;
   const pad = (lbl: string, m: number): string =>
     `${lbl.padEnd(36, ' ')} | ${inr(m).padStart(12, ' ')} | ${inr(m * 12).padStart(14, ' ')}`;
-
   const lines = [
     `Component                            | Monthly (₹)  | Annual (₹)`,
     `-------------------------------------+--------------+---------------`,
@@ -83,10 +78,8 @@ export const buildSalaryTableText = (
     pad('EST. EMPLOYEE DEDUCTIONS (C)', pr.totalDeductions),
     pad('ESTIMATED NET TAKE-HOME (A - C)', pr.netTakeHome),
   ];
-
   return lines.join('\n');
 };
-
 export const renderAutoFilledLetter = (
   template: string,
   asc: Associate,
@@ -110,12 +103,10 @@ export const renderAutoFilledLetter = (
           )
           .join('\n')
       : '• To be updated by associate in Form 2';
-
   const displayId =
     asc.status === 'Pre-Joining' || !asc.empCode
       ? asc.applicationRef || 'PENDING-DAY1'
       : asc.empCode;
-
   const leavePol = cli?.leavePolicy;
   const days = CYCLE_META[cycle].daysInMonth;
   const fullPr = computePayroll(
@@ -210,7 +201,7 @@ export const renderAutoFilledLetter = (
     '{{BASIC}}': inr(fullStruct.basic),
     '{{HRA}}': inr(fullStruct.hra),
     '{{SPECIAL_ALLOWANCE}}': inr(fullStruct.specialAllowance),
-    '{{NOTICE_DAYS}}': '30',
+    '{{NOTICE_DAYS}}': String(Math.max(0, Math.round(asc.noticePeriodDays ?? 30))),
     '{{REVIEW_DAYS}}': '30',
     '{{WARNING_LEVEL}}': 'First Written Warning',
     '{{RESPONSE_DEADLINE}}': responseDeadline,
@@ -225,7 +216,6 @@ export const renderAutoFilledLetter = (
     '{{FIRST_SCN_DATE}}': addCalendarDaysIso(todayIso, -4),
     '{{CUSTOM_REMARK}}': 'As per operational and HR policy requirements.',
   };
-
   if (customOverrides) {
     Object.entries(customOverrides).forEach(([key, val]) => {
       const tok = key.startsWith('{{') ? key : `{{${key}}}`;
@@ -234,10 +224,8 @@ export const renderAutoFilledLetter = (
       }
     });
   }
-
   return Object.entries(replacements).reduce((acc, [k, v]) => acc.split(k).join(v), template);
 };
-
 export const buildJoiningKitDocument = (
   docKey: JoiningKitDocKey,
   asc: Associate,
@@ -259,7 +247,6 @@ export const buildJoiningKitDocument = (
           )
           .join('\n')
       : '  [No family nominees added yet — update Family & Nominee tab]';
-
   if (docKey === 'form2') {
     return [
       `EPF SCHEME, 2026 (PARAGRAPH 44) — EPFO E-NOMINATION RECORD & CHECKLIST`,
@@ -284,7 +271,6 @@ export const buildJoiningKitDocument = (
       `Associate Acknowledgement: ______________________   Date: ${today}`,
     ].join('\n');
   }
-
   if (docKey === 'form11') {
     return [
       `EPF JOINING PARTICULARS (PARA 25, EPF SCHEME 2026) & TAX DECLARATION (FORM 122 / 124)`,
@@ -311,7 +297,6 @@ export const buildJoiningKitDocument = (
       `Signature of Associate: ______________________   Date: ${today}`,
     ].join('\n');
   }
-
   if (docKey === 'formF') {
     return [
       `CODE ON SOCIAL SECURITY, 2020 (SEC 55) — FORM III GRATUITY NOMINATION`,
@@ -338,7 +323,6 @@ export const buildJoiningKitDocument = (
       `Employer Verification & Attestation (${agency.signatoryName}): ___________________`,
     ].join('\n');
   }
-
   if (docKey === 'esicForm1') {
     return [
       `ESIC (GENERAL) REGULATIONS, 2026 — FORM 1 (DECLARATION) & FORM 1C (NOMINATION)`,
@@ -361,7 +345,6 @@ export const buildJoiningKitDocument = (
       `Associate Signature: ______________________   Date: ${today}`,
     ].join('\n');
   }
-
   return [
     `${agency.tradeName.toUpperCase()} — DPDP PRIVACY NOTICE (SEC 7(i)), NDA, BGV & POSH`,
     `Aligned with Digital Personal Data Protection Act, 2023 & DPDP Rules, 2025 (Rule 3)`,
@@ -387,7 +370,6 @@ export const buildJoiningKitDocument = (
     `Signed by Associate: ______________________   Date: ${today}`,
   ].join('\n');
 };
-
 export const buildPayslipText = (
   asc: Associate,
   pr: PayrollRow,
@@ -408,7 +390,6 @@ export const buildPayslipText = (
   const clBal = lvSnap.clBal;
   const slBal = lvSnap.slBal;
   const elBal = lvSnap.elBal;
-
   return [
     `${agency.legalName.toUpperCase()} — PAYSLIP (${cycle})`,
     `====================================================================`,
@@ -423,4 +404,4 @@ export const buildPayslipText = (
     `NET TAKE-HOME PAY: ${inr(pr.netTakeHome)} ${pr.salaryHold ? `(ON HOLD — ${asc.salaryHoldReason})` : ''}`,
     `EMPLOYER CTC: ${inr(pr.totalEmployerCTC)} (ER EPF ${inr(pr.epfEmployer)} [EPS ${inr(pr.epsEmployer)} + Diff ${inr(pr.epfDiffEmployer)}] + EDLI ${inr(pr.edliAndAdmin)} + ER ESIC ${inr(pr.esicEmployer)} + ER LWF ₹${pr.lwfEmployer} + Insurance ${inr(pr.insuranceCost)})`,
   ].join('\n');
-};
+};

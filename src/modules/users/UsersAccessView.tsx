@@ -30,6 +30,7 @@ import { KpiCard } from '../../components/ui/KpiCard';
 import { Modal } from '../../components/ui/Modal';
 import { PageInfoPopover } from '../../components/ui/PageInfoPopover';
 import { StatusPill } from '../../components/ui/StatusPill';
+import { SavedFilterPresetsBar } from '../../components/shared/SavedFilterPresetsBar';
 export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const {
     users,
@@ -221,6 +222,21 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
         <KpiCard label="Suspended (Frozen)" value={`${suspendedCount}`} sub="Instant access kill-switch" accent="text-rose-400" cardCls={card} mutedCls={muted} />
         <KpiCard label="Archived (Handed Over)" value={`${archivedCount}`} sub="Audit trail 100% preserved" cardCls={card} mutedCls={muted} />
       </div>
+      <SavedFilterPresetsBar
+        dark={dark}
+        moduleKey="users_access"
+        currentFilters={{ search, roleFilter, statusFilter }}
+        defaultPresets={[
+          { id: 'def-active', name: 'Active Staff', filters: { search: '', roleFilter: 'ALL', statusFilter: 'Active' } },
+          { id: 'def-comp', name: 'Compliance & Auditors', filters: { search: '', roleFilter: 'Compliance Officer', statusFilter: 'Active' } },
+          { id: 'def-susp', name: 'Suspended', filters: { search: '', roleFilter: 'ALL', statusFilter: 'Suspended' } },
+        ]}
+        onApplyPreset={(f) => {
+          setSearch(f.search ?? '');
+          setRoleFilter((f.roleFilter as 'ALL' | UserRole) ?? 'ALL');
+          setStatusFilter((f.statusFilter as 'ALL' | UserAccount['status']) ?? 'ALL');
+        }}
+      />
       {/* Filters */}
       <div className={`flex flex-wrap items-center gap-3 rounded-2xl border p-3.5 ${card}`}>
         <div className="relative flex-1 min-w-[220px]">

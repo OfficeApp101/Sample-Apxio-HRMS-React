@@ -320,6 +320,10 @@ export interface ClientAccount {
   onboardingDate?: string;
   /** Attendance cut-off cycle start day (1 = 1st–End of Month, 16 = 16th–15th, 21 = 21st–20th, 26 = 26th–25th, or custom 1–28) */
   attendanceCycleStartDay?: number;
+  /** Toggle Daily Attendance Grid & ESS punching ON/OFF (default false — Bulk Upload / Monthly Summary mode; strictly controlled by Super Admin) */
+  dailyAttendanceEnabled?: boolean;
+  /** Kerala dual welfare fund selector: LWF Act 1975 (₹45 half-yearly) vs Shops & Commercial Est. WWF Peedika (₹50 monthly) vs Both */
+  keralaWelfareFundMode?: 'lwf_only' | 'wwf_shops_only' | 'both';
   /** Optional mapped Apxio billing office/branch ID (defaults to primary HQ office) */
   billingOfficeId?: string;
   /** Centralized HQ (all sites billed to HQ GSTIN/State) vs. Site-Wise Billing (billed to deployment site GSTIN/State) */
@@ -484,6 +488,8 @@ export interface Associate {
   pfMemberId?: string;
   /** Opt-in Leave With Wages (LWW) monthly provision tracking & billing (default false) */
   lwwApplicable?: boolean;
+  /** Contractual notice period in exact calendar days locked at onboarding (default 30) */
+  noticePeriodDays?: number;
   /** Workforce classification (defaults to 'External Associate' for backward compatibility) */
   employmentClass?: EmploymentClass;
   /** Consultant TDS u/s 194J rate % (default 10% for professional/technical services) */
@@ -718,7 +724,8 @@ export interface PayrollExceptionItem {
     | 'BELOW_MANDATORY_HRA'
     | 'NEGATIVE_MARGIN'
     | 'HIGH_VARIANCE'
-    | 'SEC18_DEDUCTION_CAP';
+    | 'SEC18_DEDUCTION_CAP'
+    | 'BANK_COOLDOWN_LOCK';
   message: string;
 }
 export interface AssociateLeaveRecord {

@@ -33,7 +33,7 @@ import {
 import { calculateCodeWages } from '../../engine/codeWages';
 import { buildSalaryComponentsForCodeWages } from '../../engine/leavePolicyLink.engine';
 import { computePayroll } from '../../engine/payroll.engine';
-import { solveSalaryCalculation } from '../../engine/salaryCalculator.engine';
+import { solveUnifiedSalaryBuilder } from '../../engine/salaryCalculator.engine';
 import {
   digitsOnly,
   validateBankAccount,
@@ -286,8 +286,7 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
   const ifscClean = (draft.ifscCode ?? '').trim().toUpperCase();
   const ifscCheck = ifscClean ? validateIfsc(ifscClean) : { valid: true };
   const applyCtcAutoBuilder = () => {
-    const safePct = Math.min(100, Math.max(51, Math.round(ctcBuilderPct) || 51));
-    const solved = solveSalaryCalculation({
+    const solved = solveUnifiedSalaryBuilder({
       mode: salaryBuilderMode,
       inputAmount: Math.max(1_000, Math.round(ctcBuilderTarget) || 0),
       client: internalClient,
@@ -295,19 +294,16 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
       skillLevel: draft.skillLevel,
       engagementType: 'Sourcing',
       gender: draft.gender,
+      basicPercent: ctcBuilderPct,
       pfOnActuals: draft.pfOnActuals,
       epsEligible: draft.epsEligible,
-      lwfApplicable: true,
-      includeConveyanceExclusion: false,
-      basicBasis: 'ctc',
-      basicPercent: safePct,
-      enforceMinWageOnBasic: true,
-      enforceMandatoryHra: true,
-      includeBonus833: Boolean(draft.includeMonthlyBonus),
-      includeGratuity481: Boolean(draft.includeMonthlyGratuity),
       vpfPercent: draft.vpfPercent ?? 0,
       isInternationalWorker: Boolean(draft.isInternationalWorker),
+      lwfApplicable: draft.lwfApplicable !== false,
+      includeMonthlyBonus: Boolean(draft.includeMonthlyBonus),
       includeContractualExGratia: Boolean(draft.includeContractualExGratia),
+      includeMonthlyGratuity: Boolean(draft.includeMonthlyGratuity),
+      gratuityProvisionMode: draft.gratuityProvisionMode,
       isPwd: Boolean(draft.isPwd),
       cycle: activeCycle,
       minWagesTable: minWagesConfig.table,

@@ -48,7 +48,7 @@ import {
   inr,
   normalizeMobile,
 } from '../../engine/formatters';
-import { solveSalaryCalculation } from '../../engine/salaryCalculator.engine';
+import { solveSalaryCalculation, solveUnifiedSalaryBuilder } from '../../engine/salaryCalculator.engine';
 import {
   checkCandidateDuplicateAndCooldown,
   evaluateOfferWarmth,
@@ -362,7 +362,7 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
   };
   const modalSelectedClient = clients.find((c) => c.id === candForm.clientId) ?? allowedClients[0] ?? null;
   const modalSalaryPreview = useMemo(() => {
-    return solveSalaryCalculation({
+    return solveUnifiedSalaryBuilder({
       mode: candForm.salaryMode,
       inputAmount: Math.max(0, candForm.offeredSalaryAmount || 0),
       client: modalSelectedClient,
@@ -370,16 +370,13 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
       skillLevel: candForm.skillLevel,
       engagementType: candForm.engagementType,
       gender: candForm.gender,
+      basicPercent: candForm.basicPctOfCtc,
       pfOnActuals: false,
       epsEligible: true,
       lwfApplicable: true,
-      includeConveyanceExclusion: false,
-      basicBasis: 'ctc',
-      basicPercent: Math.max(51, candForm.basicPctOfCtc || 51),
-      enforceMinWageOnBasic: true,
-      enforceMandatoryHra: true,
-      includeBonus833: false,
-      includeGratuity481: false,
+      includeMonthlyBonus: false,
+      includeMonthlyGratuity: false,
+      gratuityProvisionMode: 'actuals_on_exit',
       isPwd: false,
       cycle: activeCycle,
       minWagesTable: minWagesConfig.table,
@@ -1564,6 +1561,28 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                               </div>
                             );
                           })()}
+                          <div className={`grid grid-cols-2 gap-1 rounded-lg border p-1.5 text-[9px] ${bdr}`}>
+                            {(
+                              [
+                                ['offerAccepted', 'Offer Accepted'],
+                                ['resignationProofUploaded', 'Resig. Proof'],
+                                ['kycCompleted', 'KYC & Bank'],
+                                ['t7Confirmed', 'T-7 Confirmed'],
+                              ] as const
+                            ).map(([k, lbl]) => (
+                              <label key={k} className="inline-flex items-center gap-1 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(cand.offerWarmth?.[k])}
+                                  onChange={(e) => {
+                                    const nextWarmth = { ...(cand.offerWarmth ?? {}), [k]: e.target.checked };
+                                    updateCandidate(cand.id, { offerWarmth: nextWarmth });
+                                  }}
+                                />
+                                <span className="truncate">{lbl}</span>
+                              </label>
+                            ))}
+                          </div>
                           {!inPreJoining && !assignedEmpCode && (
                             <button
                               type="button"

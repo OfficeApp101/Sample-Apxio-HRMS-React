@@ -4,7 +4,6 @@
 // Supports: Basic % of CTC vs % of Gross, Mandatory MH/WB 5% HRA, FY26-27 8-Metro 50% HRA,
 //           ₹25,000 EPF Cap (₹3,000 PF), True Sec 2(y) 50% Wage Rule & 0-Client Safety
 // ============================================================================
-
 import type {
   AgencyProfile,
   Associate,
@@ -30,17 +29,14 @@ import { getInsuranceSummary, inr } from './formatters';
 import { computePayroll } from './payroll.engine';
 import { resolveEffectiveMasterRules } from './masterRulesEvaluator.engine';
 import type { MasterRulesConfig } from '../services/masterRules.store';
-
 export type SalaryCalcMode = 'gross' | 'net' | 'ctc';
 export type BasicBasis = 'ctc' | 'gross';
-
 export interface ManualSalaryComponents {
   basic: number;
   hra: number;
   specialAllowance: number;
   customComponents: CustomComponent[];
 }
-
 /** Used automatically if the user has cleared all demo clients (0 clients in workspace) */
 export const DEFAULT_BENCHMARK_CLIENT: ClientAccount = {
   id: 'benchmark-quote-client',
@@ -85,7 +81,6 @@ export const DEFAULT_BENCHMARK_CLIENT: ClientAccount = {
   },
   leavePolicy: { mode: 'State S&E Act', casualLeaves: 8, sickLeaves: 7, earnedLeaves: 15 },
 };
-
 export interface SalaryCalcInput {
   mode: SalaryCalcMode;
   inputAmount: number;
@@ -120,7 +115,6 @@ export interface SalaryCalcInput {
   /** Optional explicit Master Rules config for What-If simulation */
   rulesOverride?: MasterRulesConfig;
 }
-
 export interface SalaryCalcResult {
   monthlyGross: number;
   payroll: PayrollRow;
@@ -153,19 +147,16 @@ export interface SalaryCalcResult {
   cliffWarning: string | null;
   targetDelta: number;
 }
-
 /** Exact legal minimum floor Gross = State Min Wage (Basic+DA) + Mandatory State HRA (MH/WB 5%) */
 export const getMinFloorGrossWithMandatoryHra = (
   minWageFloor: number,
   state: IndianState
 ): number => minWageFloor + getMandatoryHra(state, minWageFloor);
-
 /** Computes Monthly Gross needed so Basic + DA meets State Min Wage at chosen Basic % */
 export const getMinCompliantGross = (minWageFloor: number, basicPercent: number): number => {
   const clampedPct = Math.min(100, Math.max(30, basicPercent));
   return Math.ceil((minWageFloor * 100) / clampedPct);
 };
-
 const buildStructureWithTargetBasic = (
   gross: number,
   targetBasic: number,
@@ -182,23 +173,19 @@ const buildStructureWithTargetBasic = (
 } => {
   const safeGross = Math.max(0, Math.round(gross));
   const mandatoryRule = enforceMandatoryHra ? MANDATORY_HRA_RULES[state] : undefined;
-
   // Reserve room for Mandatory 5% HRA in Maharashtra & West Bengal so HRA never drops to ₹0
   const maxBasicAllowed = mandatoryRule
     ? Math.floor(safeGross / (1 + mandatoryRule.minPercent / 100))
     : safeGross;
-
   const flooredBasic = enforceMinWageOnBasic
     ? Math.max(targetBasic, minWageFloor)
     : targetBasic;
   const basic = Math.max(0, Math.min(maxBasicAllowed, Math.round(flooredBasic)));
-
   const isMetroHra = METRO_50_HRA_STATES.has(state);
   const rawHra = Math.round(basic * (isMetroHra ? 0.5 : 0.4));
   const mandatoryHraFloor = enforceMandatoryHra ? getMandatoryHra(state, basic) : 0;
   const hra = Math.min(Math.max(rawHra, mandatoryHraFloor), Math.max(0, safeGross - basic));
   const remAfterBasicHra = Math.max(0, safeGross - basic - hra);
-
   const customComponents: CustomComponent[] = [];
   let conv = 0;
   if (includeConveyanceExclusion && remAfterBasicHra >= 1_600) {
@@ -208,7 +195,6 @@ const buildStructureWithTargetBasic = (
   const specialAllowance = Math.max(0, remAfterBasicHra - conv);
   return { basic, hra, specialAllowance, customComponents };
 };
-
 export const evaluateFromMonthlyGross = (
   monthlyGross: number,
   cfg: SalaryCalcInput
@@ -229,7 +215,6 @@ export const evaluateFromMonthlyGross = (
   const esicLimit = cfg.isPwd
     ? effRules.esicPwdCeiling
     : effRules.esicGeneralCeiling;
-
   const buildAsc = (targetBasic: number): Associate => {
     const structure = buildStructureWithTargetBasic(
       safeGross,
@@ -240,7 +225,6 @@ export const evaluateFromMonthlyGross = (
       cfg.enforceMinWageOnBasic,
       cfg.enforceMandatoryHra
     );
-
     return {
       id: 'calc-preview',
       empCode: 'QUOTE',
@@ -294,11 +278,9 @@ export const evaluateFromMonthlyGross = (
       clientManager: activeClient.contactName,
     };
   };
-
   // Pass 1: Initial Basic from Gross
   let targetBasic = Math.round((safeGross * clampedPct) / 100);
   let payroll = computePayroll(buildAsc(targetBasic), cfg.cycle, undefined, cfg.minWagesTable, 0, 0, undefined, activeClient, undefined, cfg.rulesOverride);
-
   // If Basic Basis === 'ctc', converge Basic = clampedPct% of Employer CTC (3 fast passes)
   if (cfg.basicBasis === 'ctc' && safeGross > 0) {
     for (let i = 0; i < 3; i += 1) {
@@ -306,16 +288,13 @@ export const evaluateFromMonthlyGross = (
       payroll = computePayroll(buildAsc(targetBasic), cfg.cycle, undefined, cfg.minWagesTable, 0, 0, undefined, activeClient, undefined, cfg.rulesOverride);
     }
   }
-
   const bonusProvision = payroll.bonusProvision;
   const gratuityProvision = payroll.gratuityProvision;
   const effectiveEmployerCtc = payroll.totalEmployerCTC;
-
   // Client 360° Dual Rate Card (Sourcing vs. Transfer)
   const isTransfer = cfg.engagementType === 'Transfer';
   const markup = isTransfer ? activeClient.transferMarkupPercent : activeClient.markupPercent;
   const fixedFee = isTransfer ? activeClient.transferServiceFeeFixed : activeClient.serviceFeeFixed;
-
   let agencyServiceFee = 0;
   let serviceFeeLabel = '';
   if (activeClient.serviceFeeType === 'Fixed Fee / Associate') {
@@ -328,13 +307,11 @@ export const evaluateFromMonthlyGross = (
     agencyServiceFee = Math.round((effectiveEmployerCtc * markup) / 100);
     serviceFeeLabel = `${cfg.engagementType} ${markup}% on CTC`;
   }
-
   const clientBillPreGst = effectiveEmployerCtc + agencyServiceFee;
   const gstType: 'CGST+SGST' | 'IGST' =
     activeClient.state === (cfg.agencyState ?? AGENCY_PROFILE.state) ? 'CGST+SGST' : 'IGST';
   const gstAmount = Math.round(clientBillPreGst * 0.18);
   const clientBillInclGst = clientBillPreGst + gstAmount;
-
   const minExactFloorGross = getMinFloorGrossWithMandatoryHra(minWageFloor, cfg.state);
   const minCompliantGrossAtRatio = Math.max(
     minExactFloorGross,
@@ -346,7 +323,6 @@ export const evaluateFromMonthlyGross = (
     effectiveEmployerCtc > 0
       ? Math.round((payroll.basic / effectiveEmployerCtc) * 100)
       : cfg.basicPercent;
-
   return {
     monthlyGross: safeGross,
     payroll,
@@ -375,7 +351,6 @@ export const evaluateFromMonthlyGross = (
     targetDelta: 0,
   };
 };
-
 /**
  * Evaluates a manually edited salary component breakup (Basic, HRA, Special, Custom)
  * through the exact same 2026 statutory Payroll Engine & Client Rate Card logic.
@@ -393,7 +368,6 @@ export const evaluateManualComponents = (
   const cleanSpecial = Math.max(0, Math.round(Number(manual.specialAllowance) || 0));
   const safeGross =
     cleanBasic + cleanHra + cleanSpecial + cleanCustom.reduce((s, c) => s + c.amount, 0);
-
   const activeClient = cfg.client ?? DEFAULT_BENCHMARK_CLIENT;
   const ins = getInsuranceSummary(activeClient.insurance);
   const days = CYCLE_META[cfg.cycle].daysInMonth;
@@ -408,7 +382,6 @@ export const evaluateManualComponents = (
   const esicLimit = cfg.isPwd
     ? effRules.esicPwdCeiling
     : effRules.esicGeneralCeiling;
-
   const mockAsc: Associate = {
     id: 'calc-manual-preview',
     empCode: 'QUOTE',
@@ -467,16 +440,13 @@ export const evaluateManualComponents = (
     timesheetStatus: 'Approved',
     clientManager: activeClient.contactName,
   };
-
   const payroll = computePayroll(mockAsc, cfg.cycle, undefined, cfg.minWagesTable, 0, 0, undefined, activeClient, undefined, cfg.rulesOverride);
   const bonusProvision = payroll.bonusProvision;
   const gratuityProvision = payroll.gratuityProvision;
   const effectiveEmployerCtc = payroll.totalEmployerCTC;
-
   const isTransfer = cfg.engagementType === 'Transfer';
   const markup = isTransfer ? activeClient.transferMarkupPercent : activeClient.markupPercent;
   const fixedFee = isTransfer ? activeClient.transferServiceFeeFixed : activeClient.serviceFeeFixed;
-
   let agencyServiceFee = 0;
   let serviceFeeLabel = '';
   if (activeClient.serviceFeeType === 'Fixed Fee / Associate') {
@@ -489,13 +459,11 @@ export const evaluateManualComponents = (
     agencyServiceFee = Math.round((effectiveEmployerCtc * markup) / 100);
     serviceFeeLabel = `${cfg.engagementType} ${markup}% on CTC`;
   }
-
   const clientBillPreGst = effectiveEmployerCtc + agencyServiceFee;
   const gstType: 'CGST+SGST' | 'IGST' =
     activeClient.state === (cfg.agencyState ?? AGENCY_PROFILE.state) ? 'CGST+SGST' : 'IGST';
   const gstAmount = Math.round(clientBillPreGst * 0.18);
   const clientBillInclGst = clientBillPreGst + gstAmount;
-
   const minExactFloorGross = getMinFloorGrossWithMandatoryHra(minWageFloor, cfg.state);
   const minCompliantGrossAtRatio = Math.max(
     minExactFloorGross,
@@ -505,7 +473,6 @@ export const evaluateManualComponents = (
     safeGross > 0 ? Math.round((payroll.basic / safeGross) * 100) : 0;
   const effectiveBasicPctCtc =
     effectiveEmployerCtc > 0 ? Math.round((payroll.basic / effectiveEmployerCtc) * 100) : 0;
-
   return {
     monthlyGross: safeGross,
     payroll,
@@ -534,23 +501,18 @@ export const evaluateManualComponents = (
     targetDelta: 0,
   };
 };
-
 export const solveSalaryCalculation = (cfg: SalaryCalcInput): SalaryCalcResult => {
   const target = Math.max(0, Math.round(cfg.inputAmount));
-
   if (cfg.mode === 'gross' || target === 0) {
     return evaluateFromMonthlyGross(target, cfg);
   }
-
   const metricOf = (res: SalaryCalcResult): number =>
     cfg.mode === 'net' ? res.payroll.netTakeHome : res.effectiveEmployerCtc;
-
   let lo = 0;
   let hi = Math.max(50_000, target * 2);
   while (metricOf(evaluateFromMonthlyGross(hi, cfg)) < target && hi < 5_00_00_000) {
     hi *= 2;
   }
-
   for (let i = 0; i < 42 && lo < hi; i += 1) {
     const mid = Math.floor((lo + hi) / 2);
     const val = metricOf(evaluateFromMonthlyGross(mid, cfg));
@@ -560,7 +522,6 @@ export const solveSalaryCalculation = (cfg: SalaryCalcInput): SalaryCalcResult =
       hi = mid;
     }
   }
-
   const effRules = resolveEffectiveMasterRules({
     cycle: cfg.cycle,
     state: cfg.state,
@@ -571,7 +532,6 @@ export const solveSalaryCalculation = (cfg: SalaryCalcInput): SalaryCalcResult =
     ? effRules.esicPwdCeiling
     : effRules.esicGeneralCeiling;
   const esicBoundary = cfg.includeConveyanceExclusion ? esicLimit + 1_600 : esicLimit;
-
   const candidates = new Set<number>();
   for (let g = Math.max(0, lo - 40); g <= lo + 40; g += 1) {
     candidates.add(g);
@@ -584,10 +544,8 @@ export const solveSalaryCalculation = (cfg: SalaryCalcInput): SalaryCalcResult =
       candidates.add(g);
     }
   }
-
   let best = evaluateFromMonthlyGross(lo, cfg);
   let bestDiff = Math.abs(metricOf(best) - target);
-
   candidates.forEach((g) => {
     const res = evaluateFromMonthlyGross(g, cfg);
     const val = metricOf(res);
@@ -600,12 +558,10 @@ export const solveSalaryCalculation = (cfg: SalaryCalcInput): SalaryCalcResult =
       bestDiff = diff;
     }
   });
-
   const actualVal = metricOf(best);
   const delta = actualVal - target;
   const nearEsicCliff =
     Math.abs(best.monthlyGross - esicBoundary) <= 1_200 || Math.abs(delta) > 10;
-
   const cliffWarning =
     Math.abs(delta) > 5
       ? `Indian Statutory Step Cliff (ESIC ${inr(esicLimit)} / PT Slab): Closest achievable ${
@@ -616,14 +572,12 @@ export const solveSalaryCalculation = (cfg: SalaryCalcInput): SalaryCalcResult =
           cfg.includeConveyanceExclusion ? ' (+ ₹1,600 Conveyance Excl.)' : ''
         }: Small gross changes around ${inr(esicBoundary)} toggle 4% combined ESIC.`
       : null;
-
   return {
     ...best,
     cliffWarning,
     targetDelta: delta,
   };
 };
-
 export const buildSalaryQuoteText = (
   cfg: SalaryCalcInput,
   res: SalaryCalcResult,
@@ -634,7 +588,6 @@ export const buildSalaryQuoteText = (
   const epfCeiling = resolveEffectiveMasterRules({ cycle: cfg.cycle, state: cfg.state, clientId: cfg.client?.id, rulesOverride: cfg.rulesOverride }).epfMonthlyCeiling;
   const pad = (lbl: string, m: number): string =>
     `${lbl.padEnd(40, ' ')} | ${inr(m).padStart(11, ' ')} | ${inr(m * 12).padStart(13, ' ')}`;
-
   const lines = [
     `${agency.legalName.toUpperCase()} — SALARY & BILLING QUOTE (${cfg.cycle})`,
     `========================================================================`,
@@ -738,7 +691,6 @@ export const buildCtcCompliantStructure = (params: {
     minWagesTable: params.minWagesTable,
     rulesOverride: params.rulesOverride,
   });
-
   return {
     basic: res.payroll.basic,
     hra: res.payroll.hra,
@@ -749,4 +701,69 @@ export const buildCtcCompliantStructure = (params: {
     suggestedBillRate: res.clientBillPreGst,
     effectiveBasicPctCtc: res.effectiveBasicPctCtc,
   };
+};
+
+// ============================================================================
+// Phase 10: Canonical Unified Salary Builder
+// Single entry point shared by Associate 360°, Core Team Profile & ATS Add Candidate
+// so CTC / Gross / Net calculations have 100% identical statutory & gratuity logic.
+// ============================================================================
+export interface UnifiedSalaryBuilderParams {
+  mode: SalaryCalcInput['mode'];
+  inputAmount: number;
+  client: SalaryCalcInput['client'];
+  state: SalaryCalcInput['state'];
+  skillLevel: SalaryCalcInput['skillLevel'];
+  engagementType: SalaryCalcInput['engagementType'];
+  gender: SalaryCalcInput['gender'];
+  basicPercent?: number;
+  pfOnActuals?: boolean;
+  epsEligible?: boolean;
+  vpfPercent?: number;
+  isInternationalWorker?: boolean;
+  lwfApplicable?: boolean;
+  isPwd?: boolean;
+  includeMonthlyBonus?: boolean;
+  includeContractualExGratia?: boolean;
+  includeMonthlyGratuity?: boolean;
+  gratuityProvisionMode?: 'monthly_ctc_bill' | 'actuals_on_exit' | 'agency_reserve';
+  cycle: SalaryCalcInput['cycle'];
+  minWagesTable: SalaryCalcInput['minWagesTable'];
+  agencyState?: SalaryCalcInput['agencyState'];
+}
+
+export const solveUnifiedSalaryBuilder = (params: UnifiedSalaryBuilderParams) => {
+  const safePct = Math.min(100, Math.max(51, Math.round(params.basicPercent ?? 51) || 51));
+  const effGratMode =
+    params.gratuityProvisionMode ??
+    (params.includeMonthlyGratuity ? 'monthly_ctc_bill' : 'actuals_on_exit');
+  const includeGratuity481 =
+    effGratMode === 'monthly_ctc_bill' || effGratMode === 'agency_reserve';
+
+  return solveSalaryCalculation({
+    mode: params.mode,
+    inputAmount: Math.max(0, Math.round(params.inputAmount) || 0),
+    client: params.client,
+    state: params.state,
+    skillLevel: params.skillLevel,
+    engagementType: params.engagementType,
+    gender: params.gender,
+    pfOnActuals: Boolean(params.pfOnActuals),
+    epsEligible: params.epsEligible !== false,
+    vpfPercent: params.vpfPercent ?? 0,
+    isInternationalWorker: Boolean(params.isInternationalWorker),
+    lwfApplicable: params.lwfApplicable !== false,
+    includeConveyanceExclusion: false,
+    basicBasis: 'ctc',
+    basicPercent: safePct,
+    enforceMinWageOnBasic: true,
+    enforceMandatoryHra: true,
+    includeBonus833: Boolean(params.includeMonthlyBonus),
+    includeContractualExGratia: Boolean(params.includeContractualExGratia),
+    includeGratuity481,
+    isPwd: Boolean(params.isPwd),
+    cycle: params.cycle,
+    minWagesTable: params.minWagesTable,
+    agencyState: params.agencyState,
+  });
 };

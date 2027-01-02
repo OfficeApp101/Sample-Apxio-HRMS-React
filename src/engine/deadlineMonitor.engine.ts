@@ -58,9 +58,9 @@ export const computeActiveDeadlines = (params: {
     snoozedIds = new Set<string>(),
   } = params;
 
-  if (portal !== 'agency') return [];
-
   const alerts: DeadlineAlertItem[] = [];
+
+  if (portal !== 'agency') return [];
 
   // 1. Open DPDP 72-Hour Data Breach Incidents (Non-snoozable critical alert)
   breachIncidents

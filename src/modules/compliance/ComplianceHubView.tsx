@@ -50,6 +50,7 @@ import { ClraLicencesPanel } from './ClraLicencesPanel';
 import { shouldShowClraTab } from '../../engine/essBulkExport.engine';
 import { ComplianceFormTemplatesCard } from '../../components/shared/ComplianceFormTemplatesCard';
 import { ComplianceRadarAndUpdatesPanel } from '../../components/shared/ComplianceRadarAndUpdatesPanel';
+import { DpdpPrivacyPanel } from '../backup/DpdpPrivacyPanel';
 import { consumeDeepLinkSubTab } from '../../utils/deepLinkNav';
 import { InsuranceDeskPanel } from './InsuranceDeskPanel';
 import { LiveCompliancePanel } from './LiveCompliancePanel';
@@ -111,12 +112,20 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
       : compScope === 'coreTeam'
       ? 'Core Team'
       : 'External Associates';
-  const [hubTab, setHubTab] = useState<'exports' | 'wages' | 'lwf_challans' | 'clra' | 'insurance'>(() => {
+  const [hubTab, setHubTab] = useState<'radar' | 'exports' | 'wages' | 'lwf_challans' | 'dpdp' | 'clra' | 'insurance'>(() => {
     const dl = consumeDeepLinkSubTab('compliance');
-    if (dl === 'exports' || dl === 'wages' || dl === 'lwf_challans' || dl === 'clra' || dl === 'insurance') {
+    if (
+      dl === 'radar' ||
+      dl === 'exports' ||
+      dl === 'wages' ||
+      dl === 'lwf_challans' ||
+      dl === 'dpdp' ||
+      dl === 'clra' ||
+      dl === 'insurance'
+    ) {
       return dl;
     }
-    return 'exports';
+    return 'radar';
   });
   const [auditPackClientId, setAuditPackClientId] = useState<string>(clients[0]?.id ?? '');
   const [showAllStates, setShowAllStates] = useState(false);
@@ -553,7 +562,7 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
           }}
           className={`rounded-xl px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
             compScope === k
-              ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow'
+              ? 'bg-indigo-600 text-white shadow-sm'
               : `${muted} hover:text-indigo-400`
           }`}
         >
@@ -588,21 +597,32 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
             <>
               <button
                 type="button"
-                onClick={() => setHubTab('exports')}
+                onClick={() => setHubTab('radar')}
                 className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
-                  hubTab === 'exports'
-                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow'
+                  hubTab === 'radar'
+                    ? 'bg-indigo-600 text-white shadow-sm'
                     : muted
                 }`}
               >
-                <ShieldCheck className="w-3.5 h-3.5" /> Exports &amp; Audit
+                <Sparkles className="w-3.5 h-3.5" /> Live Radar &amp; Gazette
+              </button>
+              <button
+                type="button"
+                onClick={() => setHubTab('exports')}
+                className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                  hubTab === 'exports'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : muted
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" /> Registers &amp; Form Templates
               </button>
               <button
                 type="button"
                 onClick={() => setHubTab('wages')}
                 className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
                   hubTab === 'wages'
-                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow'
+                    ? 'bg-indigo-600 text-white shadow-sm'
                     : muted
                 }`}
               >
@@ -618,11 +638,22 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 onClick={() => setHubTab('lwf_challans')}
                 className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
                   hubTab === 'lwf_challans'
-                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow'
+                    ? 'bg-indigo-600 text-white shadow-sm'
                     : muted
                 }`}
               >
                 <FileText className="w-3.5 h-3.5" /> Statutory Filings
+              </button>
+              <button
+                type="button"
+                onClick={() => setHubTab('dpdp')}
+                className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                  hubTab === 'dpdp'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : muted
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" /> DPDP &amp; Breach Console
               </button>
               {shouldShowClraTab(compScope) && (
                 <button
@@ -630,7 +661,7 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   onClick={() => setHubTab('clra')}
                   className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
                     hubTab === 'clra'
-                      ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow'
+                      ? 'bg-indigo-600 text-white shadow-sm'
                       : muted
                   }`}
                 >
@@ -642,7 +673,7 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 onClick={() => setHubTab('insurance')}
                 className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
                   hubTab === 'insurance'
-                    ? 'bg-rose-600 text-white shadow'
+                    ? 'bg-indigo-600 text-white shadow-sm'
                     : muted
                 }`}
               >
@@ -660,7 +691,7 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
           Statutory Compliance Hub is restricted to Compliance &amp; Super Admin roles. Use the <strong>Calculator icon</strong> in the top bar for instant salary quotes.
         </div>
       )}
-      {canSeeCompliance && hubTab === 'exports' && (
+      {canSeeCompliance && hubTab === 'radar' && (
         <div className="space-y-5">
           <ComplianceRadarAndUpdatesPanel
             dark={dark}
@@ -670,6 +701,15 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
             payrollRows={scopedPayrollRows}
             onToast={(title, desc) => toast(title, desc)}
           />
+        </div>
+      )}
+      {canSeeCompliance && hubTab === 'dpdp' && (
+        <div className={`rounded-2xl border p-4 ${card}`}>
+          <DpdpPrivacyPanel dark={dark} />
+        </div>
+      )}
+      {canSeeCompliance && hubTab === 'exports' && (
+        <div className="space-y-5">
           <ComplianceFormTemplatesCard
             dark={dark}
             onToast={(title, desc) => toast(title, desc)}

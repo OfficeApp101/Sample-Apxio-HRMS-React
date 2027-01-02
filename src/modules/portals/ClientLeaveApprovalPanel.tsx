@@ -19,6 +19,7 @@ import { isClientCycleLocked } from '../../services/auxiliaryStore';
 import { formatPrettyDate } from '../../components/ui/DatePicker';
 import { Modal } from '../../components/ui/Modal';
 import { StatusPill } from '../../components/ui/StatusPill';
+import { SelectionBulkBar } from '../../components/shared/SelectionBulkBar';
 export const ClientLeaveApprovalPanel: React.FC<{
   dark: boolean;
   client: ClientAccount;
@@ -361,35 +362,36 @@ export const ClientLeaveApprovalPanel: React.FC<{
           <option value="Approved">Approved</option>
           <option value="Rejected">Rejected</option>
         </select>
-        {pendingFiltered.length > 0 && (
-          <>
-            <button
-              type="button"
-              disabled={selectedIds.length === 0}
-              onClick={bulkApproveSelected}
-              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 px-2.5 py-1.5 text-[11px] font-bold text-white cursor-pointer"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" /> Bulk Approve ({selectedIds.length})
-            </button>
-            <button
-              type="button"
-              disabled={selectedIds.length === 0}
-              onClick={bulkRejectSelected}
-              className="inline-flex items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 px-2.5 py-1.5 text-[11px] font-bold text-white cursor-pointer"
-            >
-              <XCircle className="w-3.5 h-3.5" /> Bulk Reject
-            </button>
-          </>
-        )}
         <button
           type="button"
           disabled={filteredLeaves.length === 0}
           onClick={exportLeavesCsv}
           className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold cursor-pointer disabled:opacity-40 ${bdr}`}
         >
-          <Download className="w-3.5 h-3.5 text-cyan-400" /> Export (.csv)
+          <Download className="w-3.5 h-3.5 text-indigo-400" /> Export (.csv)
         </button>
       </div>
+      <SelectionBulkBar
+        dark={dark}
+        count={selectedIds.length}
+        entityLabel="leave request"
+        onClear={() => setSelectedIds([])}
+      >
+        <button
+          type="button"
+          onClick={bulkApproveSelected}
+          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+        >
+          <CheckCircle2 className="w-3.5 h-3.5" /> Approve Selected
+        </button>
+        <button
+          type="button"
+          onClick={bulkRejectSelected}
+          className="inline-flex items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-500 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+        >
+          <XCircle className="w-3.5 h-3.5" /> Reject Selected
+        </button>
+      </SelectionBulkBar>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead className={`border-b ${bdr} ${muted}`}>

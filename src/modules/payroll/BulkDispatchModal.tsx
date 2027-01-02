@@ -26,7 +26,6 @@ import {
 } from '../../services/integrations.service';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { Modal } from '../../components/ui/Modal';
-
 export const BulkDispatchModal: React.FC<{
   dark: boolean;
   scopedAssociates: Associate[];
@@ -36,13 +35,11 @@ export const BulkDispatchModal: React.FC<{
   const { activeCycle, activeUser, logAudit, toast } = useWorkspace();
   const { queue, updateQueue } = useDispatchQueue();
   const { bdr, muted, inp } = getThemeClasses(dark);
-
   const [docKind, setDocKind] = useState<DispatchDocKind>('Payslip');
   const [docTitle, setDocTitle] = useState<string>(`Monthly Payslip — ${activeCycle}`);
   const [channel, setChannel] = useState<DispatchChannel>('Email');
   const [useSelectedOnly, setUseSelectedOnly] = useState<boolean>(selectedIds.length > 0);
   const [filterFailedOnly, setFilterFailedOnly] = useState<boolean>(false);
-
   const targetPool = useMemo(() => {
     if (useSelectedOnly && selectedIds.length > 0) {
       const idSet = new Set(selectedIds);
@@ -50,14 +47,12 @@ export const BulkDispatchModal: React.FC<{
     }
     return scopedAssociates;
   }, [scopedAssociates, selectedIds, useSelectedOnly]);
-
   const stats = useMemo(() => computeDispatchStats(queue), [queue]);
   const isActionableFailure = (st: string): boolean => st === 'Failed' || st === 'Bounced';
   const visibleQueue = useMemo(
     () => (filterFailedOnly ? queue.filter((q) => isActionableFailure(q.status)) : queue),
     [queue, filterFailedOnly]
   );
-
   const runBatchDispatch = (): void => {
     if (targetPool.length === 0) {
       toast('No Recipients', 'Select at least one associate to dispatch.', 'warning');
@@ -73,7 +68,6 @@ export const BulkDispatchModal: React.FC<{
     });
     const bStats = computeDispatchStats(batch);
     updateQueue((prev) => [...batch, ...prev]);
-
     // Optional live backend-proxy delivery when VITE_API_BASE_URL is configured
     const gatewayReady = Boolean(getIntegrationBaseUrl());
     if (gatewayReady) {
@@ -111,7 +105,6 @@ export const BulkDispatchModal: React.FC<{
       bStats.failed > 0 ? 'warning' : 'success'
     );
   };
-
   const retryFailed = (): void => {
     const ascMap = new Map(scopedAssociates.map((a) => [a.id, a]));
     let recovered = 0;
@@ -151,11 +144,10 @@ export const BulkDispatchModal: React.FC<{
       recovered > 0 ? 'success' : 'warning'
     );
   };
-
   return (
     <Modal
       title="Bulk Payslip & HR Letter Dispatch Queue"
-      subtitle="Simulated pilot dispatch tracker • Auto-flags missing Email/Mobile as Failed with Failed-Row Manual Pack CSV"
+      subtitle="Local Preview Mode (Backend-Ready Queue) • Connects to live Email / WhatsApp / SMS gateway on API launch"
       onClose={onClose}
       dark={dark}
       maxW="max-w-4xl"
@@ -180,7 +172,6 @@ export const BulkDispatchModal: React.FC<{
             <strong className="text-sm text-indigo-400">{targetPool.length}</strong>
           </div>
         </div>
-
         {/* Batch Builder */}
         <div className={`rounded-xl border p-3.5 grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end ${bdr}`}>
           <div>
@@ -242,7 +233,6 @@ export const BulkDispatchModal: React.FC<{
             </label>
           )}
         </div>
-
         {/* Queue Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-semibold">
@@ -294,7 +284,6 @@ export const BulkDispatchModal: React.FC<{
             )}
           </div>
         </div>
-
         {/* Dispatch Log Table */}
         <div className={`rounded-xl border overflow-hidden ${bdr}`}>
           <div className="max-h-60 overflow-auto">

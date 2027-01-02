@@ -30,6 +30,7 @@ import { inr, sumStructure } from './formatters';
 import { calculateCodeWages } from './codeWages';
 import { evaluateSlabTable, resolveEffectiveMasterRules, resolveLwfJurisdictionRule } from './masterRulesEvaluator.engine';
 import { readMasterRules, type MasterRulesConfig } from '../services/masterRules.store';
+import { getActiveBankChangeCooldown } from '../services/bankChangeGuard.service';
 import { calculateMonthlyLwwProvision } from './lwwEngine';
 import { buildSalaryComponentsForCodeWages, getCodeWageFlagsForClient, normalizeLeavePolicy } from './leavePolicyLink.engine';
 import { computeConsultantPayout, isConsultant, isInternalStaff } from './internalAndConsultant.engine';
@@ -221,9 +222,35 @@ export const calcLWF = (
   cycle: PayrollCycle,
   fnfLwd?: string,
   earnedWages?: number,
-  rulesOverride?: MasterRulesConfig
+  rulesOverride?: MasterRulesConfig,
+  client?: ClientAccount
 ): { ee: number; er: number; note: string } => {
   const meta = CYCLE_META[cycle];
+  // Kerala runs TWO parallel welfare funds:
+  //   1) Kerala LWF Act, 1975 (₹45 EE + ₹45 ER half-yearly in Jun & Dec)
+  //   2) Kerala Shops & Commercial Establishments WWF / Peedika Board (₹50 EE + ₹50 ER monthly)
+  if (a.state === 'Kerala' && client?.keralaWelfareFundMode && client.keralaWelfareFundMode !== 'lwf_only') {
+    if (a.category === 'NAPS Apprentice') {
+      return { ee: 0, er: 0, note: 'Exempt (NAPS Apprentice)' };
+    }
+    if (a.joiningDate > meta.lastDayIso) {
+      return { ee: 0, er: 0, note: `Joined after ${meta.lastDayIso}` };
+    }
+    const effectiveExitKl = fnfLwd ?? (a.status === 'Notice Period' ? a.contractEndDate : undefined);
+    if (effectiveExitKl && effectiveExitKl < meta.lastDayIso) {
+      return { ee: 0, er: 0, note: `Exit ${effectiveExitKl} < ${meta.lastDayIso}` };
+    }
+    const wwfEe = 50;
+    const wwfEr = 50;
+    if (client.keralaWelfareFundMode === 'wwf_shops_only') {
+      return { ee: wwfEe, er: wwfEr, note: 'Kerala Shops WWF (Peedika) — Monthly ₹50 EE + ₹50 ER' };
+    }
+    const isLwfHalfYear = meta.monthIndex === 6 || meta.monthIndex === 12;
+    if (isLwfHalfYear) {
+      return { ee: wwfEe + 45, er: wwfEr + 45, note: 'Kerala Shops WWF (₹50) + KLWF Half-Yearly (₹45)' };
+    }
+    return { ee: wwfEe, er: wwfEr, note: 'Kerala Shops WWF (Peedika) — Monthly ₹50 EE + ₹50 ER' };
+  }
   const masterRule = resolveLwfJurisdictionRule({
     state: a.state,
     cityOrZone: a.location,
@@ -498,7 +525,7 @@ export const computePayroll = (
     : basePt;
   const lwf =
     payableDays > 0
-      ? calcLWF(a, cycle, fnfLwd, earnedGross, rulesOverride)
+      ? calcLWF(a, cycle, fnfLwd, earnedGross, rulesOverride, client)
       : { ee: 0, er: 0, note: '0 Paid Days in Cycle' };
   const leaveEncashmentDays = Math.max(0, Number(leaveEncashmentInput?.days) || 0);
   const leaveEncashmentAmount = Math.max(0, Math.round(Number(leaveEncashmentInput?.amount) || 0));
@@ -733,6 +760,15 @@ export const evaluatePrePayrollExceptions = (params: {
         'blocker',
         'MISSING_BANK',
         `Missing Full Bank A/C (${cleanAcc.length} digits) or valid 11-char IFSC — will bounce in Bank NEFT.`
+      );
+    }
+    // BLOCKER 1B (FRAUD GUARD): 72-Hour Bank-Account Change Cooling-Off Lock
+    const bankCooldown = !r.salaryHold ? getActiveBankChangeCooldown(asc.id) : null;
+    if (bankCooldown) {
+      push(
+        'blocker',
+        'BANK_COOLDOWN_LOCK',
+        `Bank account changed recently (A/C ••••${bankCooldown.maskedLast4}) — ${bankCooldown.remainingHours}h cooling-off & Penny-Drop lock remaining before NEFT release.`
       );
     }
     // BLOCKER 2: Missing 12-Digit UAN for non-apprentices

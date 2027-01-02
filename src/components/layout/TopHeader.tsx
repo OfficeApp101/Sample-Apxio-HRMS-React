@@ -4,8 +4,12 @@ import {
   Building2,
   Calculator,
   Database,
+  Keyboard,
   Menu,
+  Monitor,
   Moon,
+  Rows3,
+  Smartphone,
   Search,
   SlidersHorizontal,
   Sun,
@@ -18,6 +22,8 @@ import {
 } from 'lucide-react';
 import { getUiSoundLevel, setUiSoundLevel, type SoundLevel } from '../../plugins/UiSoundPlugin';
 import type { NavSection, PortalMode } from '../../types/hrms.types';
+import type { DeviceTier, ViewportPreference } from '../../hooks/useViewportMode';
+import type { TableDensity } from '../../hooks/useTableDensity';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { CyclePicker } from '../ui/CyclePicker';
 import { UserSwitcher } from '../ui/UserSwitcher';
@@ -32,6 +38,12 @@ interface TopHeaderProps {
   onOpenSearch: () => void;
   onOpenCalculator?: () => void;
   onNavigate?: (section: NavSection) => void;
+  viewportPref?: ViewportPreference;
+  deviceTier?: DeviceTier;
+  onCycleViewport?: () => void;
+  tableDensity?: TableDensity;
+  onToggleDensity?: () => void;
+  onOpenShortcuts?: () => void;
 }
 const PORTALS: {
   id: PortalMode;
@@ -55,6 +67,12 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onOpenSearch,
   onOpenCalculator,
   onNavigate,
+  viewportPref = 'auto',
+  deviceTier = 'desktop',
+  onCycleViewport,
+  tableDensity = 'comfortable',
+  onToggleDensity,
+  onOpenShortcuts,
 }) => {
   const { activeUser, lastSavedAt } = useWorkspace();
   const isSuperAdmin = activeUser.role === 'Super Admin';
@@ -191,6 +209,17 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             </div>
           )}
           <DeadlineNotificationBar dark={dark} portal={portal} onNavigate={onNavigate} />
+          <button
+            type="button"
+            onClick={() => setDark((d) => !d)}
+            className={`inline-flex items-center justify-center rounded-xl border p-1.5 transition cursor-pointer shrink-0 ${bdr} ${
+              dark ? 'bg-slate-900/60 hover:bg-slate-800/80 text-amber-400' : 'bg-slate-50 hover:bg-slate-100 text-indigo-600'
+            }`}
+            title={dark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            aria-label={dark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          >
+            {dark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+          </button>
           <CyclePicker dark={dark} />
         </div>
         {/* Compact Utility Menu (Settings/Backup, Sound, Theme) */}
@@ -235,6 +264,65 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                   {dark ? 'Dark' : 'Light'}
                 </span>
               </button>
+              {onCycleViewport && (
+                <button
+                  type="button"
+                  onClick={onCycleViewport}
+                  className={`w-full flex items-center justify-between rounded-xl px-3 py-2 font-semibold transition cursor-pointer ${
+                    dark ? 'hover:bg-slate-800/80' : 'hover:bg-slate-100'
+                  }`}
+                  title={`Auto-aligned to ${deviceTier} screen — click to switch Auto / Desktop / Compact`}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    {viewportPref === 'compact' ? (
+                      <Smartphone className="w-4 h-4 text-cyan-400" />
+                    ) : (
+                      <Monitor className="w-4 h-4 text-indigo-400" />
+                    )}
+                    <span>Device View</span>
+                  </span>
+                  <span className={`font-mono text-[10px] font-bold uppercase ${muted}`}>
+                    {viewportPref === 'auto' ? `Auto (${deviceTier})` : viewportPref}
+                  </span>
+                </button>
+              )}
+              {onToggleDensity && (
+                <button
+                  type="button"
+                  onClick={onToggleDensity}
+                  className={`w-full flex items-center justify-between rounded-xl px-3 py-2 font-semibold transition cursor-pointer ${
+                    dark ? 'hover:bg-slate-800/80' : 'hover:bg-slate-100'
+                  }`}
+                  title="Switch Compact (40px) / Comfortable (52px) table rows • Alt+D"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Rows3 className="w-4 h-4 text-emerald-400" />
+                    <span>Table Density</span>
+                  </span>
+                  <span className={`font-mono text-[10px] font-bold uppercase ${muted}`}>
+                    {tableDensity}
+                  </span>
+                </button>
+              )}
+              {onOpenShortcuts && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUtilOpen(false);
+                    onOpenShortcuts();
+                  }}
+                  className={`w-full flex items-center justify-between rounded-xl px-3 py-2 font-semibold transition cursor-pointer ${
+                    dark ? 'hover:bg-slate-800/80' : 'hover:bg-slate-100'
+                  }`}
+                  title="View Keyboard Shortcuts & Quick Jump • Shift+?"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Keyboard className="w-4 h-4 text-violet-400" />
+                    <span>Shortcuts &amp; Jump</span>
+                  </span>
+                  <span className={`font-mono text-[10px] font-bold ${muted}`}>Shift+?</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={cycleSound}

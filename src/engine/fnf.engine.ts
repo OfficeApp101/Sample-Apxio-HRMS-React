@@ -190,7 +190,6 @@ export const calcFnf = (rec: FnfRecord, associates: Associate[], clients?: Clien
   const cli = asc && clients ? clients.find((c) => c.id === asc.clientId) : undefined;
   const gross = asc ? sumStructure(asc.salaryStructure) || asc.monthlyGross : 60_000;
   const statutoryWage = computeMonthlyStatutoryWage(asc, cli);
-  const basic = asc?.salaryStructure.basic ?? Math.round(gross * 0.5);
   const exitDate = new Date(`${rec.lastWorkingDay}T00:00:00`);
   const daysInExitMonth = Number.isNaN(exitDate.getTime())
     ? 31
@@ -266,19 +265,21 @@ export const calcFnf = (rec: FnfRecord, associates: Associate[], clients?: Clien
             computeNewRegimeAnnualTax(salary * 12).tax
         );
   const tds = regularExitTds + lumpSumTds;
-  const notice = rec.noticeRecoveryWaived ? 0 : Math.round((basic / 30) * rec.noticeShortfallDays);
+  // Notice recovery strictly on Monthly Gross & actual calendar days of exit month (e.g. 31d month: 31 - 30 = 1d)
+  const notice = rec.noticeRecoveryWaived
+    ? 0
+    : Math.round((gross / daysInExitMonth) * rec.noticeShortfallDays);
   const addl = Math.max(0, rec.additionalRecovery);
   const advanceRecovery = Math.max(0, rec.unpaidAdvanceRecovery ?? 0);
   const recoveries = epf + vpf + pt + tds + notice + addl + advanceRecovery;
-  // Code on Wages Sec. 18(3) & Rule 13: Deductions from earned exit-month wages cannot exceed 50%
-  const sec18MaxWageDeduction = Math.floor((salary * STATUTORY_2026.MAX_DEDUCTION_PCT_OF_WAGES) / 100);
-  const rawTrack1Deductions = epf + vpf + pt + tds;
-  const appliedTrack1Deductions = Math.min(rawTrack1Deductions, sec18MaxWageDeduction);
-  const sec18ExcessRecoverableOutsideWages = Math.max(0, rawTrack1Deductions - appliedTrack1Deductions);
-  const sec18DeductionCapApplied = sec18ExcessRecoverableOutsideWages > 0;
-  const track1NetWages = Math.max(0, salary - appliedTrack1Deductions);
+  // Full & Final settlement: 50% monthly carry-forward cap (Sec. 18(3)/(4)) does NOT apply to terminal F&F
+  // because there is no succeeding wage period to carry forward recoveries into.
+  const sec18MaxWageDeduction = salary;
+  const sec18ExcessRecoverableOutsideWages = 0;
+  const sec18DeductionCapApplied = false;
+  const track1NetWages = Math.max(0, salary - epf - vpf - pt - tds);
   const track2TerminalNet =
-    leave + bonus + gratuity + reimb - (notice + addl + advanceRecovery + sec18ExcessRecoverableOutsideWages);
+    leave + bonus + gratuity + reimb - (notice + addl + advanceRecovery);
   return {
     salary,
     leave,

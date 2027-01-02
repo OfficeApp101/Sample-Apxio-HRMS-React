@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import type { NavSection, PortalMode } from './types/hrms.types';
 import { setDeepLinkSubTab } from './utils/deepLinkNav';
-import { canAccessNav } from './config/rbac.config';
+import { canAccessNav, isAccessExpired } from './config/rbac.config';
 import { useWorkspace } from './store/WorkspaceContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopHeader } from './components/layout/TopHeader';
@@ -19,7 +19,10 @@ import { ToastStack } from './components/ui/ToastStack';
 import { ErrorBoundary } from './components/shared/ErrorBoundary';
 import { ScrollEdgeControl } from './components/ui/ScrollEdgeControl';
 import { SearchableSelect } from './components/ui/SearchableSelect';
-
+import { useViewportMode } from './hooks/useViewportMode';
+import { useTableDensity } from './hooks/useTableDensity';
+import { KeyboardShortcutsModal } from './components/shared/KeyboardShortcutsModal';
+import './styles/apxio-theme-sync.css';
 // Route-level & modal-level code-splitting (Vite chunks each heavy module on demand)
 const CommandCenterView = lazy(() =>
   import('./modules/command/CommandCenterView').then((m) => ({ default: m.CommandCenterView }))
@@ -72,20 +75,16 @@ const ApiAutomationHubView = lazy(() =>
 const ClientPortalView = lazy(() =>
   import('./modules/portals/ClientPortalView').then((m) => ({ default: m.ClientPortalView }))
 );
-const AssociateEssView = lazy(() =>
-  import('./modules/portals/AssociateEssView').then((m) => ({ default: m.AssociateEssView }))
-);
 const CoreTeamView = lazy(() =>
   import('./modules/coreTeam/CoreTeamView').then((m) => ({ default: m.CoreTeamView }))
 );
 const AdvisorsView = lazy(() =>
   import('./modules/advisors/AdvisorsView').then((m) => ({ default: m.AdvisorsView }))
 );
-const CoreTeamEssView = lazy(() =>
-  import('./modules/portals/CoreTeamEssView').then((m) => ({ default: m.CoreTeamEssView }))
-);
-const AdvisorPortalView = lazy(() =>
-  import('./modules/portals/AdvisorPortalView').then((m) => ({ default: m.AdvisorPortalView }))
+const UnifiedWorkforceEssView = lazy(() =>
+  import('./modules/portals/UnifiedWorkforceEssView').then((m) => ({
+    default: m.UnifiedWorkforceEssView,
+  }))
 );
 const BackupRestoreModal = lazy(() =>
   import('./modules/backup/BackupRestoreModal').then((m) => ({ default: m.BackupRestoreModal }))
@@ -98,7 +97,6 @@ const QuickSalaryCalculatorModal = lazy(() =>
     default: m.QuickSalaryCalculatorModal,
   }))
 );
-
 const getDefaultNavForRole = (role: string): NavSection => {
   if (role === 'Finance Checker') return 'billing';
   if (role === 'Compliance Officer') return 'compliance';
@@ -106,9 +104,11 @@ const getDefaultNavForRole = (role: string): NavSection => {
   if (role === 'Payroll Maker') return 'payroll';
   return 'command';
 };
-
 export default function App(): React.ReactElement {
-  const { activeUser, clients, openFlagsCount } = useWorkspace();
+  const { activeUser, users, setActiveUserId, clients, openFlagsCount } = useWorkspace();
+  const viewport = useViewportMode();
+  const { density: tableDensity, toggleDensity } = useTableDensity();
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [dark, setDark] = useState<boolean>(() => {
     try {
       const saved = window.localStorage.getItem('apxio_theme_v1');
@@ -129,12 +129,10 @@ export default function App(): React.ReactElement {
   const [searchOpen, setSearchOpen] = useState(false);
   const [calcOpen, setCalcOpen] = useState(false);
   const [previewClientId, setPreviewClientId] = useState<string>('');
-
   const effectiveClientId = useMemo(
     () => (clients.some((c) => c.id === previewClientId) ? previewClientId : clients[0]?.id ?? ''),
     [clients, previewClientId]
   );
-
   // Sync .light-theme, data-theme, colorScheme & localStorage so pre-paint script and portals match
   useEffect(() => {
     const root = document.documentElement;
@@ -148,7 +146,6 @@ export default function App(): React.ReactElement {
       // Ignore storage quota / private mode errors
     }
   }, [dark]);
-
   // Land on the switched user's primary workspace (respecting RBAC)
   useEffect(() => {
     const preferred = getDefaultNavForRole(activeUser.role);
@@ -157,25 +154,42 @@ export default function App(): React.ReactElement {
       setBackupOpen(false);
     }
   }, [activeUser]);
-
   // Close Agency Global Search if switching to Client or Associate portal (zero cross-tenant leak)
   useEffect(() => {
     if (portal !== 'agency') setSearchOpen(false);
   }, [portal]);
-
-  // Global Ctrl+K / Cmd+K Quick Search Shortcut (Agency Ops only)
+  // Global Keyboard Shortcuts: Ctrl+K (Search), Alt+T (Theme), Alt+D (Density), Shift+? (Shortcuts)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (portal !== 'agency') return;
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        if (portal !== 'agency') return;
         e.preventDefault();
         setSearchOpen((v) => !v);
+        return;
+      }
+      if (isTyping) return;
+      if (e.altKey && e.key.toLowerCase() === 't') {
+        e.preventDefault();
+        setDark((d) => !d);
+      } else if (e.altKey && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        toggleDensity();
+      } else if (e.shiftKey && e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen((v) => !v);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [portal]);
-
   // Thumb-friendly bottom bar for Agency Ops on mobile (< lg)
   const agencyMobileNavItems = useMemo<MobileNavItem[]>(() => {
     const items: MobileNavItem[] = [];
@@ -194,7 +208,6 @@ export default function App(): React.ReactElement {
         });
       }
     };
-
     pushIf('command', 'Home', <LayoutDashboard className="w-4 h-4" />);
     if (activeUser.role === 'Recruiter' || activeUser.role === 'Recruitment Lead') {
       pushIf('ats', 'ATS', <Briefcase className="w-4 h-4" />);
@@ -207,7 +220,6 @@ export default function App(): React.ReactElement {
       pushIf('payroll', 'Payroll', <Wallet className="w-4 h-4" />);
     }
     pushIf('support', 'Flags', <Flag className="w-4 h-4" />, openFlagsCount);
-
     // Keep max 4 quick tabs + Menu button (5 total)
     const trimmed = items.slice(0, 4);
     trimmed.push({
@@ -219,13 +231,19 @@ export default function App(): React.ReactElement {
     });
     return trimmed;
   }, [activeUser, nav, openFlagsCount, menuOpen]);
-
   return (
     <div
+      data-theme={dark ? 'dark' : 'light'}
+      data-device={viewport.deviceTier}
+      data-density={tableDensity}
+      data-view-mode={viewport.preference === 'auto' ? viewport.effectiveLayout : viewport.preference}
       className={`min-h-[100dvh] flex overflow-x-clip ${
-        dark ? 'bg-[#070B14] text-slate-100' : 'bg-[#D8E1EC] text-slate-900'
+        dark ? 'bg-[#0B1120] text-slate-100' : 'bg-[#F8FAFC] text-slate-900'
       }`}
     >
+      <a href="#apx-main-content" className="apx-skip-link">
+        Skip to main content
+      </a>
       {portal === 'agency' && (
         <Sidebar
           nav={nav}
@@ -235,13 +253,18 @@ export default function App(): React.ReactElement {
           setMenuOpen={setMenuOpen}
         />
       )}
-
       <div className="flex-1 flex flex-col min-w-0">
         <TopHeader
           dark={dark}
           setDark={setDark}
           portal={portal}
           setPortal={setPortal}
+          viewportPref={viewport.preference}
+          deviceTier={viewport.deviceTier}
+          onCycleViewport={viewport.cyclePreference}
+          tableDensity={tableDensity}
+          onToggleDensity={toggleDensity}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
           onOpenMenu={() => setMenuOpen(true)}
           onOpenBackup={() => { if (activeUser.role === 'Super Admin') setBackupOpen(true); }}
           onOpenSearch={() => setSearchOpen(true)}
@@ -252,10 +275,34 @@ export default function App(): React.ReactElement {
             setNav(section);
           }}
         />
-
-        <main className="flex-1 px-3 py-4 sm:p-6 pb-24 lg:pb-6 max-w-[1440px] w-full mx-auto space-y-5 sm:space-y-6">
+        <main id="apx-main-content" className="apx-main-container flex-1 px-3 py-4 sm:p-5 lg:p-6 pb-24 lg:pb-6 space-y-5 sm:space-y-6">
           <ErrorBoundary key={`${portal}-${nav}`} dark={dark} moduleName={portal === 'agency' ? nav : `${portal} portal`}>
           <Suspense fallback={null}>
+          {isAccessExpired(activeUser) ? (
+            <div className={`max-w-lg mx-auto my-12 rounded-2xl border border-rose-500/45 bg-rose-500/10 p-6 text-center space-y-3 text-xs`}>
+              <div className="text-base font-extrabold text-rose-400">
+                Time-Boxed Access Grant Expired
+              </div>
+              <p className="text-slate-300">
+                Access for <strong>{activeUser.fullName}</strong> ({activeUser.role}) expired on{' '}
+                <span className="font-mono font-bold">{activeUser.accessExpiresAt?.slice(0, 10)}</span>.
+                Contact your Super Admin to extend your audit/review grant.
+              </p>
+              {users.some((u) => u.role === 'Super Admin' && u.status === 'Active') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const sa = users.find((u) => u.role === 'Super Admin' && u.status === 'Active');
+                    if (sa) setActiveUserId(sa.id);
+                  }}
+                  className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 font-bold text-white cursor-pointer"
+                >
+                  Return to Super Admin Session
+                </button>
+              )}
+            </div>
+          ) : (
+          <>
           {portal === 'agency' && (
             <>
               {nav === 'command' && (
@@ -296,7 +343,6 @@ export default function App(): React.ReactElement {
               {nav === 'integrations' && <ApiAutomationHubView dark={dark} />}
             </>
           )}
-
           {portal === 'client' && (
             <>
               {activeUser.role === 'Super Admin' && clients.length > 1 && (
@@ -323,14 +369,15 @@ export default function App(): React.ReactElement {
               <ClientPortalView dark={dark} clientId={effectiveClientId} />
             </>
           )}
-          {portal === 'associate' && <AssociateEssView dark={dark} />}
-          {portal === 'coreTeam' && <CoreTeamEssView dark={dark} />}
-          {portal === 'advisor' && <AdvisorPortalView dark={dark} />}
+          {portal === 'associate' && <UnifiedWorkforceEssView dark={dark} memberType="associate" />}
+          {portal === 'coreTeam' && <UnifiedWorkforceEssView dark={dark} memberType="core_team" />}
+          {portal === 'advisor' && <UnifiedWorkforceEssView dark={dark} memberType="advisor" />}
+          </>
+          )}
           </Suspense>
           </ErrorBoundary>
         </main>
       </div>
-
       {portal === 'agency' && (
         <MobileBottomNav
           dark={dark}
@@ -338,7 +385,6 @@ export default function App(): React.ReactElement {
           ariaLabel="Agency Operations Navigation"
         />
       )}
-
       <Suspense fallback={null}>
       {backupOpen && activeUser.role === 'Super Admin' && <BackupRestoreModal dark={dark} onClose={() => setBackupOpen(false)} />}
       {searchOpen && portal === 'agency' && (
@@ -354,10 +400,23 @@ export default function App(): React.ReactElement {
           }}
         />
       )}
-      {calcOpen && (
-        <QuickSalaryCalculatorModal dark={dark} onClose={() => setCalcOpen(false)} lockedClientId={portal === 'client' ? effectiveClientId : undefined} />
+      {calcOpen && portal === 'agency' && (
+        <QuickSalaryCalculatorModal dark={dark} onClose={() => setCalcOpen(false)} />
       )}
       </Suspense>
+      {shortcutsOpen && (
+        <KeyboardShortcutsModal
+          dark={dark}
+          portal={portal}
+          onClose={() => setShortcutsOpen(false)}
+          onJump={(section, subTab) => {
+            if (!canAccessNav(activeUser, section)) return;
+            if (subTab) setDeepLinkSubTab(section, subTab);
+            setPortal('agency');
+            setNav(section);
+          }}
+        />
+      )}
       <ScrollEdgeControl dark={dark} />
       <ToastStack dark={dark} />
     </div>

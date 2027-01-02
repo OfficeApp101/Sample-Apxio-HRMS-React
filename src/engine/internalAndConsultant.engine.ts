@@ -2,7 +2,6 @@
 // Apxio HRMS — Internal Staff & Independent Consultant (60+ / 194J) Engine
 // Pure TypeScript (zero React imports; safe for Cloud Phase 3 & Vitest).
 // ============================================================================
-
 import type {
   AgencyProfile,
   Associate,
@@ -13,27 +12,21 @@ import type {
 } from '../types/hrms.types';
 import { AGENCY_PROFILE, getTodayIso } from '../config/statutory.config';
 import { inr } from './formatters';
-
 export const getEmploymentClass = (
   asc?: Pick<Associate, 'employmentClass'>
 ): EmploymentClass => asc?.employmentClass ?? 'External Associate';
-
 export const isExternalAssociate = (asc?: Pick<Associate, 'employmentClass'>): boolean =>
   getEmploymentClass(asc) === 'External Associate';
-
 export const isInternalStaff = (asc?: Pick<Associate, 'employmentClass'>): boolean =>
   getEmploymentClass(asc) === 'Internal Staff';
-
 export const isConsultant = (asc?: Pick<Associate, 'employmentClass'>): boolean =>
   getEmploymentClass(asc) === 'Consultant';
-
 export interface ConsultantPayoutOptions {
   /** Mapped client account used to pull service fee & reimbursement fee % */
   client?: ClientAccount;
   /** Taxable & client-chargeable reimbursement amount for the cycle (INR) */
   reimbursementAmount?: number;
 }
-
 export interface ConsultantPayoutRow {
   associateId: string;
   empCode: string;
@@ -59,7 +52,6 @@ export interface ConsultantPayoutRow {
   bankAccountNumber: string;
   ifscCode: string;
 }
-
 /**
  * Computes monthly independent consultant payout u/s 194J.
  * Consultants are strictly exempt from EPF, EPS, EDLI, ESIC, PT, LWF, Gratuity & Bonus.
@@ -78,14 +70,18 @@ export const computeConsultantPayout = (
   const taxableAdvisorBase = retainerFee + reimbursementAmount;
   const gstAmount = asc.consultantGstRegistered ? Math.round(taxableAdvisorBase * 0.18) : 0;
   const grossInvoiceValue = taxableAdvisorBase + gstAmount;
-  const tds194jRate =
+  const todayIso = getTodayIso();
+  const hasLdc = Boolean(asc.advisorLdcCertNo && asc.advisorLdcRate !== undefined);
+  const ldcExpired = Boolean(hasLdc && asc.advisorLdcValidTo && asc.advisorLdcValidTo < todayIso);
+  const effectiveBaseTds =
     asc.tds194jRate !== undefined && Number.isFinite(asc.tds194jRate)
       ? Math.max(0, Math.min(30, asc.tds194jRate))
       : 10;
+  // Auto-revert to standard 10% 194J rate if Lower Deduction Certificate (LDC) has expired
+  const tds194jRate = ldcExpired ? 10 : effectiveBaseTds;
   // TDS u/s 194J is deducted on fee + taxable reimbursement excluding GST (per CBDT Circular 23/2017)
   const tds194jAmount = Math.round((taxableAdvisorBase * tds194jRate) / 100);
   const netPayable = Math.max(0, grossInvoiceValue - tds194jAmount);
-
   // Client-side billing: pull exact Associate service fee & reimbursement fee rules from ClientAccount
   const client = options?.client;
   let clientServiceFee = 0;
@@ -110,7 +106,6 @@ export const computeConsultantPayout = (
     ? Math.round(clientBillableSubtotal * 0.18)
     : 0;
   const clientBillableTotal = clientBillableSubtotal + clientBillableGst;
-
   return {
     associateId: asc.id,
     empCode: asc.empCode || asc.applicationRef || 'CNS',
@@ -135,7 +130,6 @@ export const computeConsultantPayout = (
     ifscCode: asc.ifscCode || '',
   };
 };
-
 export interface InternalJvLine {
   accountCode: string;
   accountName: string;
@@ -144,7 +138,6 @@ export interface InternalJvLine {
   credit: number;
   narration: string;
 }
-
 export interface InternalSalaryJvSummary {
   cycle: PayrollCycle;
   headcount: number;
@@ -153,7 +146,6 @@ export interface InternalSalaryJvSummary {
   balanced: boolean;
   lines: InternalJvLine[];
 }
-
 /**
  * Generates a balanced department-wise Internal Staff Salary Journal Voucher (JV).
  * Excluded completely from Client Invoices & Client Portal.
@@ -174,7 +166,6 @@ export const computeInternalSalaryJvByDepartment = (
   let totalTds = 0;
   let totalOtherRec = 0;
   let headcount = 0;
-
   for (const r of rows) {
     const asc = ascMap.get(r.associateId);
     if (!asc || !isInternalStaff(asc)) continue;
@@ -199,7 +190,6 @@ export const computeInternalSalaryJvByDepartment = (
     totalTds += r.tdsEstimated;
     totalOtherRec += r.advanceRecovery + r.adhocRecovery;
   }
-
   const lines: InternalJvLine[] = [];
   deptGross.forEach((amt, dept) => {
     if (amt > 0) {
@@ -225,7 +215,6 @@ export const computeInternalSalaryJvByDepartment = (
       });
     }
   });
-
   if (totalNet > 0) {
     lines.push({
       accountCode: '2110',
@@ -254,7 +243,6 @@ export const computeInternalSalaryJvByDepartment = (
   if (totalOtherRec > 0) {
     lines.push({ accountCode: '1310', accountName: 'Staff Advance / Recovery Clearing', department: 'ALL', debit: 0, credit: Math.round(totalOtherRec), narration: 'Advance EMI & recoveries' });
   }
-
   const totalDebit = lines.reduce((s, l) => s + l.debit, 0);
   const totalCredit = lines.reduce((s, l) => s + l.credit, 0);
   const diff = totalDebit - totalCredit;
@@ -264,7 +252,6 @@ export const computeInternalSalaryJvByDepartment = (
   }
   const finalDebit = lines.reduce((s, l) => s + l.debit, 0);
   const finalCredit = lines.reduce((s, l) => s + l.credit, 0);
-
   return {
     cycle,
     headcount,
@@ -274,10 +261,8 @@ export const computeInternalSalaryJvByDepartment = (
     lines,
   };
 };
-
 const csvCell = (v: string | number | undefined | null): string =>
   `"${String(v ?? '').replace(/"/g, '""')}"`;
-
 export const buildInternalSalaryJvCsv = (jv: InternalSalaryJvSummary): { filename: string; content: string } => {
   const hdr = 'Cycle,AccountCode,AccountName,Department,DebitINR,CreditINR,Narration';
   const rows = jv.lines.map((l) =>
@@ -289,7 +274,6 @@ export const buildInternalSalaryJvCsv = (jv: InternalSalaryJvSummary): { filenam
     content: [hdr, ...rows].join('\n'),
   };
 };
-
 export const buildConsultantPayoutCsv = (
   payouts: readonly ConsultantPayoutRow[],
   cycle: PayrollCycle
@@ -308,7 +292,6 @@ export const buildConsultantPayoutCsv = (
     content: [hdr, ...rows].join('\n'),
   };
 };
-
 /**
  * Generates an independent Consultancy / Retainer Agreement (suitable for 60+ advisors & specialists).
  * Strictly distinguishes contractor relationship from regular employment.
@@ -352,4 +335,3 @@ export const buildConsultancyAgreementText = (
     `Consultant Signature: ________________________   Date: ${today}`,
   ].join('\n');
 };
-

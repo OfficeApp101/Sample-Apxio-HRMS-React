@@ -95,6 +95,7 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
     currentCycleStatus,
     isCycleLocked,
     clients,
+    setClients,
     associates,
     setAssociates,
     resolvedAssociates,
@@ -803,6 +804,31 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
         const activeDailyAsc =
           cliAssociates.find((a) => a.id === dailyAscId) ?? cliAssociates[0];
         const effectiveAttLocked = isCycleLocked || isClientCycleLocked(activeCycle, activeClient.id);
+        const dailyGridEnabled = Boolean(activeClient.dailyAttendanceEnabled);
+        const isSuperAdminUser = activeUser.role === 'Super Admin';
+        const effectiveViewMode = dailyGridEnabled ? attViewMode : 'summary';
+        const toggleDailyGrid = (): void => {
+          if (!isSuperAdminUser) return;
+          const nextEnabled = !dailyGridEnabled;
+          setClients((prev) =>
+            prev.map((c) =>
+              c.id === activeClient.id ? { ...c, dailyAttendanceEnabled: nextEnabled } : c
+            )
+          );
+          if (!nextEnabled) setAttViewMode('summary');
+          logAudit(
+            activeUser.fullName,
+            nextEnabled
+              ? `Super Admin enabled Daily Attendance Grid & ESS punching for ${activeClient.name}`
+              : `Super Admin disabled Daily Attendance Grid (Monthly Bulk Upload mode) for ${activeClient.name}`
+          );
+          toast(
+            nextEnabled ? 'Daily Attendance Grid Enabled' : 'Monthly Bulk Upload Mode Active',
+            nextEnabled
+              ? `Daily Calendar & Associate ESS punching are now ON for ${activeClient.name}.`
+              : `Daily Calendar & ESS punching are OFF for ${activeClient.name}; payroll uses Monthly Summary / Bulk Upload.`
+          );
+        };
         return (
         <div className="space-y-3">
           {effectiveAttLocked && (
@@ -817,21 +843,44 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
                   type="button"
                   onClick={() => setAttViewMode('summary')}
                   className={`rounded-lg px-3 py-1.5 font-bold cursor-pointer ${
-                    attViewMode === 'summary' ? 'bg-indigo-600 text-white' : muted
+                    effectiveViewMode === 'summary' ? 'bg-indigo-600 text-white' : muted
                   }`}
                 >
                   Monthly Summary
                 </button>
+                {dailyGridEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => setAttViewMode('daily')}
+                    className={`rounded-lg px-3 py-1.5 font-bold cursor-pointer ${
+                      effectiveViewMode === 'daily' ? 'bg-indigo-600 text-white' : muted
+                    }`}
+                  >
+                    Daily Calendar{cliPendingRegs > 0 ? ` (${cliPendingRegs} Req)` : ''}
+                  </button>
+                )}
+              </div>
+              {isSuperAdminUser ? (
                 <button
                   type="button"
-                  onClick={() => setAttViewMode('daily')}
-                  className={`rounded-lg px-3 py-1.5 font-bold cursor-pointer ${
-                    attViewMode === 'daily' ? 'bg-indigo-600 text-white' : muted
+                  onClick={toggleDailyGrid}
+                  title="Super Admin Control: Toggle Daily Attendance Grid & ESS punching ON/OFF for this client (OFF by default)"
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold cursor-pointer ${
+                    dailyGridEnabled
+                      ? `${bdr} text-emerald-400 hover:border-emerald-500`
+                      : 'border-amber-500/45 bg-amber-500/10 text-amber-300 hover:border-amber-400'
                   }`}
                 >
-                  Daily Calendar{cliPendingRegs > 0 ? ` (${cliPendingRegs} Req)` : ''}
+                  <span>Daily Grid (Super Admin): {dailyGridEnabled ? 'ON' : 'OFF (Bulk Upload)'}</span>
                 </button>
-              </div>
+              ) : (
+                <span
+                  title="Attendance mode is configured by your Agency Super Admin"
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold ${bdr} ${muted}`}
+                >
+                  Mode: {dailyGridEnabled ? 'Daily Grid Active' : 'Monthly Bulk Upload'}
+                </span>
+              )}
               <span className={muted}>{activeCycle} ({cycleMeta.daysInMonth}d)</span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -867,7 +916,7 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
               </button>
             </div>
           </div>
-          {attViewMode === 'daily' && activeDailyAsc && (
+          {effectiveViewMode === 'daily' && activeDailyAsc && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2.5 text-xs">
                 <span className={`font-bold ${muted}`}>Associate Calendar:</span>
@@ -895,7 +944,7 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
               />
             </div>
           )}
-          <div className={`rounded-2xl border overflow-x-auto ${attViewMode === 'daily' ? 'hidden' : ''} ${card}`}>
+          <div className={`rounded-2xl border overflow-x-auto ${effectiveViewMode === 'daily' ? 'hidden' : ''} ${card}`}>
             <table className="w-full text-left text-xs">
               <thead className={`border-b ${bdr} ${muted}`}>
                 <tr>
@@ -4144,6 +4193,35 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
             const errRows = parsed.filter((r) => r.error);
             return (
               <div className="space-y-3 text-xs">
+                <div className={`rounded-xl border border-dashed p-3 flex flex-wrap items-center justify-between gap-2 ${bdr}`}>
+                  <label className="inline-flex items-center gap-2 font-bold text-indigo-400 cursor-pointer">
+                    <Upload className="w-4 h-4" />
+                    <span>Upload .CSV / .TSV File</span>
+                    <input
+                      type="file"
+                      accept=".csv,.tsv,.txt"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        void file.text().then((txt) => setBulkTsCsv(txt));
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sample = [
+                        'EmpCode,PayableDays,BillableDays,OTHours',
+                        ...cliAssociates.slice(0, 5).map((a) => `${a.empCode},${cycleMeta.daysInMonth},${cycleMeta.daysInMonth},0`),
+                      ].join('\r\n');
+                      downloadFile(`Timesheet_Template_${activeCycle.replace(/\s+/g, '_')}.csv`, sample, 'text/csv');
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold cursor-pointer ${bdr}`}
+                  >
+                    <Download className="w-3.5 h-3.5 text-emerald-400" /> Download Template
+                  </button>
+                </div>
                 <textarea
                   rows={6}
                   value={bulkTsCsv}
@@ -4205,6 +4283,35 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
             const errRows = parsed.filter((r) => r.error);
             return (
               <div className="space-y-3 text-xs">
+                <div className={`rounded-xl border border-dashed p-3 flex flex-wrap items-center justify-between gap-2 ${bdr}`}>
+                  <label className="inline-flex items-center gap-2 font-bold text-indigo-400 cursor-pointer">
+                    <Upload className="w-4 h-4" />
+                    <span>Upload Payment Advice (.CSV / .TSV)</span>
+                    <input
+                      type="file"
+                      accept=".csv,.tsv,.txt"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        void file.text().then((txt) => setBulkPayCsv(txt));
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sample = [
+                        'InvoiceNo,CreditDate,CashAmount,TdsDeducted,UtrRef',
+                        `INV/26-27/001,${getTodayIso()},100000,2000,HDFCR520270102001`,
+                      ].join('\r\n');
+                      downloadFile(`Payment_Advice_Template_${getTodayIso()}.csv`, sample, 'text/csv');
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold cursor-pointer ${bdr}`}
+                  >
+                    <Download className="w-3.5 h-3.5 text-emerald-400" /> Download Template
+                  </button>
+                </div>
                 <textarea
                   rows={6}
                   value={bulkPayCsv}

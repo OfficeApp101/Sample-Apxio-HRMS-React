@@ -6,6 +6,7 @@ import { getTodayIso } from '../../config/statutory.config';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { matchesClientScope } from '../../store/workspaceHelpers';
 import { StatusPill } from '../../components/ui/StatusPill';
+import { SelectionBulkBar } from '../../components/shared/SelectionBulkBar';
 import { listAllClaimReceiptMeta, openClaimReceiptPreview } from '../../services/documentVault';
 import { isClientCycleLocked } from '../../services/auxiliaryStore';
 export const ClientReimbApprovalPanel: React.FC<{
@@ -178,35 +179,36 @@ export const ClientReimbApprovalPanel: React.FC<{
           <option value="Paid">Paid</option>
           <option value="Rejected">Rejected</option>
         </select>
-        {pendingFiltered.length > 0 && (
-          <>
-            <button
-              type="button"
-              disabled={selectedIds.length === 0}
-              onClick={bulkApproveClaims}
-              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 px-2.5 py-1.5 text-[11px] font-bold text-white cursor-pointer"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" /> Bulk Approve ({selectedIds.length})
-            </button>
-            <button
-              type="button"
-              disabled={selectedIds.length === 0}
-              onClick={bulkRejectClaims}
-              className="inline-flex items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 px-2.5 py-1.5 text-[11px] font-bold text-white cursor-pointer"
-            >
-              <XCircle className="w-3.5 h-3.5" /> Bulk Reject
-            </button>
-          </>
-        )}
         <button
           type="button"
           disabled={filteredClaims.length === 0}
           onClick={exportClaimsCsv}
           className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold cursor-pointer disabled:opacity-40 ${bdr}`}
         >
-          <Download className="w-3.5 h-3.5 text-cyan-400" /> Export (.csv)
+          <Download className="w-3.5 h-3.5 text-indigo-400" /> Export (.csv)
         </button>
       </div>
+      <SelectionBulkBar
+        dark={dark}
+        count={selectedIds.length}
+        entityLabel="claim"
+        onClear={() => setSelectedIds([])}
+      >
+        <button
+          type="button"
+          onClick={bulkApproveClaims}
+          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+        >
+          <CheckCircle2 className="w-3.5 h-3.5" /> Approve Selected
+        </button>
+        <button
+          type="button"
+          onClick={bulkRejectClaims}
+          className="inline-flex items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-500 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+        >
+          <XCircle className="w-3.5 h-3.5" /> Reject Selected
+        </button>
+      </SelectionBulkBar>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead className={`border-b ${bdr} ${muted}`}>

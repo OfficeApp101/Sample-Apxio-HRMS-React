@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CheckSquare,
   Download,
@@ -58,6 +58,17 @@ import {
 import { buildFullJoiningKitBundleHtml } from '../../engine/joiningKitPrint.engine';
 import { buildBrandedPdfBytes, htmlToCleanPlainText } from '../../engine/pdfDocumentBuilder.engine';
 import type { ZipBinaryEntry } from '../../engine/zipUtils';
+import { AUX_UPDATED_EVENT } from '../../services/auxiliaryStore';
+import {
+  VAULT_DOC_CATALOG,
+  buildWorkforceDocsZipFilename,
+  formatFileSize,
+  getVaultDocLabel,
+  isOtherDocKey,
+  listAllVaultDocumentsMeta,
+  listVaultDocumentsWithBytes,
+  type VaultDocumentMeta,
+} from '../../services/documentVault';
 import { findClickwrapSignature } from '../../services/clickwrap.store';
 import { useConsultants } from '../../services/consultants.store';
 import { useCustomLetterTemplates } from '../../services/customLetters.store';
@@ -75,6 +86,7 @@ import { useCoreTeamCycleContext } from '../coreTeam/useCoreTeamCycleContext';
 
 type BulkDocCategory =
   | 'letters'
+  | 'uploaded_docs'
   | 'payslips'
   | 'joining_kits'
   | 'fnf_slips'
@@ -140,7 +152,10 @@ export const BulkDocumentHubPanel: React.FC<{ dark: boolean }> = ({ dark }) => {
 
   const [category, setCategory] = useState<BulkDocCategory>('letters');
   const [letterScope, setLetterScope] = useState<LetterDownloadScope>('issued_only');
-  const [workforceFilter, setWorkforceFilter] = useState<'ALL' | 'Associate' | 'Core Team'>('ALL');
+  const [workforceFilter, setWorkforceFilter] = useState<'ALL' | 'Associate' | 'Core Team' | 'Advisor'>('ALL');
+  const [vaultDocsMeta, setVaultDocsMeta] = useState<VaultDocumentMeta[]>([]);
+  const [vaultVerifiedOnly, setVaultVerifiedOnly] = useState<boolean>(false);
+  const [vaultDocTypeFilter, setVaultDocTypeFilter] = useState<string>('ALL');
   const [clientFilter, setClientFilter] = useState<string>('ALL');
   const [fyFilter, setFyFilter] = useState<string>('ALL');
   const [fromDate, setFromDate] = useState<string>('');
@@ -154,6 +169,35 @@ export const BulkDocumentHubPanel: React.FC<{ dark: boolean }> = ({ dark }) => {
   const [bulkIssueModalOpen, setBulkIssueModalOpen] = useState<boolean>(false);
   const [bulkIssueMode, setBulkIssueMode] = useState<'revise' | 'new_issue'>('revise');
   const [bulkIssueNote, setBulkIssueNote] = useState<string>('');
+
+  const refreshVaultDocsMeta = useCallback((): void => {
+    void listAllVaultDocumentsMeta().then(setVaultDocsMeta);
+  }, []);
+
+  useEffect(() => {
+    refreshVaultDocsMeta();
+    const onAux = (): void => refreshVaultDocsMeta();
+    window.addEventListener(AUX_UPDATED_EVENT, onAux);
+    return () => window.removeEventListener(AUX_UPDATED_EVENT, onAux);
+  }, [refreshVaultDocsMeta]);
+
+  const vaultDocsByMember = useMemo(() => {
+    const map = new Map<string, VaultDocumentMeta[]>();
+    vaultDocsMeta.forEach((doc) => {
+      if (vaultVerifiedOnly && doc.status !== 'Verified') return;
+      if (vaultDocTypeFilter !== 'ALL') {
+        if (vaultDocTypeFilter === 'other') {
+          if (!isOtherDocKey(doc.docKey)) return;
+        } else if (doc.docKey !== vaultDocTypeFilter) {
+          return;
+        }
+      }
+      const arr = map.get(doc.associateId) ?? [];
+      arr.push(doc);
+      map.set(doc.associateId, arr);
+    });
+    return map;
+  }, [vaultDocsMeta, vaultVerifiedOnly, vaultDocTypeFilter]);
 
   const canBulkIssue =
     activeUser.role === 'Super Admin' ||
@@ -339,6 +383,70 @@ export const BulkDocumentHubPanel: React.FC<{ dark: boolean }> = ({ dark }) => {
           });
         });
       }
+    } else if (category === 'uploaded_docs') {
+      if (workforceFilter === 'ALL' || workforceFilter === 'Associate') {
+        resolvedAssociates.forEach((a) => {
+          const docs = vaultDocsByMember.get(a.id) ?? [];
+          if (docs.length === 0) return;
+          if (!matchesDateRange(a.joiningDate)) return;
+          const verifiedCount = docs.filter((d) => d.status === 'Verified').length;
+          const totalBytes = docs.reduce((s, d) => s + d.sizeBytes, 0);
+          const idCode = a.empCode || a.applicationRef || a.id;
+          list.push({
+            id: `asc:${a.id}`,
+            title: a.fullName,
+            subtitle: `${idCode} • ${a.clientName} • ${docs.length} file(s) (${formatFileSize(totalBytes)})`,
+            scope: 'Associate',
+            clientId: a.clientId,
+            dateOrCycle: docs[0]?.uploadedAt?.slice(0, 10) || a.joiningDate,
+            fy: resolveFyFromDateOrCycle(a.joiningDate),
+            filenamePreview: buildWorkforceDocsZipFilename(idCode, a.fullName),
+            issuedBadge: `${docs.length} File${docs.length === 1 ? '' : 's'} • ${verifiedCount} Verified`,
+          });
+        });
+      }
+      if (workforceFilter === 'ALL' || workforceFilter === 'Core Team') {
+        coreResolved.forEach((s) => {
+          const docs = vaultDocsByMember.get(s.id) ?? [];
+          if (docs.length === 0) return;
+          if (!matchesDateRange(s.joiningDate)) return;
+          const verifiedCount = docs.filter((d) => d.status === 'Verified').length;
+          const totalBytes = docs.reduce((acc, d) => acc + d.sizeBytes, 0);
+          const idCode = s.empCode || s.applicationRef || s.id;
+          list.push({
+            id: `core:${s.id}`,
+            title: s.fullName,
+            subtitle: `${idCode} • ${s.department || 'Core Team'} • ${docs.length} file(s) (${formatFileSize(totalBytes)})`,
+            scope: 'Core Team',
+            clientId: 'INTERNAL',
+            dateOrCycle: docs[0]?.uploadedAt?.slice(0, 10) || s.joiningDate,
+            fy: resolveFyFromDateOrCycle(s.joiningDate),
+            filenamePreview: buildWorkforceDocsZipFilename(idCode, s.fullName),
+            issuedBadge: `${docs.length} File${docs.length === 1 ? '' : 's'} • ${verifiedCount} Verified`,
+          });
+        });
+      }
+      if (workforceFilter === 'ALL' || workforceFilter === 'Advisor') {
+        advisors.forEach((adv) => {
+          const docs = vaultDocsByMember.get(adv.id) ?? [];
+          if (docs.length === 0) return;
+          if (!matchesDateRange(adv.joiningDate)) return;
+          const verifiedCount = docs.filter((d) => d.status === 'Verified').length;
+          const totalBytes = docs.reduce((acc, d) => acc + d.sizeBytes, 0);
+          const idCode = adv.empCode || adv.id;
+          list.push({
+            id: `adv:${adv.id}`,
+            title: adv.fullName,
+            subtitle: `${idCode} • ${adv.clientName || 'Internal Advisory'} • ${docs.length} file(s) (${formatFileSize(totalBytes)})`,
+            scope: 'Advisor',
+            clientId: adv.clientId || 'INTERNAL',
+            dateOrCycle: docs[0]?.uploadedAt?.slice(0, 10) || adv.joiningDate,
+            fy: resolveFyFromDateOrCycle(adv.joiningDate),
+            filenamePreview: buildWorkforceDocsZipFilename(idCode, adv.fullName),
+            issuedBadge: `${docs.length} File${docs.length === 1 ? '' : 's'} • ${verifiedCount} Verified`,
+          });
+        });
+      }
     } else if (category === 'fnf_slips') {
       fnfs.forEach((f) => {
         if (!matchesDateRange(f.lastWorkingDay)) return;
@@ -447,6 +555,7 @@ export const BulkDocumentHubPanel: React.FC<{ dark: boolean }> = ({ dark }) => {
     selectedLetterKeys,
     issuedAscKeysByPerson,
     issuedCoreKeysByPerson,
+    vaultDocsByMember,
     activeCycle,
     fromDate,
     toDate,
@@ -1041,7 +1150,170 @@ export const BulkDocumentHubPanel: React.FC<{ dark: boolean }> = ({ dark }) => {
     return { pdfEntries, htmlDocs, skipped };
   };
 
+  const exportUploadedDocsZip = async (explicitTargetIds?: string[], splitPerPerson = false): Promise<void> => {
+    const targetIds =
+      explicitTargetIds && explicitTargetIds.length > 0
+        ? explicitTargetIds
+        : activeSelection.length > 0
+        ? activeSelection
+        : rows.map((r) => r.id);
+
+    if (targetIds.length === 0) {
+      toast('No Uploaded Documents Found', 'No workforce members with uploaded vault documents match your filters.', 'warning');
+      return;
+    }
+
+    setBusyZip(true);
+    setZipProgress({ done: 0, total: targetIds.length });
+    try {
+      const ascById = new Map(resolvedAssociates.map((a) => [a.id, a]));
+      const coreById = new Map(coreResolved.map((s) => [s.id, s]));
+      const advById = new Map(advisors.map((a) => [a.id, a]));
+      const csvEsc = (v: string | number): string => `"${String(v ?? '').replace(/"/g, '""')}"`;
+
+      const singleMode = targetIds.length === 1;
+      const masterEntries: ZipBinaryEntry[] = [];
+      const manifestRows: string[] = [
+        'Member ID,Member Name,Workforce Type,Client / Dept,Document Type,File Name,Status,Uploaded At,Size',
+      ];
+      let totalFilesExported = 0;
+      let exportedMembers = 0;
+      let singleMemberZipName = '';
+
+      for (let i = 0; i < targetIds.length; i += 1) {
+        setZipProgress({ done: i + 1, total: targetIds.length });
+        const [prefix, entityId] = targetIds[i].split(':');
+        const member =
+          prefix === 'core'
+            ? coreById.get(entityId)
+            : prefix === 'adv'
+            ? advById.get(entityId)
+            : ascById.get(entityId);
+        if (!member) continue;
+
+        const idCode = member.empCode || member.applicationRef || member.id;
+        const scopeText = prefix === 'core' ? 'Core Team' : prefix === 'adv' ? 'Advisor' : 'Associate';
+        const clientOrDept =
+          prefix === 'core'
+            ? member.department || 'Core Team'
+            : member.clientName || (prefix === 'adv' ? 'Internal Advisory' : '');
+
+        const filesWithBytes = await listVaultDocumentsWithBytes(member.id, {
+          verifiedOnly: vaultVerifiedOnly,
+          docKeyFilter: vaultDocTypeFilter,
+        });
+        if (filesWithBytes.length === 0) continue;
+
+        exportedMembers += 1;
+        const folderStem = buildWorkforceDocsZipFilename(idCode, member.fullName, false);
+        const personZipName = buildWorkforceDocsZipFilename(idCode, member.fullName, true);
+        if (singleMode) singleMemberZipName = personZipName;
+
+        const personEntries: ZipBinaryEntry[] = [];
+        const usedNames = new Set<string>();
+
+        filesWithBytes.forEach((doc) => {
+          const docLabel = getVaultDocLabel(doc);
+          const cleanLabel = docLabel
+            .replace(/[^a-zA-Z0-9]+/g, '_')
+            .replace(/^_+|_+$/g, '')
+            .slice(0, 40);
+          const rawExt = doc.fileName.includes('.') ? doc.fileName.slice(doc.fileName.lastIndexOf('.')) : '';
+          let fileEntryName = `${cleanLabel || 'Document'}_${doc.fileName.replace(/[^a-zA-Z0-9._-]+/g, '_')}`;
+          if (!fileEntryName.endsWith(rawExt) && rawExt) fileEntryName += rawExt;
+          let uniqName = fileEntryName;
+          let n = 2;
+          while (usedNames.has(uniqName.toLowerCase())) {
+            const dot = fileEntryName.lastIndexOf('.');
+            uniqName =
+              dot > 0
+                ? `${fileEntryName.slice(0, dot)}_${n}${fileEntryName.slice(dot)}`
+                : `${fileEntryName}_${n}`;
+            n += 1;
+          }
+          usedNames.add(uniqName.toLowerCase());
+
+          const rowCsv = [
+            idCode,
+            member.fullName,
+            scopeText,
+            clientOrDept,
+            docLabel,
+            doc.fileName,
+            doc.status,
+            doc.uploadedAt,
+            formatFileSize(doc.sizeBytes),
+          ]
+            .map(csvEsc)
+            .join(',');
+          manifestRows.push(rowCsv);
+
+          if (splitPerPerson || singleMode) {
+            personEntries.push({ name: uniqName, data: doc.bytes });
+          } else {
+            masterEntries.push({ name: `${folderStem}/${uniqName}`, data: doc.bytes });
+          }
+          totalFilesExported += 1;
+        });
+
+        if (splitPerPerson || singleMode) {
+          const personManifest = [manifestRows[0], ...manifestRows.slice(-filesWithBytes.length)].join('\r\n');
+          personEntries.unshift({
+            name: '00_Document_Manifest.csv',
+            data: new TextEncoder().encode(personManifest),
+          });
+          downloadBulkBinaryZip(personZipName, personEntries);
+          if (splitPerPerson && i < targetIds.length - 1) {
+            await new Promise((resolve) => window.setTimeout(resolve, 180));
+          }
+        }
+      }
+
+      if (totalFilesExported === 0) {
+        toast('No Vault Files Available', 'Selected members have no stored files matching your current filter.', 'warning');
+        return;
+      }
+
+      if (!splitPerPerson && !singleMode) {
+        masterEntries.unshift({
+          name: '00_Workforce_Uploaded_Docs_Manifest.csv',
+          data: new TextEncoder().encode(manifestRows.join('\r\n')),
+        });
+        const bulkZipName = buildBulkZipFilename('Workforce_Uploaded_Docs', activeCycle);
+        downloadBulkBinaryZip(bulkZipName, masterEntries);
+        logAudit(
+          activeUser.fullName,
+          `Exported Bulk Workforce Uploaded Docs ZIP (${bulkZipName} — ${exportedMembers} member folder(s), ${totalFilesExported} file(s)${vaultVerifiedOnly ? ', Verified Only' : ''})`
+        );
+        toast(
+          'Bulk Uploaded Docs Downloaded',
+          `Packaged ${totalFilesExported} file(s) across ${exportedMembers} member folder(s) (<id>_<name>_docs/) into ${bulkZipName}.`
+        );
+      } else {
+        logAudit(
+          activeUser.fullName,
+          singleMode
+            ? `Exported Workforce Uploaded Docs ZIP (${singleMemberZipName} — ${totalFilesExported} file(s))`
+            : `Exported ${exportedMembers} individual <id>_<name>_docs.zip archive(s) (${totalFilesExported} file(s))`
+        );
+        toast(
+          singleMode ? `Downloaded ${singleMemberZipName}` : `Downloaded ${exportedMembers} Individual ZIP(s)`,
+          singleMode
+            ? `Bundled ${totalFilesExported} uploaded document(s) + manifest CSV.`
+            : `Exported ${exportedMembers} individual <id>_<name>_docs.zip files (${totalFilesExported} total files).`
+        );
+      }
+    } finally {
+      setBusyZip(false);
+      setZipProgress(null);
+    }
+  };
+
   const handleBulkPdfZip = async (forceAllStaffDrafts = false): Promise<void> => {
+    if (category === 'uploaded_docs') {
+      await exportUploadedDocsZip();
+      return;
+    }
     setBusyZip(true);
     try {
       const { pdfEntries, skipped } = await generateBulkPayload({
@@ -1272,6 +1544,7 @@ export const BulkDocumentHubPanel: React.FC<{ dark: boolean }> = ({ dark }) => {
           {(
             [
               ['letters', 'HR Letters'],
+              ['uploaded_docs', `Uploaded Docs (Vault • ${vaultDocsMeta.length})`],
               ['payslips', `Payslips (${activeCycle})`],
               ['joining_kits', 'Joining Kits (5-Form)'],
               ['fnf_slips', 'F&F Slips'],
@@ -1393,6 +1666,59 @@ export const BulkDocumentHubPanel: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         )}
 
+        {/* Uploaded Workforce Documents (Vault) Filter Strip */}
+        {category === 'uploaded_docs' && (
+          <div className={`rounded-xl border p-3 flex flex-wrap items-center justify-between gap-2.5 text-xs ${bdr}`}>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className={`text-[11px] font-bold ${muted}`}>Vault Status:</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setVaultVerifiedOnly(false);
+                  setSelectedIds([]);
+                }}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                  !vaultVerifiedOnly ? 'bg-indigo-600 text-white shadow' : `border ${bdr} ${muted}`
+                }`}
+              >
+                All Uploaded Files
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setVaultVerifiedOnly(true);
+                  setSelectedIds([]);
+                }}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                  vaultVerifiedOnly ? 'bg-emerald-600 text-white shadow' : `border ${bdr} ${muted}`
+                }`}
+              >
+                Verified &amp; Locked Only
+              </button>
+              <select
+                aria-label="Filter by Vault Document Type"
+                value={vaultDocTypeFilter}
+                onChange={(e) => {
+                  setVaultDocTypeFilter(e.target.value);
+                  setSelectedIds([]);
+                }}
+                className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold ${inp}`}
+              >
+                <option value="ALL">All Document Types</option>
+                {VAULT_DOC_CATALOG.map((cat) => (
+                  <option key={cat.key} value={cat.key}>
+                    {cat.label}
+                  </option>
+                ))}
+                <option value="other">Other / Advisor Custom Docs</option>
+              </select>
+            </div>
+            <span className={`text-[11px] ${muted}`}>
+              ZIP Naming: <strong className="font-mono text-emerald-400">&lt;id&gt;_&lt;name&gt;_docs.zip</strong>
+            </span>
+          </div>
+        )}
+
         {/* Filter Bar */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs">
           <div className="relative lg:col-span-2">
@@ -1448,8 +1774,11 @@ export const BulkDocumentHubPanel: React.FC<{ dark: boolean }> = ({ dark }) => {
         {/* Action Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            {(category === 'letters' || category === 'payslips' || category === 'joining_kits') ? (
-              (['ALL', 'Associate', 'Core Team'] as const).map((wf) => (
+            {(category === 'letters' || category === 'uploaded_docs' || category === 'payslips' || category === 'joining_kits') ? (
+              (category === 'uploaded_docs'
+                ? (['ALL', 'Associate', 'Core Team', 'Advisor'] as const)
+                : (['ALL', 'Associate', 'Core Team'] as const)
+              ).map((wf) => (
                 <button
                   key={wf}
                   type="button"
@@ -1458,7 +1787,7 @@ export const BulkDocumentHubPanel: React.FC<{ dark: boolean }> = ({ dark }) => {
                     workforceFilter === wf ? 'bg-indigo-600 text-white' : `border ${bdr} ${muted}`
                   }`}
                 >
-                  {wf === 'ALL' ? 'All Staff' : wf}
+                  {wf === 'ALL' ? 'All Workforce' : wf}
                 </button>
               ))
             ) : (
@@ -1484,7 +1813,18 @@ export const BulkDocumentHubPanel: React.FC<{ dark: boolean }> = ({ dark }) => {
                 {activeSelection.length > 0 ? `${activeSelection.length} selected` : `All ${rows.length} shown`}
               </span>
             )}
-            {category !== 'advisors' && category !== 'netpay_sheets' && (
+            {category === 'uploaded_docs' && (activeSelection.length > 1 || (activeSelection.length === 0 && rows.length > 1)) && (
+              <button
+                type="button"
+                onClick={() => void exportUploadedDocsZip(undefined, true)}
+                disabled={busyZip}
+                title="Download a separate <id>_<name>_docs.zip file for each selected person"
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold disabled:opacity-40 cursor-pointer ${bdr} text-emerald-400 hover:border-emerald-500`}
+              >
+                <Download className="w-3.5 h-3.5" /> Separate ZIP per Person
+              </button>
+            )}
+            {category !== 'advisors' && category !== 'netpay_sheets' && category !== 'uploaded_docs' && (
               <button
                 type="button"
                 onClick={() => void handleBulkPrintPdf()}
@@ -1521,7 +1861,11 @@ export const BulkDocumentHubPanel: React.FC<{ dark: boolean }> = ({ dark }) => {
               ) : (
                 <>
                   <FolderArchive className="w-3.5 h-3.5" />
-                  {category === 'netpay_sheets'
+                  {category === 'uploaded_docs'
+                    ? activeSelection.length === 1 || (activeSelection.length === 0 && rows.length === 1)
+                      ? 'Download <id>_<name>_docs.zip'
+                      : 'Download Master Docs ZIP (.zip)'
+                    : category === 'netpay_sheets'
                     ? 'Download NetPay Excel ZIP (.zip)'
                     : category === 'letters' && letterScope === 'issued_only'
                     ? 'Download Issued PDFs (.zip)'
@@ -1564,7 +1908,9 @@ export const BulkDocumentHubPanel: React.FC<{ dark: boolean }> = ({ dark }) => {
                   <tr>
                     <td colSpan={6} className={`px-4 py-8 text-center ${muted}`}>
                       <FileText className="w-6 h-6 mx-auto mb-1.5 opacity-40" />
-                      {category === 'letters' && letterScope === 'issued_only'
+                      {category === 'uploaded_docs'
+                        ? 'No uploaded Document Vault files match your current filters. Upload KYC/Agreement files in Associate 360°, Core Team, Advisors, or ESS.'
+                        : category === 'letters' && letterScope === 'issued_only'
                         ? 'No issued letters match the selected letter type(s) & filters. Click "Bulk Issue Letters" or switch to "All Matching Staff (Drafts)".'
                         : 'No matching documents for the selected filters.'}
                     </td>
@@ -1614,7 +1960,23 @@ export const BulkDocumentHubPanel: React.FC<{ dark: boolean }> = ({ dark }) => {
                         <td className={`px-3 py-2 font-mono text-[11px] ${muted}`}>{r.dateOrCycle}</td>
                         <td className={`px-3 py-2 font-mono text-[11px] ${muted}`}>{r.fy}</td>
                         <td className="px-3 py-2 font-mono text-[11px] text-emerald-400">
-                          {r.filenamePreview}
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate">{r.filenamePreview}</span>
+                            {category === 'uploaded_docs' && (
+                              <button
+                                type="button"
+                                disabled={busyZip}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void exportUploadedDocsZip([r.id], true);
+                                }}
+                                title={`Download ${r.filenamePreview}`}
+                                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-sans text-[10px] font-bold cursor-pointer shrink-0 ${bdr} text-indigo-400 hover:border-indigo-500`}
+                              >
+                                <Download className="w-3 h-3" /> ZIP
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );

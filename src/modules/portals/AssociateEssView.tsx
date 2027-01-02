@@ -54,9 +54,11 @@ import { useTaxProofs, type TaxProofCategory, useBankUtrStamps } from '../../ser
 import { DpdpConsentPanel } from '../../components/shared/DpdpConsentPanel';
 import { DpdpFirstLoginGate } from '../../components/shared/DpdpFirstLoginGate';
 import { PayslipExplainerCard } from '../../components/shared/PayslipExplainerCard';
+import { CompactDownloadMenu } from '../../components/shared/CompactDownloadMenu';
 import {
   buildMemberClaimsCsv,
   downloadMemberFyPayslipZip,
+  downloadMemberLettersVaultZip,
 } from '../../engine/essBulkExport.engine';
 import { computeFyYtdTaxSummary, computeNewRegimeAnnualTax, computeOldRegimeAnnualTax, defaultTaxDeclaration, type TaxDeclaration } from '../../engine/tax.engine';
 import { AUX_UPDATED_EVENT, isClientCycleLocked, readTaxDeclarations } from '../../services/auxiliaryStore';
@@ -595,10 +597,17 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
             : tab === 'helpdesk' || tab === 'exit'
             ? 'help_exit'
             : 'profile_privacy';
+        const mappedClientObj = clients.find((c) => c.id === activeAsc.clientId);
+        const dailyGridEnabled = Boolean(mappedClientObj?.dailyAttendanceEnabled);
         const pillarTabs = [
           { key: 'pay_loans', label: '1. Pay & Loans', Icon: IndianRupee, defaultTab: 'payslips' as EssTab },
           { key: 'tax_declarations', label: '2. Tax & Form 130', Icon: Calculator, defaultTab: 'tax' as EssTab },
-          { key: 'time_leaves', label: '3. Time & Leaves', Icon: Calendar, defaultTab: 'attendance' as EssTab },
+          {
+            key: 'time_leaves',
+            label: dailyGridEnabled ? '3. Time & Leaves' : '3. Leaves & Holidays',
+            Icon: Calendar,
+            defaultTab: (dailyGridEnabled ? 'attendance' : 'leaves') as EssTab,
+          },
           { key: 'claims_reimb', label: `4. Claims & Reimb. (${ascClaims.length})`, Icon: Wallet, defaultTab: 'claims' as EssTab },
           { key: 'docs_letters', label: `5. Docs & Letters (${vaultCount})`, Icon: HeartPulse, defaultTab: 'benefits' as EssTab },
           { key: 'profile_privacy', label: '6. Profile & Privacy', Icon: Landmark, defaultTab: 'bank_assets' as EssTab },
@@ -611,10 +620,12 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 { key: 'advances', label: `Salary Advances & EMIs (${ascAdvances.length})` },
               ]
             : activePillar === 'time_leaves'
-            ? [
-                { key: 'attendance', label: 'Daily Attendance & Regularization' },
-                { key: 'leaves', label: 'Leaves & Holiday Calendar' },
-              ]
+            ? (dailyGridEnabled
+                ? [
+                    { key: 'attendance', label: 'Daily Attendance & Regularization' },
+                    { key: 'leaves', label: 'Leaves & Holiday Calendar' },
+                  ]
+                : [{ key: 'leaves', label: 'Leaves & Holiday Calendar' }])
             : activePillar === 'docs_letters'
             ? [
                 { key: 'benefits', label: 'HR Letters & Joining Kit' },
@@ -724,7 +735,7 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </div>
                 </div>
                 {isSlipPublished && (
-                <div className="flex gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() =>
@@ -739,77 +750,93 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                         })
                       )
                     }
-                    className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3 py-1.5 text-xs font-bold text-white shadow cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm cursor-pointer"
                   >
                     <Printer className="w-3.5 h-3.5" /> Official PDF
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      downloadFile(
-                        `Apxio_Payslip_${activeAsc.empCode}_${effectiveSlipCycle.replace(/\s+/g, '_')}.txt`,
-                        buildPayslipText(slipResolvedAsc, pr, effectiveSlipCycle, leavesMap, clients, activeOffice),
-                        'text/plain'
-                      );
-                      logEssAction(`Downloaded monthly payslip (${effectiveSlipCycle})`);
-                      toast('Payslip Downloaded', `Saved ${effectiveSlipCycle} payslip.`);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" /> Download
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const fy = getFinancialYearLabel(effectiveSlipCycle);
-                      const published = payslipChoices
-                        .filter((cyc) =>
-                          isAssociatePayslipPublished({
-                            cycle: cyc,
-                            clientId: activeAsc.clientId,
-                            isGlobalCycleLocked: cyc === activeCycle && isCycleLocked,
-                            isClientLocked: isClientCycleLocked(cyc, activeAsc.clientId),
-                            state: payslipPublishState,
-                          })
-                        )
-                        .map((cyc) => {
-                          const rAsc = resolveCycleAssociate(activeAsc, cyc, cycleOverrides);
-                          const pRow = computePayroll(rAsc, cyc, fnfLwdMap.get(activeAsc.id), minWagesConfig.table);
-                          return {
-                            cycle: cyc,
-                            payroll: pRow,
-                            payslipText: buildPayslipText(rAsc, pRow, cyc, leavesMap, clients, activeOffice),
-                          };
-                        });
-                      const res = downloadMemberFyPayslipZip({
-                        member: activeAsc,
-                        fyLabel: fy,
-                        agency: activeOffice,
-                        publishedSlips: published,
-                      });
-                      logEssAction(`Downloaded FY Payslip Bundle (${res.filename})`);
-                      toast('FY Payslip Pack Downloaded', `${res.count} published payslip(s) bundled in ${res.filename}.`);
-                    }}
-                    className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer ${bdr} hover:border-emerald-500 text-emerald-400`}
-                  >
-                    <Download className="w-3.5 h-3.5" /> FY Pack (.zip)
-                  </button>
-                  {ascClaims.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        downloadFile(
-                          `Apxio_My_Claims_${activeAsc.empCode || activeAsc.id}_${getTodayIso()}.csv`,
-                          buildMemberClaimsCsv(ascClaims),
-                          'text/csv'
-                        );
-                        toast('Claims Exported', `Exported ${ascClaims.length} claim(s) to CSV.`);
-                      }}
-                      className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer ${bdr} hover:border-cyan-500 text-cyan-400`}
-                    >
-                      <Download className="w-3.5 h-3.5" /> Claims (.csv)
-                    </button>
-                  )}
+                  <CompactDownloadMenu
+                    dark={dark}
+                    label="Downloads"
+                    items={[
+                      {
+                        id: 'txt-slip',
+                        label: `Text Payslip (${effectiveSlipCycle})`,
+                        hint: 'Plain-text copy (.txt)',
+                        onClick: () => {
+                          downloadFile(
+                            `Apxio_Payslip_${activeAsc.empCode}_${effectiveSlipCycle.replace(/\s+/g, '_')}.txt`,
+                            buildPayslipText(slipResolvedAsc, pr, effectiveSlipCycle, leavesMap, clients, activeOffice),
+                            'text/plain'
+                          );
+                          logEssAction(`Downloaded monthly payslip (${effectiveSlipCycle})`);
+                          toast('Payslip Downloaded', `Saved ${effectiveSlipCycle} payslip.`);
+                        },
+                      },
+                      {
+                        id: 'fy-zip',
+                        label: `FY Payslip Pack (.zip)`,
+                        hint: 'All published slips + summary CSV',
+                        onClick: () => {
+                          const fy = getFinancialYearLabel(effectiveSlipCycle);
+                          const published = payslipChoices
+                            .filter((cyc) =>
+                              isAssociatePayslipPublished({
+                                cycle: cyc,
+                                clientId: activeAsc.clientId,
+                                isGlobalCycleLocked: cyc === activeCycle && isCycleLocked,
+                                isClientLocked: isClientCycleLocked(cyc, activeAsc.clientId),
+                                state: payslipPublishState,
+                              })
+                            )
+                            .map((cyc) => {
+                              const rAsc = resolveCycleAssociate(activeAsc, cyc, cycleOverrides);
+                              const pRow = computePayroll(rAsc, cyc, fnfLwdMap.get(activeAsc.id), minWagesConfig.table);
+                              return {
+                                cycle: cyc,
+                                payroll: pRow,
+                                payslipText: buildPayslipText(rAsc, pRow, cyc, leavesMap, clients, activeOffice),
+                              };
+                            });
+                          const res = downloadMemberFyPayslipZip({
+                            member: activeAsc,
+                            fyLabel: fy,
+                            agency: activeOffice,
+                            publishedSlips: published,
+                          });
+                          logEssAction(`Downloaded FY Payslip Bundle (${res.filename})`);
+                          toast('FY Payslip Pack Downloaded', `${res.count} published payslip(s) bundled in ${res.filename}.`);
+                        },
+                      },
+                      {
+                        id: 'letters-zip',
+                        label: 'HR Letters Archive (.zip)',
+                        hint: `${getIssuedRecordsForAssociate(activeAsc.id).length} issued letter(s)`,
+                        disabled: getIssuedRecordsForAssociate(activeAsc.id).length === 0,
+                        onClick: () => {
+                          const res = downloadMemberLettersVaultZip({
+                            member: activeAsc,
+                            letters: getIssuedRecordsForAssociate(activeAsc.id),
+                          });
+                          logEssAction(`Downloaded Letters Archive (${res.filename})`);
+                          toast('Letters Archive Downloaded', `${res.count} issued letter(s) in ${res.filename}.`);
+                        },
+                      },
+                      {
+                        id: 'claims-csv',
+                        label: 'My Expense Claims (.csv)',
+                        hint: `${ascClaims.length} claim(s) logged`,
+                        disabled: ascClaims.length === 0,
+                        onClick: () => {
+                          downloadFile(
+                            `Apxio_My_Claims_${activeAsc.empCode || activeAsc.id}_${getTodayIso()}.csv`,
+                            buildMemberClaimsCsv(ascClaims),
+                            'text/csv'
+                          );
+                          toast('Claims Exported', `Exported ${ascClaims.length} claim(s) to CSV.`);
+                        },
+                      },
+                    ]}
+                  />
                 </div>
                 )}
               </div>
@@ -1418,14 +1445,32 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
          ==================================================================== */}
       {!isPreJoining && !isExited && tab === 'attendance' && (
         <div className="space-y-5">
-          <DailyAttendancePanel
-            dark={dark}
-            mode="ess"
-            associate={resolvedAsc}
-            cycle={activeCycle}
-            fnfLwd={fnfLwdMap.get(activeAsc.id)}
-            locked={isCycleLocked || isClientCycleLocked(activeCycle, activeAsc.clientId)}
-          />
+          {!clients.find((c) => c.id === activeAsc.clientId)?.dailyAttendanceEnabled ? (
+            <div className={`rounded-2xl border p-6 text-center space-y-3 ${card}`}>
+              <div className="text-sm font-extrabold text-indigo-400">
+                Daily Attendance Tracked on Client Biometric / Portal
+              </div>
+              <p className={`text-xs max-w-md mx-auto ${muted}`}>
+                Your client ({activeAsc.clientName}) tracks daily punches on their own attendance system. Approved monthly payable days and overtime sync automatically to your payslip.
+              </p>
+              <button
+                type="button"
+                onClick={() => setTab('leaves')}
+                className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+              >
+                Open Leaves &amp; Holiday Calendar
+              </button>
+            </div>
+          ) : (
+            <DailyAttendancePanel
+              dark={dark}
+              mode="ess"
+              associate={resolvedAsc}
+              cycle={activeCycle}
+              fnfLwd={fnfLwdMap.get(activeAsc.id)}
+              locked={isCycleLocked || isClientCycleLocked(activeCycle, activeAsc.clientId)}
+            />
+          )}
         </div>
       )}
       {!isPreJoining && !isExited && tab === 'leaves' && (
@@ -2854,40 +2899,44 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
               ]
             : [
                 {
-                  id: 'pay_tax',
+                  id: 'pay_loans',
                   label: 'Pay',
                   icon: <IndianRupee className="w-4 h-4" />,
                   active: tab === 'payslips' || tab === 'tax' || tab === 'advances',
                   onClick: () => { setTab('payslips'); window.scrollTo({ top: 0, behavior: 'smooth' }); },
                 },
                 {
-                  id: 'time_claims',
-                  label: 'Attend.',
+                  id: 'time_leaves',
+                  label: clients.find((c) => c.id === activeAsc.clientId)?.dailyAttendanceEnabled ? 'Time' : 'Leaves',
                   icon: <Calendar className="w-4 h-4" />,
-                  active: tab === 'attendance' || tab === 'leaves' || tab === 'claims',
+                  active: tab === 'attendance' || tab === 'leaves',
+                  onClick: () => {
+                    const gridOn = Boolean(clients.find((c) => c.id === activeAsc.clientId)?.dailyAttendanceEnabled);
+                    setTab(gridOn ? 'attendance' : 'leaves');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  },
+                },
+                {
+                  id: 'claims_reimb',
+                  label: 'Claims',
+                  icon: <Wallet className="w-4 h-4" />,
+                  active: tab === 'claims',
                   badge: ascClaims.filter((c) => c.status === 'Pending').length,
-                  onClick: () => { setTab('attendance'); window.scrollTo({ top: 0, behavior: 'smooth' }); },
+                  onClick: () => { setTab('claims'); window.scrollTo({ top: 0, behavior: 'smooth' }); },
                 },
                 {
                   id: 'docs_letters',
-                  label: 'Vault',
+                  label: 'Docs',
                   icon: <HeartPulse className="w-4 h-4" />,
                   active: tab === 'benefits' || tab === 'documents' || tab === 'gmc' || tab === 'onboarding',
                   onClick: () => { setTab('benefits'); window.scrollTo({ top: 0, behavior: 'smooth' }); },
                 },
                 {
-                  id: 'helpdesk',
-                  label: 'Help',
-                  icon: <MessageSquare className="w-4 h-4" />,
-                  active: tab === 'helpdesk',
-                  badge: ascTickets.filter((t) => t.status !== 'Resolved' && t.status !== 'Closed').length,
-                  onClick: () => { setTab('helpdesk'); window.scrollTo({ top: 0, behavior: 'smooth' }); },
-                },
-                {
-                  id: 'bank_assets',
-                  label: 'Profile',
+                  id: 'profile_privacy',
+                  label: 'More',
                   icon: <Landmark className="w-4 h-4" />,
-                  active: tab === 'bank_assets' || tab === 'exit',
+                  active: tab === 'bank_assets' || tab === 'helpdesk' || tab === 'exit',
+                  badge: ascTickets.filter((t) => t.status !== 'Resolved' && t.status !== 'Closed').length,
                   onClick: () => { setTab('bank_assets'); window.scrollTo({ top: 0, behavior: 'smooth' }); },
                 },
               ]

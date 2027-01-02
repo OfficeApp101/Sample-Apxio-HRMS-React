@@ -33,6 +33,8 @@ import { Modal } from '../../components/ui/Modal';
 import { NumberInput } from '../../components/ui/NumberInput';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { SuperAdminDeleteButton } from '../../components/shared/SuperAdminDeleteButton';
+import { DocumentVaultPanel } from '../../components/shared/DocumentVaultPanel';
+import { SlideOverDrawer } from '../../components/shared/SlideOverDrawer';
 import { SmartBulkUploadModal } from '../../components/ui/SmartBulkUploadModal';
 import { AdvancedDataToolbar, AdvancedPaginationBar } from '../../components/shared/AdvancedDataToolbar';
 import { useAdvancedListFilter } from '../../hooks/useAdvancedListFilter';
@@ -116,6 +118,7 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const [tab, setTab] = useState<AdvisorTab>('roster');
   const [modalOpen, setModalOpen] = useState(false);
   const [quickInviteOpen, setQuickInviteOpen] = useState(false);
+  const [vaultAdvisorId, setVaultAdvisorId] = useState<string | null>(null);
   const [quickInviteForm, setQuickInviteForm] = useState<{
     fullName: string;
     contact: string;
@@ -918,6 +921,40 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
                                 className="inline-flex items-center gap-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/35 px-2 py-1 text-[10px] font-bold text-indigo-300 cursor-pointer"
                               >
                                 <Receipt className="w-3 h-3" /> Bill Client
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setVaultAdvisorId(a.id)}
+                              className={`rounded-lg border px-2 py-1 text-[10px] font-bold cursor-pointer ${bdr} text-emerald-400 hover:border-emerald-500`}
+                              title="Open Advisor Document Vault (Synced with Advisor Portal — Verified Docs Lock Automatically)"
+                            >
+                              Vault
+                            </button>
+                            {a.advisorOnboardingStage && a.advisorOnboardingStage !== 'Active' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const order: Array<NonNullable<Associate['advisorOnboardingStage']>> = [
+                                    'Invited',
+                                    'KYC Pending',
+                                    'Agreement Signed',
+                                    'Active',
+                                  ];
+                                  const idx = order.indexOf(a.advisorOnboardingStage ?? 'Invited');
+                                  const nextStage = order[Math.min(order.length - 1, idx + 1)];
+                                  updateBundle((prev) => ({
+                                    ...prev,
+                                    advisors: prev.advisors.map((x) =>
+                                      x.id === a.id ? { ...x, advisorOnboardingStage: nextStage } : x
+                                    ),
+                                  }));
+                                  toast('Onboarding Stage Updated', `${a.fullName} → ${nextStage}.`);
+                                }}
+                                className="rounded-lg bg-amber-500/15 hover:bg-amber-500/25 px-2 py-1 text-[10px] font-bold text-amber-300 cursor-pointer"
+                                title="Click to advance Advisor Onboarding Stage"
+                              >
+                                {a.advisorOnboardingStage} →
                               </button>
                             )}
                             <button
@@ -2000,6 +2037,39 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         </Modal>
       )}
+      {(() => {
+        const targetAdv = vaultAdvisorId ? advisors.find((x) => x.id === vaultAdvisorId) : null;
+        return (
+          <SlideOverDrawer
+            open={Boolean(targetAdv)}
+            title={targetAdv ? `Advisor Document Vault — ${targetAdv.fullName}` : 'Advisor Document Vault'}
+            subtitle="Linked directly to Advisor Portal • Verified documents lock automatically"
+            onClose={() => setVaultAdvisorId(null)}
+            dark={dark}
+            widthClass="max-w-2xl"
+          >
+            {targetAdv && (
+              <DocumentVaultPanel
+                dark={dark}
+                member={targetAdv}
+                mode="admin"
+                canApprove={isSuperAdmin(activeUser) || canApproveEntity(activeUser, 'advisor', 'agency')}
+                scopeLabel="Advisor"
+                linkedModule="advisors"
+                clientLabel={targetAdv.clientName || 'Apxio Advisory'}
+                onSyncDocFlag={(key, checked) => {
+                  updateBundle((prev) => ({
+                    ...prev,
+                    advisors: prev.advisors.map((x) =>
+                      x.id === targetAdv.id ? { ...x, docs: { ...x.docs, [key]: checked } } : x
+                    ),
+                  }));
+                }}
+              />
+            )}
+          </SlideOverDrawer>
+        );
+      })()}
     </div>
   );
 };

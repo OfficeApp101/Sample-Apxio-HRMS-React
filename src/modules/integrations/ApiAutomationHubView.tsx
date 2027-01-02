@@ -29,10 +29,8 @@ import {
   type ConnectorConfig,
 } from '../../services/integrations.service';
 import { storageRepo } from '../../services/storageRepository';
-import { DpdpPrivacyPanel } from '../backup/DpdpPrivacyPanel';
 import { HqOfficesPanel } from './HqOfficesPanel';
 import { MasterRulesRegistryPanel } from './MasterRulesRegistryPanel';
-
 const computeChecksum = (payload: string): string => {
   let hash = 0x811c9dc5;
   for (let i = 0; i < payload.length; i += 1) {
@@ -41,7 +39,6 @@ const computeChecksum = (payload: string): string => {
   }
   return `APX-${(hash >>> 0).toString(16).toUpperCase().padStart(8, '0')}`;
 };
-
 export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const {
     activeCycle,
@@ -57,18 +54,15 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
     toast,
   } = useWorkspace();
   const { card, bdr, muted, inp } = getThemeClasses(dark);
-
-  const [hubTab, setHubTab] = useState<'hq_offices' | 'master_rules' | 'dpdp' | 'connectors' | 'migration'>('hq_offices');
+  const [hubTab, setHubTab] = useState<'hq_offices' | 'master_rules' | 'connectors' | 'migration'>('hq_offices');
   const [expandedConnId, setExpandedConnId] = useState<string | null>(null);
   const [connectors, setConnectors] = useState<ConnectorConfig[]>(loadConnectorConfigs);
   const [parityVerifiedAt, setParityVerifiedAt] = useState<string | null>(null);
   const gatewayBaseUrl = getIntegrationBaseUrl();
-
   useEffect(() => {
     storageRepo.setJson(API_HUB_STORAGE_KEY, connectors);
     notifyAuxStoreChanged(API_HUB_STORAGE_KEY);
   }, [connectors]);
-
   const parityMetrics = useMemo(() => {
     const snapshot = buildSnapshot();
     const serialized = JSON.stringify(snapshot);
@@ -99,7 +93,6 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
       snapshot,
     };
   }, [buildSnapshot, payrollRows, clients, invoices, notes]);
-
   const testConnector = (conn: ConnectorConfig, simulateFailure: boolean): void => {
     const nowStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
     if (!simulateFailure && gatewayBaseUrl && conn.mode === 'Live') {
@@ -123,7 +116,6 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
       });
       return;
     }
-
     setConnectors((prev) =>
       prev.map((c) =>
         c.id === conn.id
@@ -145,7 +137,6 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
           : c
       )
     );
-
     if (simulateFailure) {
       raiseFlag({
         channel: 'Internal Flag',
@@ -161,7 +152,6 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
       toast(`${conn.name} Verified`, `Sandbox handshake succeeded (${nowStr}).`);
     }
   };
-
   const exportChecksumVault = (): void => {
     const bundle = {
       checksum: parityMetrics.checksum,
@@ -189,7 +179,6 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
       `Saved verified snapshot (${parityMetrics.checksum} • ${parityMetrics.sizeKb} KB).`
     );
   };
-
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -225,15 +214,7 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
           >
             <BookOpen className="w-3.5 h-3.5" /> 2. Master Rules
           </button>
-          <button
-            type="button"
-            onClick={() => setHubTab('dpdp')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
-              hubTab === 'dpdp' ? 'bg-emerald-600 text-white shadow' : muted
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" /> 3. DPDP Privacy
-          </button>
+
           <button
             type="button"
             onClick={() => setHubTab('connectors')}
@@ -254,7 +235,6 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </button>
         </div>
       </div>
-
       {hubTab === 'connectors' && (
         <div className="space-y-4">
           <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-3 text-xs text-indigo-200 space-y-1.5">
@@ -295,7 +275,6 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
               </div>
             </div>
           </div>
-
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
             {connectors.map((conn) => (
               <div key={conn.id} className={`rounded-2xl border p-5 space-y-3.5 ${card}`}>
@@ -354,7 +333,6 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     </button>
                   </div>
                 </div>
-
                 <div>
                   <label className={`block text-[10px] font-bold mb-1 ${muted}`}>
                     Endpoint / Sender Identity
@@ -371,7 +349,6 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     className={`w-full rounded-xl border px-3 py-1.5 font-mono text-xs ${inp}`}
                   />
                 </div>
-
                 <div className={`rounded-lg border px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono ${bdr} ${muted}`}>
                   <span>
                     Backend Env: <strong className="text-cyan-400">{conn.envKey}</strong>
@@ -387,7 +364,6 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     {expandedConnId === conn.id ? 'Hide Provider Setup ▲' : 'Configure Fields & Templates ▼'}
                   </button>
                 </div>
-
                 {expandedConnId === conn.id && (
                   <div className={`rounded-xl border p-3 space-y-2.5 text-[11px] ${bdr}`}>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -448,7 +424,6 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                         />
                       </div>
                     </div>
-
                     {(conn.category === 'Email' || conn.category === 'Messaging' || conn.category === 'SMS & DLT') && (
                       <div>
                         <label className={`block text-[10px] font-bold mb-1 ${muted}`}>
@@ -470,7 +445,6 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                         />
                       </div>
                     )}
-
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <label className="inline-flex items-center gap-1.5 text-[10px] font-bold cursor-pointer">
                         <input
@@ -487,7 +461,6 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                         <span>Secret Key Configured in Backend Vault (Masked •••• — never stored in browser)</span>
                       </label>
                     </div>
-
                     {conn.pingLog && conn.pingLog.length > 0 && (
                       <div className={`rounded-lg border p-2 space-y-1 text-[10px] font-mono ${bdr}`}>
                         <div className={`font-sans font-bold ${muted}`}>Recent Test Ping Log</div>
@@ -501,7 +474,6 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     )}
                   </div>
                 )}
-
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <span className={`text-[10px] font-mono ${muted}`}>
                     Last Check: {conn.lastTestedAt}
@@ -542,7 +514,6 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         </div>
       )}
-
       {hubTab === 'migration' && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -579,7 +550,6 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
               mutedCls={muted}
             />
           </div>
-
           <div className={`rounded-2xl border p-5 space-y-4 ${card}`}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -618,7 +588,6 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </button>
               </div>
             </div>
-
             {parityVerifiedAt ? (
               <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-xs text-emerald-300 font-semibold flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -630,7 +599,6 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 Run Parity Check to verify zero-loss JSON integrity before exporting your Checksum Vault.
               </div>
             )}
-
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
               <div className={`rounded-xl border p-3 ${bdr}`}>
                 <div className={`font-sans text-[10px] ${muted}`}>Clients / Sites</div>
@@ -654,7 +622,6 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
               </div>
             </div>
           </div>
-
           <div className={`rounded-2xl border p-5 space-y-3 ${card}`}>
             <div className="text-sm font-extrabold text-indigo-400">
               Migration Playbook
@@ -688,10 +655,8 @@ export const ApiAutomationHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         </div>
       )}
-
       {hubTab === 'hq_offices' && <HqOfficesPanel dark={dark} />}
       {hubTab === 'master_rules' && <MasterRulesRegistryPanel dark={dark} />}
-      {hubTab === 'dpdp' && <DpdpPrivacyPanel dark={dark} />}
     </>
   );
 };

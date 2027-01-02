@@ -1,8 +1,0 @@
-{
-  "_instruction": "Add or merge this 'exclude' array into your root tsconfig.app.json so test files and the 774 KB stress-test JSON fixture are excluded from production tsc builds.",
-  "exclude": [
-    "src/**/__tests__/**",
-    "src/**/*.test.ts",
-    "src/**/*.test.tsx"
-  ]
-}

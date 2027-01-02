@@ -467,3 +467,100 @@ export const formatFileSize = (bytes: number): string => {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 };
+
+export interface VaultDocumentWithBytes extends VaultDocumentMeta {
+  bytes: Uint8Array;
+}
+
+/**
+ * Sanitizes an employee/associate/advisor ID and full name into the exact
+ * required ZIP / folder naming convention: `<id>_<name>_docs.zip`.
+ */
+export const buildWorkforceDocsZipFilename = (
+  empCodeOrId: string,
+  fullName: string,
+  includeZipExt = true
+): string => {
+  const cleanPart = (raw: string, fallback: string): string => {
+    const cleaned = raw
+      .trim()
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    return cleaned || fallback;
+  };
+  const safeId = cleanPart(empCodeOrId, 'ID');
+  const safeName = cleanPart(fullName, 'Member');
+  return `${safeId}_${safeName}_docs${includeZipExt ? '.zip' : ''}`;
+};
+
+/**
+ * Reads metadata for ALL uploaded workforce vault documents across Associates,
+ * Core Team, and Advisors in one IndexedDB query (without loading binary blobs).
+ */
+export const listAllVaultDocumentsMeta = async (): Promise<VaultDocumentMeta[]> => {
+  try {
+    const db = await openVaultDb();
+    if (!db.objectStoreNames.contains(STORE_NAME)) return [];
+    return await new Promise<VaultDocumentMeta[]>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).getAll();
+      req.onsuccess = () => {
+        const rows = (req.result as StoredVaultRecord[])
+          .filter((r) => hasVaultFile(r))
+          .map(({ blob: _b, ...meta }) => meta);
+        resolve(rows);
+      };
+      req.onerror = () => reject(req.error ?? new Error('Failed to list all vault documents'));
+    });
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * Reads uploaded vault files WITH binary Uint8Array bytes for a specific member,
+ * ready for bulk ZIP packaging.
+ */
+export const listVaultDocumentsWithBytes = async (
+  associateId: string,
+  options?: { verifiedOnly?: boolean; docKeyFilter?: string }
+): Promise<VaultDocumentWithBytes[]> => {
+  try {
+    const db = await openVaultDb();
+    if (!db.objectStoreNames.contains(STORE_NAME)) return [];
+    const records = await new Promise<StoredVaultRecord[]>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const idx = tx.objectStore(STORE_NAME).index('by_associate');
+      const req = idx.getAll(IDBKeyRange.only(associateId));
+      req.onsuccess = () => resolve(req.result as StoredVaultRecord[]);
+      req.onerror = () => reject(req.error ?? new Error('Failed to read member vault blobs'));
+    });
+
+    const filtered = records.filter((rec) => {
+      if (!rec.blob || !hasVaultFile(rec)) return false;
+      if (options?.verifiedOnly && rec.status !== 'Verified') return false;
+      if (options?.docKeyFilter && options.docKeyFilter !== 'ALL') {
+        if (options.docKeyFilter === 'other') {
+          if (!isOtherDocKey(rec.docKey)) return false;
+        } else if (rec.docKey !== options.docKeyFilter) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    const out: VaultDocumentWithBytes[] = [];
+    for (const rec of filtered) {
+      if (!rec.blob) continue;
+      const buf = await rec.blob.arrayBuffer();
+      const { blob: _ignored, ...meta } = rec;
+      out.push({
+        ...meta,
+        bytes: new Uint8Array(buf),
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+};

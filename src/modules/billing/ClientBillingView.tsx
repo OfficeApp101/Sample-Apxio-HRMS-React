@@ -41,7 +41,8 @@ import {
   resolveClientBillingMeta,
 } from '../../engine/billing.engine';
 import { buildNicEInvoiceJsonV11 } from '../../engine/exporters.engine';
-import { buildRcmEInvoicePayload, evaluateImsComplianceSummary } from '../../engine/gstRcmAndIms.engine';
+import { buildRcmEInvoicePayload, evaluateImsComplianceSummary, type RcmDocumentType } from '../../engine/gstRcmAndIms.engine';
+import { useConsultants } from '../../services/consultants.store';
 import { openBrandedPrintWindow } from '../../engine/brandedPrint.engine';
 import { buildEnterpriseCreditDebitNotePdfHtml, buildEnterpriseInvoicePdfHtml } from '../../engine/invoicePrint.engine';
 import { buildGstr1Json } from '../../engine/accountingJv.engine';
@@ -51,6 +52,7 @@ import { KpiCard } from '../../components/ui/KpiCard';
 import { Modal } from '../../components/ui/Modal';
 import { PageInfoPopover } from '../../components/ui/PageInfoPopover';
 import { StatusPill } from '../../components/ui/StatusPill';
+import { SavedFilterPresetsBar } from '../../components/shared/SavedFilterPresetsBar';
 import { useBillingActions } from './useBillingActions';
 import { useNetPaySheets } from '../../services/finance.store';
 import { buildFnfNetPaySheet, buildNetPayReviewSheet, buildReimbursementNetPaySheet } from '../../engine/netPaySheet.engine';
@@ -123,6 +125,27 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
     Record<string, { taxableValue: number; gstRate: number; gstAmount: number; totalAmount: number; dueDate: string; poNumber?: string; lineSummary: string; savedAt: string; flagTicketNo?: string }>
   >({});
   const [bulkGstOpen, setBulkGstOpen] = useState(false);
+  const { advisors: allAdvisors } = useConsultants();
+  const [rcmModalOpen, setRcmModalOpen] = useState(false);
+  const [rcmForm, setRcmForm] = useState<{
+    sourceMode: 'advisor' | 'adhoc';
+    advisorId: string;
+    docType: RcmDocumentType;
+    supplierName: string;
+    sacCode: string;
+    taxableValue: number;
+    gstRate: number;
+    description: string;
+  }>({
+    sourceMode: 'advisor',
+    advisorId: '',
+    docType: 'RCMDOM',
+    supplierName: '',
+    sacCode: '998513',
+    taxableValue: 0,
+    gstRate: 18,
+    description: '',
+  });
   const [selInvIds, setSelInvIds] = useState<string[]>([]);
   const handleDeleteInvoicesWithSequenceReclaim = (targetIds: string[]): void => {
     if (targetIds.length === 0) return;
@@ -744,44 +767,25 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
               <button
                 type="button"
                 onClick={() => {
-                  const payload = buildRcmEInvoicePayload({
-                    docType: 'RCMDOM',
-                    selfInvoiceNo: `RCMDOM/${getTodayIso().slice(0, 7).replace('-', '')}/001`,
-                    docDateIso: getTodayIso(),
-                    supplierName: 'Unregistered Domestic Vendor / Advisor',
-                    sacCode: '998513',
-                    description: `Domestic RCM Self-Invoice (${activeCycle})`,
-                    taxableValue: 50_000,
+                  const rcmAdvisors = allAdvisors.filter(
+                    (a) => a.advisorRcmMode === 'RCMDOM' || a.advisorRcmMode === 'RCMIMP' || !a.consultantGstRegistered
+                  );
+                  const firstAdv = rcmAdvisors[0];
+                  setRcmForm({
+                    sourceMode: firstAdv ? 'advisor' : 'adhoc',
+                    advisorId: firstAdv?.id ?? '',
+                    docType: firstAdv?.advisorRcmMode === 'RCMIMP' ? 'RCMIMP' : 'RCMDOM',
+                    supplierName: firstAdv?.fullName ?? '',
+                    sacCode: firstAdv?.advisorRcmMode === 'RCMIMP' ? '998314' : '998211',
+                    taxableValue: firstAdv ? (firstAdv.monthlyRetainerFee ?? firstAdv.monthlyGross ?? 0) : 0,
                     gstRate: 18,
-                    agency: agencyProfile,
+                    description: firstAdv ? `Advisory Retainer (${activeCycle})` : `RCM Supply (${activeCycle})`,
                   });
-                  downloadFile(`Apxio_RCMDOM_v1.2_${getTodayIso()}.json`, JSON.stringify(payload, null, 2), 'application/json');
-                  toast('RCMDOM v1.2 JSON Exported', 'Ready for NIC IRP / GSP self-invoice e-invoicing.');
+                  setRcmModalOpen(true);
                 }}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold cursor-pointer ${bdr} hover:border-cyan-500 text-cyan-400`}
+                className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1 text-[11px] font-bold cursor-pointer ${bdr} hover:border-cyan-500 text-cyan-400`}
               >
-                <FileJson className="w-3.5 h-3.5" /> RCMDOM v1.2
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const payload = buildRcmEInvoicePayload({
-                    docType: 'RCMIMP',
-                    selfInvoiceNo: `RCMIMP/${getTodayIso().slice(0, 7).replace('-', '')}/001`,
-                    docDateIso: getTodayIso(),
-                    supplierName: 'Overseas Service Provider (Import)',
-                    sacCode: '998314',
-                    description: `Import of Services RCM Self-Invoice (${activeCycle})`,
-                    taxableValue: 100_000,
-                    gstRate: 18,
-                    agency: agencyProfile,
-                  });
-                  downloadFile(`Apxio_RCMIMP_v1.2_${getTodayIso()}.json`, JSON.stringify(payload, null, 2), 'application/json');
-                  toast('RCMIMP v1.2 JSON Exported', 'Ready for NIC IRP / GSP import-of-services e-invoicing.');
-                }}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold cursor-pointer ${bdr} hover:border-indigo-500 text-indigo-400`}
-              >
-                <FileJson className="w-3.5 h-3.5" /> RCMIMP v1.2
+                <FileJson className="w-3.5 h-3.5" /> Generate RCMDOM / RCMIMP v1.2
               </button>
             </div>
           </div>
@@ -820,7 +824,7 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
             ['F&F', `F&F (${categoryCounts['F&F']})`],
             ['Advisor', `Advisors (${categoryCounts.Advisor})`],
             ['cndn', `CN / DN Register (${scopedNotes.length})`],
-            ['form16a', `Form 16A / 26AS TDS (${tdsInvoices.length})`],
+            ['form16a', `Form 131 / 168 TDS (${tdsInvoices.length})`],
           ] as const
         ).map(([tabKey, label]) => (
           <button
@@ -835,6 +839,27 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </button>
         ))}
       </div>
+      <SavedFilterPresetsBar
+        dark={dark}
+        moduleKey="client_billing"
+        currentFilters={{
+          search,
+          clientFilter,
+          billingStatusFilter,
+          billingTab,
+        }}
+        defaultPresets={[
+          { id: 'def-all', name: 'All Invoices', filters: { search: '', clientFilter: 'ALL', billingStatusFilter: 'ALL', billingTab: 'all' } },
+          { id: 'def-overdue', name: 'Overdue AR', filters: { search: '', clientFilter: 'ALL', billingStatusFilter: 'Overdue', billingTab: 'all' } },
+          { id: 'def-proforma', name: 'Draft Proformas', filters: { search: '', clientFilter: 'ALL', billingStatusFilter: 'Proforma', billingTab: 'all' } },
+        ]}
+        onApplyPreset={(f) => {
+          setSearch(f.search ?? '');
+          setClientFilter(f.clientFilter ?? 'ALL');
+          if (f.billingStatusFilter) setBillingStatusFilter(f.billingStatusFilter as BillingStatusFilterKey);
+          if (f.billingTab) setBillingTab(f.billingTab as typeof billingTab);
+        }}
+      />
       {/* Search & Filters */}
       <div className={`flex flex-wrap items-center gap-3 rounded-2xl border p-3.5 ${card}`}>
         <div className="relative flex-1 min-w-[200px]">
@@ -1057,8 +1082,27 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                             </>
                           )}
                         </td>
-                        <td className="px-3 py-3.5">
+                        <td className="px-3 py-3.5 space-y-1">
                           <StatusPill status={fin.status} />
+                          {fin.workflowStage === 'Final IRN' && (
+                            <select
+                              aria-label={`IMS Status for ${inv.invoiceNo}`}
+                              value={inv.imsStatus ?? 'Pending Action'}
+                              onChange={(e) => {
+                                const nextIms = e.target.value as NonNullable<ClientInvoice['imsStatus']>;
+                                setInvoices((prev) =>
+                                  prev.map((x) => (x.id === inv.id ? { ...x, imsStatus: nextIms } : x))
+                                );
+                                toast('IMS Status Updated', `${inv.invoiceNo} marked ${nextIms}.`);
+                              }}
+                              className={`block rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${inp}`}
+                            >
+                              <option value="Pending Action">IMS: Pending</option>
+                              <option value="Accepted">IMS: Accepted</option>
+                              <option value="Deemed Accepted">IMS: Deemed</option>
+                              <option value="Rejected">IMS: Rejected</option>
+                            </select>
+                          )}
                         </td>
                         <td className="px-4 py-3.5 text-right">
                           <div className="inline-flex items-center justify-end gap-1.5">
@@ -3110,6 +3154,174 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
           }}
           onClose={() => setVanReconOpen(false)}
         />
+      )}
+      {rcmModalOpen && (
+        <Modal
+          title="GST RCM Self-Invoice Builder (Schema v1.2 — Eff. 1 Jan 2027)"
+          subtitle="Auto-fill from Unregistered / Overseas Advisors OR enter an Ad-Hoc Domestic/Import Vendor"
+          onClose={() => setRcmModalOpen(false)}
+          dark={dark}
+          maxW="max-w-xl"
+        >
+          {(() => {
+            const rcmAdvisors = allAdvisors.filter(
+              (a) => a.advisorRcmMode === 'RCMDOM' || a.advisorRcmMode === 'RCMIMP' || !a.consultantGstRegistered
+            );
+            return (
+              <div className="space-y-3 text-xs">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRcmForm((p) => ({ ...p, sourceMode: 'advisor' }))}
+                    className={`rounded-xl py-2 font-bold cursor-pointer ${
+                      rcmForm.sourceMode === 'advisor' ? 'bg-cyan-600 text-white' : `border ${bdr} ${muted}`
+                    }`}
+                  >
+                    From Unregistered / Overseas Advisor ({rcmAdvisors.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRcmForm((p) => ({ ...p, sourceMode: 'adhoc', advisorId: '' }))}
+                    className={`rounded-xl py-2 font-bold cursor-pointer ${
+                      rcmForm.sourceMode === 'adhoc' ? 'bg-indigo-600 text-white' : `border ${bdr} ${muted}`
+                    }`}
+                  >
+                    Ad-Hoc Domestic / Overseas Vendor
+                  </button>
+                </div>
+                {rcmForm.sourceMode === 'advisor' && (
+                  <div>
+                    <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Select Advisor</label>
+                    <select
+                      value={rcmForm.advisorId}
+                      onChange={(e) => {
+                        const chosen = rcmAdvisors.find((a) => a.id === e.target.value);
+                        if (!chosen) return;
+                        setRcmForm((p) => ({
+                          ...p,
+                          advisorId: chosen.id,
+                          docType: chosen.advisorRcmMode === 'RCMIMP' ? 'RCMIMP' : 'RCMDOM',
+                          supplierName: chosen.fullName,
+                          sacCode: chosen.advisorRcmMode === 'RCMIMP' ? '998314' : '998211',
+                          taxableValue: chosen.monthlyRetainerFee ?? chosen.monthlyGross ?? 0,
+                          description: `${chosen.role || 'Advisory'} Retainer (${activeCycle})`,
+                        }));
+                      }}
+                      className={`w-full rounded-xl border px-3 py-2 ${inp}`}
+                    >
+                      {rcmAdvisors.length === 0 ? (
+                        <option value="">No unregistered/overseas advisors found — switch to Ad-Hoc</option>
+                      ) : (
+                        rcmAdvisors.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.fullName} ({a.advisorRcmMode || 'RCMDOM'}) — {inr(a.monthlyRetainerFee ?? a.monthlyGross)}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </div>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className={`block text-[11px] font-bold mb-1 ${muted}`}>RCM Document Type</label>
+                    <select
+                      value={rcmForm.docType}
+                      onChange={(e) => setRcmForm((p) => ({ ...p, docType: e.target.value as RcmDocumentType }))}
+                      className={`w-full rounded-xl border px-3 py-2 font-mono font-bold ${inp}`}
+                    >
+                      <option value="RCMDOM">RCMDOM (Domestic Unregistered)</option>
+                      <option value="RCMIMP">RCMIMP (Import of Services)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Supplier / Vendor Legal Name *</label>
+                    <input
+                      value={rcmForm.supplierName}
+                      onChange={(e) => setRcmForm((p) => ({ ...p, supplierName: e.target.value }))}
+                      placeholder="e.g. AWS EMEA / Legal Counsel"
+                      className={`w-full rounded-xl border px-3 py-2 ${inp}`}
+                    />
+                  </div>
+                  <div>
+                    <label className={`block text-[11px] font-bold mb-1 ${muted}`}>SAC / HSN Code</label>
+                    <input
+                      value={rcmForm.sacCode}
+                      onChange={(e) => setRcmForm((p) => ({ ...p, sacCode: e.target.value }))}
+                      className={`w-full rounded-xl border px-3 py-2 font-mono ${inp}`}
+                    />
+                  </div>
+                  <div>
+                    <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Taxable Value (₹) *</label>
+                    <NumberInput
+                      min={1}
+                      value={rcmForm.taxableValue}
+                      onValueChange={(v) => setRcmForm((p) => ({ ...p, taxableValue: Math.max(0, v || 0) }))}
+                      className={`w-full rounded-xl border px-3 py-2 font-mono ${inp}`}
+                    />
+                  </div>
+                  <div>
+                    <label className={`block text-[11px] font-bold mb-1 ${muted}`}>GST Rate (%)</label>
+                    <select
+                      value={rcmForm.gstRate}
+                      onChange={(e) => setRcmForm((p) => ({ ...p, gstRate: Number(e.target.value) }))}
+                      className={`w-full rounded-xl border px-3 py-2 font-mono ${inp}`}
+                    >
+                      <option value={18}>18%</option>
+                      <option value={12}>12%</option>
+                      <option value={5}>5%</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Service Narration</label>
+                    <input
+                      value={rcmForm.description}
+                      onChange={(e) => setRcmForm((p) => ({ ...p, description: e.target.value }))}
+                      className={`w-full rounded-xl border px-3 py-2 ${inp}`}
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2 pt-2 border-t border-inherit">
+                  <button
+                    type="button"
+                    onClick={() => setRcmModalOpen(false)}
+                    className={`rounded-xl border px-4 py-2 font-bold cursor-pointer ${bdr}`}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!rcmForm.supplierName.trim() || rcmForm.taxableValue <= 0}
+                    onClick={() => {
+                      const selfNo = `${rcmForm.docType}/${getTodayIso().slice(0, 7).replace('-', '')}/${String(Date.now()).slice(-3)}`;
+                      const payload = buildRcmEInvoicePayload({
+                        docType: rcmForm.docType,
+                        selfInvoiceNo: selfNo,
+                        docDateIso: getTodayIso(),
+                        supplierName: rcmForm.supplierName.trim(),
+                        sacCode: rcmForm.sacCode.trim() || '998513',
+                        description: rcmForm.description.trim() || `RCM Supply (${activeCycle})`,
+                        taxableValue: rcmForm.taxableValue,
+                        gstRate: rcmForm.gstRate,
+                        agency: agencyProfile,
+                      });
+                      downloadFile(
+                        `Apxio_${rcmForm.docType}_v1.2_${getTodayIso()}.json`,
+                        JSON.stringify(payload, null, 2),
+                        'application/json'
+                      );
+                      logAudit(activeUser.fullName, `Exported ${rcmForm.docType} v1.2 self-invoice (${selfNo}) for ${rcmForm.supplierName} (${inr(rcmForm.taxableValue)})`);
+                      toast(`${rcmForm.docType} v1.2 Exported`, `${selfNo} • Taxable ${inr(rcmForm.taxableValue)} + ${rcmForm.gstRate}% GST.`);
+                      setRcmModalOpen(false);
+                    }}
+                    className="rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 px-4 py-2 font-bold text-white cursor-pointer"
+                  >
+                    Export {rcmForm.docType} v1.2 JSON
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+        </Modal>
       )}
     </>
   );

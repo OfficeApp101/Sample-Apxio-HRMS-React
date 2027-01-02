@@ -73,7 +73,7 @@ import { calcSuggestedBillRate, computePayroll } from '../../engine/payroll.engi
 import { calculateCodeWages } from '../../engine/codeWages';
 import { mintId } from '../../engine/idGenerator';
 import { buildSalaryComponentsForCodeWages, isAssociateEsicApplicable } from '../../engine/leavePolicyLink.engine';
-import { buildCtcCompliantStructure, solveSalaryCalculation } from '../../engine/salaryCalculator.engine';
+import { buildCtcCompliantStructure, solveUnifiedSalaryBuilder } from '../../engine/salaryCalculator.engine';
 import { buildJoiningKitDocument, renderAutoFilledLetter } from '../../engine/documents.engine';
 import { buildBrandedLetterHtml, openBrandedPrintWindow } from '../../engine/brandedPrint.engine';
 import { buildFullJoiningKitBundleHtml } from '../../engine/joiningKitPrint.engine';
@@ -773,8 +773,7 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
     }
   };
   const applyCtcAutoBuilder = (mappedCli: (typeof clients)[number]): void => {
-    const safePct = Math.min(100, Math.max(51, Math.round(ctcBuilderPct) || 51));
-    const solved = solveSalaryCalculation({
+    const solved = solveUnifiedSalaryBuilder({
       mode: salaryBuilderMode,
       inputAmount: Math.max(1_000, Math.round(ctcBuilderTarget) || 0),
       client: mappedCli,
@@ -782,19 +781,20 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
       skillLevel: ascForm.skillLevel,
       engagementType: ascForm.engagementType,
       gender: ascForm.gender,
+      basicPercent: ctcBuilderPct,
       pfOnActuals: ascForm.pfOnActuals,
       epsEligible: ascForm.epsEligible,
-      lwfApplicable: true,
-      includeConveyanceExclusion: false,
-      basicBasis: 'ctc',
-      basicPercent: safePct,
-      enforceMinWageOnBasic: true,
-      enforceMandatoryHra: true,
-      includeBonus833: Boolean(ascForm.includeMonthlyBonus),
-      includeGratuity481: Boolean(ascForm.includeMonthlyGratuity),
+      vpfPercent: ascForm.vpfPercent ?? 0,
+      isInternationalWorker: Boolean(ascForm.isInternationalWorker),
+      lwfApplicable: ascForm.lwfApplicable !== false,
+      includeMonthlyBonus: Boolean(ascForm.includeMonthlyBonus),
+      includeContractualExGratia: Boolean(ascForm.includeContractualExGratia),
+      includeMonthlyGratuity: Boolean(ascForm.includeMonthlyGratuity),
+      gratuityProvisionMode: ascForm.gratuityProvisionMode,
       isPwd: Boolean(ascForm.isPwd),
       cycle: activeCycle,
       minWagesTable: minWagesConfig.table,
+      agencyState: getClientBillingOffice(mappedCli.id).state,
     });
     const p = solved.payroll;
     const nextBill =

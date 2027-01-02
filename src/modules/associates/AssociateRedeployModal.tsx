@@ -1,13 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRightLeft } from 'lucide-react';
 import type { Associate, ClientAccount, IndianState } from '../../types/hrms.types';
-import { getTodayIso } from '../../config/statutory.config';
+import { getCurrentCycle, getCycleMeta, getTodayIso } from '../../config/statutory.config';
+import { inr } from '../../engine/formatters';
+import { computeMidMonthTransferProRation } from '../../engine/midMonthTransfer.engine';
 import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
 import { getThemeClasses } from '../../store/WorkspaceContext';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { Modal } from '../../components/ui/Modal';
 import { NumberInput } from '../../components/ui/NumberInput';
-
 export interface AssociateRedeployPayload {
   associateId: string;
   toClientId: string;
@@ -18,7 +19,6 @@ export interface AssociateRedeployPayload {
   revisedBillRate: number;
   notes: string;
 }
-
 export interface AssociateRedeployModalProps {
   dark: boolean;
   associate: Associate;
@@ -26,7 +26,6 @@ export interface AssociateRedeployModalProps {
   onClose: () => void;
   onConfirm: (payload: AssociateRedeployPayload) => void;
 }
-
 export const AssociateRedeployModal: React.FC<AssociateRedeployModalProps> = ({
   dark,
   associate,
@@ -36,10 +35,8 @@ export const AssociateRedeployModal: React.FC<AssociateRedeployModalProps> = ({
 }) => {
   const { bdr, inp } = getThemeClasses(dark);
   const fieldLabelCls = `block text-[11px] font-bold mb-1 ${dark ? 'text-slate-300' : 'text-slate-700'}`;
-
   const defaultClient = clients.find((c) => c.id !== associate.clientId) ?? clients[0];
   const defaultLoc = defaultClient?.workLocations[0];
-
   const initialForm = useMemo(
     () => ({
       toClientId: defaultClient?.id ?? '',
@@ -52,9 +49,7 @@ export const AssociateRedeployModal: React.FC<AssociateRedeployModalProps> = ({
     }),
     [defaultClient, defaultLoc, associate.state, associate.monthlyBillRate]
   );
-
   const [form, setForm] = useState(initialForm);
-
   const isDirty =
     form.toClientId !== initialForm.toClientId ||
     form.toLocation !== initialForm.toLocation ||
@@ -62,14 +57,11 @@ export const AssociateRedeployModal: React.FC<AssociateRedeployModalProps> = ({
     form.effectiveDate !== initialForm.effectiveDate ||
     form.revisedBillRate !== initialForm.revisedBillRate ||
     form.notes.trim().length > 0;
-
   useUnsavedChangesGuard(isDirty);
-
   const destCli = clients.find((c) => c.id === form.toClientId) ?? clients[0];
   const destLocs = destCli?.workLocations ?? [];
   const activeLoc = destLocs.find((l) => l.label === form.toLocation) ?? destLocs[0];
   const destPos = activeLoc?.pos ?? [];
-
   return (
     <Modal
       title={`Redeploy Associate (Zero F&F) — ${associate.fullName}`}
@@ -172,7 +164,60 @@ export const AssociateRedeployModal: React.FC<AssociateRedeployModalProps> = ({
             />
           </div>
         </div>
-
+        {(() => {
+          const srcCli = clients.find((c) => c.id === associate.clientId);
+          if (!srcCli || !destCli || srcCli.id === destCli.id) return null;
+          const effDate = new Date(`${form.effectiveDate}T00:00:00`);
+          const dayOfMonth = Number.isNaN(effDate.getTime()) ? 16 : effDate.getDate();
+          const cycle = getCurrentCycle();
+          const totalDays = getCycleMeta(cycle).daysInMonth;
+          if (dayOfMonth <= 1 || dayOfMonth > totalDays) return null;
+          const segADays = Math.max(1, dayOfMonth - 1);
+          const segBDays = Math.max(1, totalDays - segADays);
+          const preview = computeMidMonthTransferProRation({
+            associate,
+            cycle,
+            segmentA: {
+              client: srcCli,
+              location: associate.location,
+              state: associate.state,
+              payableDays: segADays,
+              billableDays: segADays,
+              monthlyBillRate: associate.monthlyBillRate,
+            },
+            segmentB: {
+              client: destCli,
+              location: form.toLocation,
+              state: form.toState,
+              payableDays: segBDays,
+              billableDays: segBDays,
+              monthlyBillRate: form.revisedBillRate,
+            },
+          });
+          return (
+            <div className={`rounded-xl border border-cyan-500/35 bg-cyan-500/10 p-3 space-y-1.5 text-[11px]`}>
+              <div className="font-extrabold text-cyan-300 flex items-center justify-between gap-2">
+                <span>Mid-Month Transfer Pro-Ration Preview ({cycle})</span>
+                <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] text-emerald-300">
+                  Single ₹25k EPF Cap Preserved
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 font-mono text-[10px]">
+                <div className={`rounded-lg border p-2 ${bdr}`}>
+                  <div className="font-sans font-bold truncate">{preview.segmentA.clientName} ({preview.segmentA.state})</div>
+                  <div>{preview.segmentA.payableDays}d • Bill {inr(preview.segmentA.billAmount)}</div>
+                </div>
+                <div className={`rounded-lg border p-2 ${bdr}`}>
+                  <div className="font-sans font-bold truncate">{preview.segmentB.clientName} ({preview.segmentB.state})</div>
+                  <div>{preview.segmentB.payableDays}d • Bill {inr(preview.segmentB.billAmount)}</div>
+                </div>
+              </div>
+              <div className="text-[10px] font-mono text-slate-300">
+                Combined EPF (EE): {inr(preview.combinedEpfEmployee)} • Combined PT: {inr(preview.combinedProfessionalTax)} • Split Total Bill: {inr(preview.totalBillAmount)}
+              </div>
+            </div>
+          );
+        })()}
         <div className="flex justify-end gap-2 pt-2 border-t border-inherit">
           <button
             type="button"

@@ -47,6 +47,7 @@ import {
 import { ApprovalStageBadge } from '../../components/ui/ApprovalStageBadge';
 import { DailyAttendancePanel } from '../../components/ui/DailyAttendancePanel';
 import { PayslipExplainerCard } from '../../components/shared/PayslipExplainerCard';
+import { CompactDownloadMenu } from '../../components/shared/CompactDownloadMenu';
 import {
   buildMemberClaimsCsv,
   downloadMemberFyPayslipZip,
@@ -793,7 +794,7 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </div>
                 </div>
                 {isSlipPublished && (
-                <div className="flex gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() =>
@@ -809,84 +810,84 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                         })
                       )
                     }
-                    className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3 py-1.5 text-xs font-bold text-white shadow cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm cursor-pointer"
                   >
                     <Printer className="w-3.5 h-3.5" /> Official PDF
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      downloadFile(
-                        `Apxio_Core_Payslip_${activeMember.empCode || 'CORE'}_${effSlipCycle.replace(/\s+/g, '_')}.txt`,
-                        buildPayslipText(slipMember, slipPr, effSlipCycle, leavesMap, [internalClient], agencyProfile),
-                        'text/plain'
-                      );
-                      toast('Payslip Downloaded', `Saved ${effSlipCycle} payslip.`);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" /> Download
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const fy = getFinancialYearLabel(effSlipCycle);
-                      const published = payslipChoices
-                        .filter((cyc) =>
-                          isCorePayslipPublished({
-                            cycle: cyc,
-                            isCoreLocked: (cycleStatusMap[cyc] ?? 'Draft') === 'Locked',
-                            state: payslipPublishState,
-                          })
-                        )
-                        .map((cyc) => {
-                          const pRow = computePayroll(activeMember, cyc, myFnf?.lastWorkingDay, minWagesConfig.table);
-                          return {
-                            cycle: cyc,
-                            payroll: pRow,
-                            payslipText: buildPayslipText(activeMember, pRow, cyc, leavesMap, [internalClient], agencyProfile),
-                          };
-                        });
-                      const res = downloadMemberFyPayslipZip({
-                        member: activeMember,
-                        fyLabel: fy,
-                        agency: agencyProfile,
-                        publishedSlips: published,
-                      });
-                      toast('FY Payslip Pack Downloaded', `${res.count} published payslip(s) in ${res.filename}.`);
-                    }}
-                    className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer ${bdr} hover:border-emerald-500 text-emerald-400`}
-                  >
-                    <Download className="w-3.5 h-3.5" /> FY Pack (.zip)
-                  </button>
-                  {myLetters.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const res = downloadMemberLettersVaultZip({ member: activeMember, letters: myLetters });
-                        toast('Letters Archive Downloaded', `${res.count} issued letter(s) in ${res.filename}.`);
-                      }}
-                      className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer ${bdr} hover:border-indigo-500 text-indigo-300`}
-                    >
-                      <Download className="w-3.5 h-3.5" /> Letters (.zip)
-                    </button>
-                  )}
-                  {myClaims.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        downloadFile(
-                          `Apxio_Core_Claims_${activeMember.empCode || activeMember.id}_${getTodayIso()}.csv`,
-                          buildMemberClaimsCsv(myClaims),
-                          'text/csv'
-                        );
-                        toast('Claims Exported', `Exported ${myClaims.length} claim(s) to CSV.`);
-                      }}
-                      className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer ${bdr} hover:border-cyan-500 text-cyan-400`}
-                    >
-                      <Download className="w-3.5 h-3.5" /> Claims (.csv)
-                    </button>
-                  )}
+                  <CompactDownloadMenu
+                    dark={dark}
+                    label="Downloads"
+                    items={[
+                      {
+                        id: 'txt-slip',
+                        label: `Text Payslip (${effSlipCycle})`,
+                        hint: 'Plain-text copy (.txt)',
+                        onClick: () => {
+                          downloadFile(
+                            `Apxio_Core_Payslip_${activeMember.empCode || 'CORE'}_${effSlipCycle.replace(/\s+/g, '_')}.txt`,
+                            buildPayslipText(slipMember, slipPr, effSlipCycle, leavesMap, [internalClient], agencyProfile),
+                            'text/plain'
+                          );
+                          toast('Payslip Downloaded', `Saved ${effSlipCycle} payslip.`);
+                        },
+                      },
+                      {
+                        id: 'fy-zip',
+                        label: 'FY Payslip Pack (.zip)',
+                        hint: 'All published slips + summary CSV',
+                        onClick: () => {
+                          const fy = getFinancialYearLabel(effSlipCycle);
+                          const published = payslipChoices
+                            .filter((cyc) =>
+                              isCorePayslipPublished({
+                                cycle: cyc,
+                                isCoreLocked: (cycleStatusMap[cyc] ?? 'Draft') === 'Locked',
+                                state: payslipPublishState,
+                              })
+                            )
+                            .map((cyc) => {
+                              const pRow = computePayroll(activeMember, cyc, myFnf?.lastWorkingDay, minWagesConfig.table);
+                              return {
+                                cycle: cyc,
+                                payroll: pRow,
+                                payslipText: buildPayslipText(activeMember, pRow, cyc, leavesMap, [internalClient], agencyProfile),
+                              };
+                            });
+                          const res = downloadMemberFyPayslipZip({
+                            member: activeMember,
+                            fyLabel: fy,
+                            agency: agencyProfile,
+                            publishedSlips: published,
+                          });
+                          toast('FY Payslip Pack Downloaded', `${res.count} published payslip(s) in ${res.filename}.`);
+                        },
+                      },
+                      {
+                        id: 'letters-zip',
+                        label: 'HR Letters Archive (.zip)',
+                        hint: `${myLetters.length} issued letter(s)`,
+                        disabled: myLetters.length === 0,
+                        onClick: () => {
+                          const res = downloadMemberLettersVaultZip({ member: activeMember, letters: myLetters });
+                          toast('Letters Archive Downloaded', `${res.count} issued letter(s) in ${res.filename}.`);
+                        },
+                      },
+                      {
+                        id: 'claims-csv',
+                        label: 'My Expense Claims (.csv)',
+                        hint: `${myClaims.length} claim(s) logged`,
+                        disabled: myClaims.length === 0,
+                        onClick: () => {
+                          downloadFile(
+                            `Apxio_Core_Claims_${activeMember.empCode || activeMember.id}_${getTodayIso()}.csv`,
+                            buildMemberClaimsCsv(myClaims),
+                            'text/csv'
+                          );
+                          toast('Claims Exported', `Exported ${myClaims.length} claim(s) to CSV.`);
+                        },
+                      },
+                    ]}
+                  />
                 </div>
                 )}
               </div>
