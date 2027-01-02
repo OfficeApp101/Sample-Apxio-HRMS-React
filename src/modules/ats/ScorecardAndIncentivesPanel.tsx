@@ -26,10 +26,10 @@ import {
   type IncentiveEntry,
 } from '../../services/ops.store';
 import { downloadFile, inr } from '../../engine/formatters';
+import { computeRetentionWeightedScorecard } from '../../engine/atsGuards.engine';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { Modal } from '../../components/ui/Modal';
 import { NumberInput } from '../../components/ui/NumberInput';
-
 export const ScorecardAndIncentivesPanel: React.FC<{
   dark: boolean;
   onClose: () => void;
@@ -47,7 +47,6 @@ export const ScorecardAndIncentivesPanel: React.FC<{
   } = useWorkspace();
   const { incentives, updateIncentives } = useIncentiveLedger();
   const { bdr, muted, inp } = getThemeClasses(dark);
-
   const [tab, setTab] = useState<'scorecard' | 'incentives'>('scorecard');
   const [periodMode, setPeriodMode] = useState<'monthly' | 'all'>('monthly');
   const [selectedCycle, setSelectedCycle] = useState<string>(activeCycle);
@@ -65,9 +64,7 @@ export const ScorecardAndIncentivesPanel: React.FC<{
     amountInr: 5_000,
     notes: '',
   });
-
   const today = getTodayIso();
-
   const cycleChoices = useMemo(() => {
     const base = getSurroundingCycles(activeCycle, 11, 2);
     const known = Object.keys(cycleStatusMap);
@@ -78,7 +75,6 @@ export const ScorecardAndIncentivesPanel: React.FC<{
       return pb.year !== pa.year ? pb.year - pa.year : pb.monthIndex - pa.monthIndex;
     });
   }, [activeCycle, cycleStatusMap]);
-
   // Scope candidates, associates & F&Fs strictly to the selected month (or All-Time)
   const { scopedCandidates, scopedAssociates, scopedFnfs, periodLabel } = useMemo(() => {
     if (periodMode === 'all') {
@@ -89,18 +85,14 @@ export const ScorecardAndIncentivesPanel: React.FC<{
         periodLabel: 'All-Time Cumulative',
       };
     }
-
     const { year, monthIndex } = parseCycle(selectedCycle);
     const ymPrefix = `${year}-${String(monthIndex).padStart(2, '0')}`;
     const meta = getCycleMeta(selectedCycle);
     const monthStartIso = `${ymPrefix}-01`;
     const monthEndIso = `${ymPrefix}-${String(meta.daysInMonth).padStart(2, '0')}`;
-
     const fnfByAsc = new Map(fnfs.map((f) => [f.associateId, f]));
-
     // F&Fs occurring in the selected month (used for that month's Early Attrition count)
     const monthFnfs = fnfs.filter((f) => (f.lastWorkingDay ?? '').startsWith(ymPrefix));
-
     // Associates active during the selected month OR who exited during the selected month
     const monthAssociates = associates.filter((a) => {
       if (a.status === 'Pre-Joining') return (a.joiningDate ?? '').startsWith(ymPrefix);
@@ -112,9 +104,7 @@ export const ScorecardAndIncentivesPanel: React.FC<{
       }
       return true;
     });
-
     const ascJoinMonthMap = new Map(associates.map((a) => [a.id, a.joiningDate ?? '']));
-
     // Candidates whose sourcing, offer, or joining activity falls in the selected month
     const monthCandidates = candidates.filter((c) => {
       if (c.createdAt && c.createdAt.startsWith(ymPrefix)) return true;
@@ -126,7 +116,6 @@ export const ScorecardAndIncentivesPanel: React.FC<{
       }
       return false;
     });
-
     return {
       scopedCandidates: monthCandidates,
       scopedAssociates: monthAssociates,
@@ -134,22 +123,18 @@ export const ScorecardAndIncentivesPanel: React.FC<{
       periodLabel: selectedCycle,
     };
   }, [periodMode, selectedCycle, candidates, associates, fnfs]);
-
   const clientRows = useMemo(
     () => computeClientSlaScorecard(clients, scopedCandidates, scopedAssociates, scopedFnfs),
     [clients, scopedCandidates, scopedAssociates, scopedFnfs]
   );
-
   const recruiterRows = useMemo(
     () => computeRecruiterScorecard(recruiters, scopedCandidates, scopedAssociates, clients, scopedFnfs),
     [recruiters, scopedCandidates, scopedAssociates, clients, scopedFnfs]
   );
-
   const confirmedAscs = useMemo(
     () => associates.filter((a) => a.status !== 'Pre-Joining'),
     [associates]
   );
-
   const earlyExitedIds = useMemo(() => {
     const s = new Set<string>();
     fnfs.forEach((f) => {
@@ -165,7 +150,6 @@ export const ScorecardAndIncentivesPanel: React.FC<{
     });
     return s;
   }, [fnfs, associates, clients]);
-
   const enrichedIncentives = useMemo(
     () =>
       incentives.map((inc) => ({
@@ -174,14 +158,12 @@ export const ScorecardAndIncentivesPanel: React.FC<{
       })),
     [incentives, today, earlyExitedIds]
   );
-
   const payableTotal = enrichedIncentives
     .filter((x) => x.status === 'Payable')
     .reduce((s, x) => s + x.inc.amountInr, 0);
   const heldTotal = enrichedIncentives
     .filter((x) => x.status === 'Pending Guarantee')
     .reduce((s, x) => s + x.inc.amountInr, 0);
-
   return (
     <Modal
       title="Monthly SLA / Recruiter Scorecard & Commission Ledger"
@@ -212,7 +194,6 @@ export const ScorecardAndIncentivesPanel: React.FC<{
               <Award className="w-3.5 h-3.5" /> Commissions &amp; Sub-Vendors ({incentives.length})
             </button>
           </div>
-
           {tab === 'incentives' && (
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -283,7 +264,6 @@ export const ScorecardAndIncentivesPanel: React.FC<{
               </button>
             </div>
           )}
-
           {tab === 'scorecard' && (
             <div className="flex flex-wrap items-center gap-2">
               <div className={`inline-flex rounded-xl border p-0.5 ${bdr}`}>
@@ -306,7 +286,6 @@ export const ScorecardAndIncentivesPanel: React.FC<{
                   All-Time
                 </button>
               </div>
-
               {periodMode === 'monthly' && (
                 <div className="inline-flex items-center gap-1">
                   <Calendar className="w-3.5 h-3.5 text-indigo-400" />
@@ -324,7 +303,6 @@ export const ScorecardAndIncentivesPanel: React.FC<{
                   </select>
                 </div>
               )}
-
               <button
                 type="button"
                 onClick={() => {
@@ -341,7 +319,6 @@ export const ScorecardAndIncentivesPanel: React.FC<{
             </div>
           )}
         </div>
-
         {tab === 'scorecard' ? (
           <div className="space-y-4">
             <div className={`rounded-xl border px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] ${bdr}`}>
@@ -352,7 +329,49 @@ export const ScorecardAndIncentivesPanel: React.FC<{
                 {scopedCandidates.length} candidate(s) • {scopedAssociates.filter((a) => a.status !== 'Pre-Joining' && a.status !== 'Exited').length} active headcount • {scopedFnfs.length} exit(s) in period
               </span>
             </div>
-
+            {/* Phase 3: Retention-Weighted 90-Day Recruiter Survival Strip */}
+            {(() => {
+              const retentionRows = computeRetentionWeightedScorecard(scopedCandidates, associates, today);
+              if (retentionRows.length === 0) return null;
+              return (
+                <div className={`rounded-xl border overflow-hidden ${bdr}`}>
+                  <div className={`px-3.5 py-2 border-b font-extrabold text-emerald-400 flex items-center justify-between gap-2 ${bdr}`}>
+                    <span>Retention-Weighted Recruiter Scorecard (90-Day Survival)</span>
+                    <span className={`text-[10px] font-normal ${muted}`}>Early-attrition visibility</span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-[11px]">
+                      <thead className={`border-b ${bdr} ${muted}`}>
+                        <tr>
+                          <th className="px-3 py-1.5">Recruiter</th>
+                          <th className="px-2 py-1.5 text-right">Submitted</th>
+                          <th className="px-2 py-1.5 text-right">Offers</th>
+                          <th className="px-2 py-1.5 text-right">Joined</th>
+                          <th className="px-2 py-1.5 text-right">90d Active</th>
+                          <th className="px-3 py-1.5 text-right">90d Survival %</th>
+                        </tr>
+                      </thead>
+                      <tbody className={`divide-y ${dark ? 'divide-slate-800/50' : 'divide-slate-200'} font-mono`}>
+                        {retentionRows.map((rr) => (
+                          <tr key={rr.recruiterName}>
+                            <td className="px-3 py-1.5 font-sans font-bold">{rr.recruiterName}</td>
+                            <td className="px-2 py-1.5 text-right">{rr.submitted}</td>
+                            <td className="px-2 py-1.5 text-right">{rr.offersReleased}</td>
+                            <td className="px-2 py-1.5 text-right text-indigo-400 font-bold">{rr.joined}</td>
+                            <td className="px-2 py-1.5 text-right text-emerald-400">{rr.survived90Days}</td>
+                            <td className="px-3 py-1.5 text-right font-bold">
+                              <span className={rr.survivalRatePct >= 80 ? 'text-emerald-400' : 'text-amber-300'}>
+                                {rr.survivalRatePct}%
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })()}
             <div className={`rounded-xl border overflow-hidden ${bdr}`}>
               <div className={`px-3.5 py-2 border-b font-extrabold text-cyan-400 ${bdr}`}>
                 Client Delivery SLA Scorecard — {periodLabel} ({clientRows.length})
@@ -388,7 +407,6 @@ export const ScorecardAndIncentivesPanel: React.FC<{
                 </table>
               </div>
             </div>
-
             <div className={`rounded-xl border overflow-hidden ${bdr}`}>
               <div className={`px-3.5 py-2 border-b font-extrabold text-indigo-400 ${bdr}`}>
                 Recruiter TAT &amp; Quality Scorecard — {periodLabel} ({recruiterRows.length})
@@ -443,7 +461,6 @@ export const ScorecardAndIncentivesPanel: React.FC<{
                 </strong>
               </div>
             </div>
-
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -531,7 +548,6 @@ export const ScorecardAndIncentivesPanel: React.FC<{
                 <Plus className="w-3.5 h-3.5" /> Add Entry
               </button>
             </form>
-
             <div className={`rounded-xl border overflow-hidden ${bdr}`}>
               {enrichedIncentives.length === 0 ? (
                 <div className={`p-6 text-center ${muted}`}>
@@ -631,4 +647,3 @@ export const ScorecardAndIncentivesPanel: React.FC<{
     </Modal>
   );
 };
-

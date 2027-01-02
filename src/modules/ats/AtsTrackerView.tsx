@@ -49,6 +49,11 @@ import {
   normalizeMobile,
 } from '../../engine/formatters';
 import { solveSalaryCalculation } from '../../engine/salaryCalculator.engine';
+import {
+  checkCandidateDuplicateAndCooldown,
+  evaluateOfferWarmth,
+  evaluateRequisitionPoHeadroom,
+} from '../../engine/atsGuards.engine';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { KpiCard } from '../../components/ui/KpiCard';
 import { Modal } from '../../components/ui/Modal';
@@ -72,7 +77,6 @@ import { resolveCsvClientMatch } from '../../engine/csvClientMatcher';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { NumberInput } from '../../components/ui/NumberInput';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
-
 const DROP_REASONS = [
   'Candidate Declined Offer',
   'Salary / CTC Mismatch',
@@ -83,7 +87,6 @@ const DROP_REASONS = [
   'Position Closed / On Hold',
   'BGV / Document Discrepancy',
 ];
-
 const addDaysIso = (isoDate: string, days: number): string => {
   const d = new Date(`${isoDate}T00:00:00`);
   if (Number.isNaN(d.getTime())) return isoDate;
@@ -92,7 +95,6 @@ const addDaysIso = (isoDate: string, days: number): string => {
     d.getDate()
   ).padStart(2, '0')}`;
 };
-
 interface CandidateFormState {
   fullName: string;
   mobileNumber: string;
@@ -121,7 +123,6 @@ interface CandidateFormState {
   dropReason: string;
   notes: string;
 }
-
 export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const {
     activeCycle,
@@ -155,7 +156,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const { staff: coreStaff, updateBundle: updateCoreStaffBundle } = useInternalStaff();
   const { creditLimits } = useCommercialExtras();
   const { card, bdr, muted, inp } = getThemeClasses(dark);
-
   const isClientCreditHold = (clientId?: string): { hold: boolean; reason: string } => {
     const cli = clients.find((c) => c.id === clientId);
     if (!cli) return { hold: false, reason: '' };
@@ -186,7 +186,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
     }
     return { hold: false, reason: '' };
   };
-
   const isOwnScope = activeUser.dataScope === 'own';
   const allowedClients = useMemo(() => {
     if (activeUser.dataScope === 'all' || activeUser.assignedClientIds.length === 0) {
@@ -195,7 +194,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
     const filtered = clients.filter((c) => activeUser.assignedClientIds.includes(c.id));
     return filtered.length > 0 ? filtered : clients;
   }, [clients, activeUser]);
-
   const [viewMode, setViewMode] = useState<'table' | 'board'>('table');
   const [stageTab, setStageTab] = useState<'ALL' | AtsStage>('ALL');
   const [search, setSearch] = useState('');
@@ -203,13 +201,11 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const [recruiterFilter, setRecruiterFilter] = useState('ALL');
   const [clientFilter, setClientFilter] = useState('ALL');
   const [trackFilter, setTrackFilter] = useState<'ALL' | 'client' | 'internal'>('ALL');
-
   const [pageSize, setPageSize] = useState<number>(25);
   const [page, setPage] = useState<number>(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkStage, setBulkStage] = useState<AtsStage>('Client Interview');
   const [bulkRecruiter, setBulkRecruiter] = useState<string>(recruiters[0] ?? '');
-
   // Modals
   const [candModalOpen, setCandModalOpen] = useState(false);
   const [scorecardOpen, setScorecardOpen] = useState(false);
@@ -220,10 +216,8 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const [showInlineAddRec, setShowInlineAddRec] = useState(false);
   const [day1Modal, setDay1Modal] = useState<{ cand: AtsCandidate; actualDoj: string } | null>(null);
   const [dropModal, setDropModal] = useState<{ cand: AtsCandidate; reason: string } | null>(null);
-
   // Bulk Candidate CSV Upload Modal (with Failure Flagging + Manual Fallback)
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
-
   // Contextual 1-Click Raise Flag Modal (🚩)
   const [flagModal, setFlagModal] = useState<{
     cand: AtsCandidate;
@@ -233,9 +227,7 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
     title: string;
     description: string;
   } | null>(null);
-
   const todayIso = getTodayIso();
-
   const buildFreshForm = (): CandidateFormState => {
     const cli = allowedClients[0];
     const loc = cli?.workLocations[0];
@@ -268,9 +260,7 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
       notes: '',
     };
   };
-
   const [candForm, setCandForm] = useState<CandidateFormState>(() => buildFreshForm());
-
   // Role-Scoped Candidate Pool (Own vs Assigned Clients vs All)
   const roleScopedCandidates = useMemo(() => {
     return candidates.filter((c) => {
@@ -287,7 +277,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
       return true;
     });
   }, [candidates, isOwnScope, activeUser]);
-
   // Recruiter / Pipeline KPI Metrics
   const kpiStats = useMemo(() => {
     const activePipe = roleScopedCandidates.filter(
@@ -319,7 +308,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
     ).length;
     return { activePipe, offered, joined, dropped, convPct, upcoming7d, expiringOffers, myOpenFlags };
   }, [roleScopedCandidates, todayIso, flags, isOwnScope, activeUser.id]);
-
   const openAddModal = (): void => {
     if (allowedClients.length === 0) {
       setEditingCandId(null);
@@ -333,7 +321,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
     setCandForm(buildFreshForm());
     setCandModalOpen(true);
   };
-
   const openEditModal = (cand: AtsCandidate): void => {
     const cli = clients.find((c) => c.id === cand.clientId) ?? allowedClients[0];
     const loc = cli?.workLocations.find((l) => l.label === cand.location) ?? cli?.workLocations[0];
@@ -373,7 +360,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
     });
     setCandModalOpen(true);
   };
-
   const modalSelectedClient = clients.find((c) => c.id === candForm.clientId) ?? allowedClients[0] ?? null;
   const modalSalaryPreview = useMemo(() => {
     return solveSalaryCalculation({
@@ -410,12 +396,10 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
     activeCycle,
     minWagesConfig.table,
   ]);
-
   const dnrMatch = useMemo(
     () => checkDnrMatch(candForm.mobileNumber, candForm.panNumber),
     [candForm.mobileNumber, candForm.panNumber, checkDnrMatch]
   );
-
   const duplicateMobileMatch = useMemo(() => {
     const clean = normalizeMobile(candForm.mobileNumber);
     if (clean.length < 10) return null;
@@ -433,7 +417,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
     }
     return null;
   }, [candForm.mobileNumber, candidates, associates, editingCandId]);
-
   const baseFiltered = useMemo(() => {
     return roleScopedCandidates
       .filter((c) => {
@@ -453,22 +436,18 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
       })
       .sort((a, b) => compareApplicationRefAsc(a.applicationRef, b.applicationRef));
   }, [roleScopedCandidates, isOwnScope, recruiterFilter, clientFilter, trackFilter, debouncedSearch]);
-
   const visibleCandidates = useMemo(() => {
     if (viewMode === 'board' || stageTab === 'ALL') return baseFiltered;
     return baseFiltered.filter((c) => c.stage === stageTab);
   }, [baseFiltered, stageTab, viewMode]);
-
   const totalPages = Math.max(1, Math.ceil(visibleCandidates.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const pagedCandidates = useMemo(() => {
     const start = (safePage - 1) * pageSize;
     return visibleCandidates.slice(start, start + pageSize);
   }, [visibleCandidates, safePage, pageSize]);
-
   const moveCandidateStage = (cand: AtsCandidate, nextStage: AtsStage): void => {
     if (nextStage === cand.stage) return;
-
     if (nextStage === 'Joined') {
       if (!effectivePermissions.canConfirmDay1) {
         toast(
@@ -484,7 +463,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
       });
       return;
     }
-
     if (nextStage === 'Dropped') {
       setDropModal({
         cand,
@@ -492,11 +470,9 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
       });
       return;
     }
-
     setCandidates((p) => p.map((x) => (x.id === cand.id ? { ...x, stage: nextStage } : x)));
     toast('Status Updated', `${cand.fullName} (${cand.applicationRef}) → ${nextStage}.`);
   };
-
   const confirmDropCandidate = (): void => {
     if (!dropModal) return;
     const { cand, reason } = dropModal;
@@ -516,8 +492,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
     }
     setDropModal(null);
   };
-
-
   const sendCandidateToPreJoiningRouted = (candId: string, silent = false): boolean => {
     const cand = candidates.find((c) => c.id === candId);
     if (!cand) return false;
@@ -596,7 +570,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
     if (!silent) toast('Sent to Core Team Pre-Joining', `${cand.fullName} added to Core Team Pre-Joining queue.`);
     return true;
   };
-
   const confirmCandidateDay1Routed = (candId: string, actualDoj: string): void => {
     const cand = candidates.find((c) => c.id === candId);
     if (!cand) return;
@@ -686,7 +659,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
     logAudit(activeUser.fullName, `Confirmed Internal Day-1 for ${cand.fullName} → Core Team ID ${existing?.empCode || nextCoreCode}`);
     toast('Core Team Day-1 Confirmed', `${cand.fullName} activated in Core Team (${existing?.empCode || nextCoreCode}).`);
   };
-
   const saveCandidateModal = (): void => {
     const chosenRec = isOwnScope ? activeUser.fullName : candForm.recruiterName || recruiters[0];
     if (!candForm.fullName.trim() || candForm.mobileNumber.length < 10 || !chosenRec) {
@@ -703,7 +675,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
       toast('No Client Selected', 'Onboard a Client in Client 360° first, or switch Hiring Track to Internal Hiring (Core Team).', 'warning');
       return;
     }
-
     const payload: Omit<AtsCandidate, 'id' | 'applicationRef' | 'stage'> = {
       fullName: candForm.fullName.trim(),
       mobileNumber: normalizeMobile(candForm.mobileNumber),
@@ -735,14 +706,27 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
       dropReason: candForm.dropReason.trim() || undefined,
       notes: candForm.notes.trim() || undefined,
     };
-
+    // Phase 2 Guard: Duplicate Candidate & 90-Day Recruiter Ownership Cooldown
+    const dupCheck = checkCandidateDuplicateAndCooldown({
+      mobileNumber: payload.mobileNumber,
+      panNumber: payload.panNumber,
+      clientId: payload.clientId,
+      recruiterName: payload.recruiterName,
+      candidates,
+      associates,
+      editingCandidateId: editingCandId,
+      todayIso,
+    });
+    if (dupCheck.isDuplicate && activeUser.role !== 'Super Admin') {
+      toast('Duplicate / Ownership Lock', dupCheck.message, 'warning');
+      return;
+    }
     if (editingCandId) {
       updateCandidate(editingCandId, payload);
       setCandModalOpen(false);
       setEditingCandId(null);
       return;
     }
-
     const appRef = mintApplicationRef();
     setCandidates((p) => [
       ...p,
@@ -762,7 +746,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
       )}.`
     );
   };
-
   const exportAtsCsv = (subset?: AtsCandidate[]): void => {
     const targetList = subset ?? visibleCandidates;
     if (targetList.length === 0) {
@@ -771,7 +754,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
     }
     const esc = (v: string | number | undefined): string =>
       `"${String(v ?? '').replace(/"/g, '""')}"`;
-
     const header = [
       'ApplicationRef',
       'FullName',
@@ -791,7 +773,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
       'SolvedNTHINR',
       'AllottedAssociateID',
     ].join(',');
-
     const rows = targetList.map((c) => {
       const linked = associates.find(
         (a) =>
@@ -818,11 +799,9 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
         esc(linked?.empCode || ''),
       ].join(',');
     });
-
     downloadFile(`Apxio_ATS_${todayIso}.csv`, [header, ...rows].join('\n'), 'text/csv');
     toast('ATS Data Downloaded', `Exported ${targetList.length} candidate record(s).`);
   };
-
   const handleBulkDeleteCandidates = (): void => {
     if (selectedIds.length === 0) return;
     const toRemove = candidates.filter((c) => selectedIds.includes(c.id));
@@ -836,7 +815,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
     toast('Candidates Deleted', `Removed ${toRemove.length} candidate record(s).`, 'warning');
     setSelectedIds([]);
   };
-
   const applyBulkStage = (): void => {
     if (selectedIds.length === 0) return;
     if (bulkStage === 'Joined') {
@@ -851,7 +829,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
     toast('Bulk Stage Updated', `Moved ${selectedIds.length} candidate(s) to ${bulkStage}.`);
     setSelectedIds([]);
   };
-
   const applyBulkRecruiter = (): void => {
     if (selectedIds.length === 0 || !bulkRecruiter) return;
     setCandidates((prev) =>
@@ -860,7 +837,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
     toast('Bulk Recruiter Reassigned', `Assigned ${selectedIds.length} candidate(s) to ${bulkRecruiter}.`);
     setSelectedIds([]);
   };
-
   const applyBulkPreJoining = (): void => {
     let queued = 0;
     selectedIds.forEach((id) => {
@@ -875,7 +851,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
     );
     setSelectedIds([]);
   };
-
   const openContextualFlag = (cand: AtsCandidate): void => {
     setFlagModal({
       cand,
@@ -886,14 +861,11 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
       description: '',
     });
   };
-
   const salaryModeTag = (mode?: AtsSalaryMode): string =>
     mode === 'ctc' ? 'CTC' : mode === 'net' ? 'NTH' : 'Gross';
-
   const fieldLabelCls = `block text-[11px] font-bold mb-1 ${dark ? 'text-slate-300' : 'text-slate-700'}`;
   const allPagedSelected =
     pagedCandidates.length > 0 && pagedCandidates.every((c) => selectedIds.includes(c.id));
-
   return (
     <>
       {/* Header */}
@@ -937,7 +909,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
               <LayoutGrid className="w-3.5 h-3.5" /> Board
             </button>
           </div>
-
           {!isOwnScope && (
             <button
               type="button"
@@ -947,7 +918,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
               <UserCog className="w-4 h-4 text-amber-400" /> Recruiters ({recruiters.length})
             </button>
           )}
-
           <ActionMenu
             label={selectedIds.length > 0 ? `Batch Studio (${selectedIds.length})` : 'Batch Studio'}
             icon={<Layers className="w-3.5 h-3.5 text-cyan-400" />}
@@ -978,7 +948,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
               },
             ]}
           />
-
           <button
             type="button"
             onClick={openAddModal}
@@ -988,7 +957,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </button>
         </div>
       </div>
-
       {/* RECRUITER / PIPELINE KPI CARDS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <KpiCard
@@ -1084,7 +1052,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
           })}
         </div>
       )}
-
       {/* Search + Filters */}
       <div className={`flex flex-wrap items-center gap-3 rounded-2xl border p-3.5 ${card}`}>
         <div className="relative flex-1 min-w-[220px]">
@@ -1144,7 +1111,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
           ))}
         </select>
       </div>
-
       {/* Bulk Action Bar */}
       {viewMode === 'table' && selectedIds.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-500/40 bg-indigo-600/10 px-4 py-3 text-xs">
@@ -1170,7 +1136,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
             >
               Bulk Stage
             </button>
-
             {!isOwnScope && (
               <>
                 <select
@@ -1193,7 +1158,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </button>
               </>
             )}
-
             <button
               type="button"
               onClick={applyBulkPreJoining}
@@ -1220,7 +1184,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         </div>
       )}
-
       {/* VIEW 1: HIGH-VOLUME PAGINATED OPERATIONS TABLE */}
       {viewMode === 'table' ? (
         <div className={`rounded-2xl border overflow-hidden ${card}`}>
@@ -1270,7 +1233,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                         cand.offerValidUntil < todayIso
                     );
                     const offeredVal = cand.offeredSalaryAmount ?? cand.expectedMonthlyGross;
-
                     return (
                       <tr key={cand.id} className="hover:bg-indigo-500/5">
                         <td className="pl-4 py-3.5">
@@ -1392,7 +1354,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                                 <Flag className="w-3.5 h-3.5" />
                               </button>
                             )}
-
                             <button
                               type="button"
                               onClick={() => openEditModal(cand)}
@@ -1415,7 +1376,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             )}
-
                             {cand.stage !== 'Joined' && cand.stage !== 'Dropped' && !inPreJoining && !assignedEmpCode && (
                               <button
                                 type="button"
@@ -1426,7 +1386,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                                 <Send className="w-3 h-3" /> Pre-Join
                               </button>
                             )}
-
                             {effectivePermissions.canConfirmDay1 &&
                               cand.stage !== 'Joined' &&
                               cand.stage !== 'Dropped' && (
@@ -1448,7 +1407,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
               </tbody>
             </table>
           </div>
-
           <div className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t text-xs ${bdr}`}>
             <div className={muted}>
               Showing{' '}
@@ -1506,11 +1464,9 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     {colCands.length}
                   </span>
                 </div>
-
                 {colCands.length === 0 && (
                   <div className={`py-6 text-center text-[11px] ${muted}`}>No candidates</div>
                 )}
-
                 {colCands.map((cand) => {
                   const isDropped = cand.stage === 'Dropped';
                   const prevStage: AtsStage | null = isDropped
@@ -1528,7 +1484,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   const inPreJoining = linkedAsc?.status === 'Pre-Joining';
                   const assignedEmpCode = linkedAsc?.empCode;
                   const offeredVal = cand.offeredSalaryAmount ?? cand.expectedMonthlyGross;
-
                   return (
                     <div key={cand.id} className={`rounded-xl border p-2.5 text-xs space-y-2 ${bdr}`}>
                       <div className="flex flex-wrap items-center justify-between gap-1">
@@ -1556,7 +1511,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                           </button>
                         </div>
                       </div>
-
                       <div>
                         <div className="font-bold">{cand.fullName}</div>
                         <div className={`text-[11px] ${muted}`}>
@@ -1568,7 +1522,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                           </div>
                         )}
                       </div>
-
                       <div className={`rounded-lg border px-2 py-1.5 text-[10px] space-y-0.5 ${bdr}`}>
                         <div className="flex justify-between">
                           <span className={muted}>{salaryModeTag(cand.salaryMode)}:</span>
@@ -1579,7 +1532,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                           <span className="font-bold text-amber-300">{cand.recruiterName}</span>
                         </div>
                       </div>
-
                       <select
                         disabled={cand.stage === 'Joined'}
                         value={cand.stage}
@@ -1592,9 +1544,26 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                           </option>
                         ))}
                       </select>
-
                       {cand.stage === 'Offer Released' ? (
                         <div className="space-y-1.5">
+                          {(() => {
+                            const warmth = evaluateOfferWarmth(cand, todayIso);
+                            return (
+                              <div
+                                title={warmth.recommendedAction}
+                                className={`rounded-lg border px-2 py-1 text-[10px] font-bold flex items-center justify-between gap-1 ${
+                                  warmth.riskLevel === 'High'
+                                    ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+                                    : warmth.riskLevel === 'Medium'
+                                    ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                                    : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                                }`}
+                              >
+                                <span>Warmth: {warmth.warmthScore}%</span>
+                                <span>{warmth.riskLevel} Drop Risk</span>
+                              </div>
+                            );
+                          })()}
                           {!inPreJoining && !assignedEmpCode && (
                             <button
                               type="button"
@@ -1650,7 +1619,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
           })}
         </div>
       )}
-
       {/* SMART FLEXIBLE BULK CANDIDATE UPLOAD & UPSERT MODAL */}
       {bulkUploadOpen && (
         <SmartBulkUploadModal
@@ -1932,7 +1900,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </form>
         </Modal>
       )}
-
       {/* MANAGE RECRUITERS MODAL */}
       {recMgrOpen && (
         <Modal
@@ -1965,7 +1932,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
               + Add
             </button>
           </div>
-
           <div className="space-y-2 pt-1">
             {recruiters.map((r) => {
               const count = candidates.filter((c) => c.recruiterName === r).length;
@@ -1995,7 +1961,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         </Modal>
       )}
-
       {scorecardOpen && (
         <ScorecardAndIncentivesPanel dark={dark} onClose={() => setScorecardOpen(false)} />
       )}
@@ -2008,7 +1973,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
         const availablePos = selectedLoc?.pos ?? [];
         const p = modalSalaryPreview.payroll;
         const canSeeMargins = effectivePermissions.viewCommercialMargins;
-
         return (
           <Modal
             title={
@@ -2051,7 +2015,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </div>
                 </div>
               )}
-
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
                   <label className={fieldLabelCls}>Candidate Full Name *</label>
@@ -2127,14 +2090,12 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </select>
                 </div>
               </div>
-
               {duplicateMobileMatch && (
                 <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300 font-semibold flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
                   Duplicate Mobile Alert: {duplicateMobileMatch}
                 </div>
               )}
-
               <div className={`rounded-xl border p-3.5 space-y-3 ${bdr}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-400">
@@ -2245,6 +2206,26 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                         ))
                       )}
                     </select>
+                    {(() => {
+                      const activeCli = clients.find((c) => c.id === candForm.clientId);
+                      if (!activeCli || !candForm.poNumber) return null;
+                      const hr = evaluateRequisitionPoHeadroom(
+                        activeCli,
+                        candForm.poNumber,
+                        (modalSalaryPreview.effectiveEmployerCtc || 0) * 12,
+                        todayIso
+                      );
+                      if (!hr) return null;
+                      return (
+                        <div
+                          className={`mt-1 text-[10px] font-semibold ${
+                            hr.canReleaseOffer ? 'text-emerald-400' : 'text-rose-400'
+                          }`}
+                        >
+                          {hr.warning || `PO Headroom OK: ${inr(hr.remainingBudget)} left (${hr.utilizationPct}% utilized)`}
+                        </div>
+                      );
+                    })()}
                   </div>
                   <div className="sm:col-span-2">
                     <label className={fieldLabelCls}>Linked Hiring Request / Requisition (Optional)</label>
@@ -2317,10 +2298,8 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </div>
                 </div>
               </div>
-
               <div className={`rounded-xl border p-3.5 space-y-3 ${bdr}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">
                     Offer Compensation (CTC / NTH / Gross — ≥51% Basic of CTC)
                   </span>
@@ -2345,7 +2324,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     ))}
                   </div>
                 </div>
-
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className={fieldLabelCls}>
@@ -2358,7 +2336,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     <NumberInput
                       min={0}
                       step={500}
-
                       value={candForm.offeredSalaryAmount}
                       onValueChange={(__num) =>
                         setCandForm({
@@ -2427,7 +2404,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     </div>
                   </div>
                 </div>
-
                 {/* Live Solved Preview (Margin-Masked Automatically for Recruiters!) */}
                 <div className={`grid grid-cols-2 ${canSeeMargins ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-2.5 font-mono text-[11px]`}>
                   <div>
@@ -2460,7 +2436,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   )}
                 </div>
               </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div>
                   <div className="flex items-center justify-between mb-1">
@@ -2554,7 +2529,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   />
                 </div>
               </div>
-
               <div className="flex justify-end gap-2 pt-2 border-t border-inherit">
                 <button
                   type="button"
@@ -2578,7 +2552,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </Modal>
           );
         })()}
-
       {/* DAY-1 JOINING CONFIRMATION MODAL (WITH BLANK-KYC READINESS WARNING) */}
       {day1Modal && (
         <Modal
@@ -2604,7 +2577,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
               <span className="font-bold">{day1Modal.cand.clientName}</span>
             </div>
           </div>
-
           {(() => {
             const hold = isClientCreditHold(day1Modal.cand.clientId);
             if (!hold.hold) return null;
@@ -2641,7 +2613,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
               </div>
             );
           })()}
-
           <div>
             <label className={fieldLabelCls}>Actual Date of Joining (Day-1 Verified) *</label>
             <DatePicker
@@ -2650,7 +2621,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
               dark={dark}
             />
           </div>
-
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
@@ -2672,7 +2642,6 @@ export const AtsTrackerView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         </Modal>
       )}
-
       {/* STRUCTURED DROP REASON MODAL */}
       {dropModal && (
         <Modal

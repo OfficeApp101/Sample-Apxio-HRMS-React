@@ -7,9 +7,15 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  Upload,
 } from 'lucide-react';
 import { getTodayIso } from '../../config/statutory.config';
 import { csvQuote, downloadFile, inr } from '../../engine/formatters';
+import {
+  buildAssetCustodyCertificateText,
+  computeDepreciatedRecoveryValue,
+  parseBulkAssetsCsv,
+} from '../../engine/assetLifecycle.engine';
 import {
   ASSET_CATEGORIES,
   useIssuedAssets,
@@ -23,22 +29,22 @@ import { Modal } from '../../components/ui/Modal';
 import { NumberInput } from '../../components/ui/NumberInput';
 import { SuperAdminDeleteButton } from '../../components/shared/SuperAdminDeleteButton';
 import { canDeleteRecord } from '../../config/rbac.config';
-
 export const AssetRegisterModal: React.FC<{
   dark: boolean;
   onClose: () => void;
 }> = ({ dark, onClose }) => {
-  const { associates, activeUser, logAudit, toast } = useWorkspace();
+  const { associates, agencyProfile, activeUser, logAudit, toast } = useWorkspace();
   const { assets, updateAssets } = useIssuedAssets();
   const { bdr, muted, inp } = getThemeClasses(dark);
-
   const confirmedAssociates = useMemo(
     () => associates.filter((a) => a.status !== 'Pre-Joining'),
     [associates]
   );
-
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | AssetStatus>('ALL');
+  const [ownerFilter, setOwnerFilter] = useState<'ALL' | 'Agency' | 'Client'>('ALL');
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkCsv, setBulkCsv] = useState('EmpCode,OwnerType,Category,ItemName,SerialNo,IssueDate,AssetValue\n');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<{
     associateId: string;
@@ -47,6 +53,8 @@ export const AssetRegisterModal: React.FC<{
     serialOrTagNo: string;
     issueDate: string;
     assetValue: number;
+    ownerType: 'Agency' | 'Client';
+    conditionOnIssue: 'New' | 'Good' | 'Minor Wear';
     notes: string;
   }>({
     associateId: confirmedAssociates[0]?.id ?? '',
@@ -55,24 +63,24 @@ export const AssetRegisterModal: React.FC<{
     serialOrTagNo: '',
     issueDate: getTodayIso(),
     assetValue: 45_000,
+    ownerType: 'Agency',
+    conditionOnIssue: 'Good',
     notes: '',
   });
-
   const filteredAssets = useMemo(() => {
     const q = search.trim().toLowerCase();
     return assets.filter((a) => {
       if (statusFilter !== 'ALL' && a.status !== statusFilter) return false;
+      if (ownerFilter !== 'ALL' && (a.ownerType ?? 'Agency') !== ownerFilter) return false;
       if (!q) return true;
       return `${a.associateName} ${a.empCode} ${a.clientName} ${a.itemName} ${a.serialOrTagNo} ${a.category}`
         .toLowerCase()
         .includes(q);
     });
   }, [assets, search, statusFilter]);
-
   const unreturnedValue = assets
     .filter((a) => a.status !== 'Returned')
     .reduce((s, a) => s + a.assetValue, 0);
-
   const resetForm = (): void => {
     setEditingId(null);
     setForm({
@@ -82,10 +90,11 @@ export const AssetRegisterModal: React.FC<{
       serialOrTagNo: '',
       issueDate: getTodayIso(),
       assetValue: 45_000,
+      ownerType: 'Agency',
+      conditionOnIssue: 'Good',
       notes: '',
     });
   };
-
   const handleSave = (e: React.FormEvent): void => {
     e.preventDefault();
     const asc =
@@ -98,7 +107,6 @@ export const AssetRegisterModal: React.FC<{
       toast('Missing Details', 'Item Name and Serial / Tag No. are required.', 'warning');
       return;
     }
-
     if (editingId) {
       updateAssets((prev) =>
         prev.map((a) =>
@@ -110,6 +118,8 @@ export const AssetRegisterModal: React.FC<{
                 serialOrTagNo: form.serialOrTagNo.trim().toUpperCase(),
                 issueDate: form.issueDate,
                 assetValue: Math.max(0, Number(form.assetValue) || 0),
+                ownerType: form.ownerType,
+                conditionOnIssue: form.conditionOnIssue,
                 notes: form.notes.trim() || undefined,
               }
             : a
@@ -119,7 +129,6 @@ export const AssetRegisterModal: React.FC<{
       resetForm();
       return;
     }
-
     const created: IssuedAsset = {
       id: `ast-${Date.now()}`,
       associateId: asc.id,
@@ -133,9 +142,10 @@ export const AssetRegisterModal: React.FC<{
       issueDate: form.issueDate || getTodayIso(),
       assetValue: Math.max(0, Number(form.assetValue) || 0),
       status: 'Issued',
+      ownerType: form.ownerType,
+      conditionOnIssue: form.conditionOnIssue,
       notes: form.notes.trim() || undefined,
     };
-
     updateAssets((prev) => [created, ...prev]);
     logAudit(
       activeUser.fullName,
@@ -144,7 +154,6 @@ export const AssetRegisterModal: React.FC<{
     toast('Asset Issued', `${created.itemName} (${inr(created.assetValue)}) logged for ${asc.fullName}.`);
     resetForm();
   };
-
   const setStatus = (asset: IssuedAsset, nextStatus: AssetStatus): void => {
     updateAssets((prev) =>
       prev.map((a) =>
@@ -167,7 +176,6 @@ export const AssetRegisterModal: React.FC<{
       nextStatus === 'Damaged / Lost' ? 'warning' : 'success'
     );
   };
-
   const exportCsv = (): void => {
     if (filteredAssets.length === 0) {
       toast('No Assets', 'Issue at least one asset to export.', 'warning');
@@ -197,9 +205,7 @@ export const AssetRegisterModal: React.FC<{
     );
     toast('Asset Register Exported', `Downloaded ${filteredAssets.length} asset row(s).`);
   };
-
   const fieldLabelCls = `block text-[11px] font-bold mb-1 ${dark ? 'text-slate-300' : 'text-slate-700'}`;
-
   return (
     <Modal
       title="Asset & Uniform Issuance Register"
@@ -231,7 +237,6 @@ export const AssetRegisterModal: React.FC<{
                 </button>
               )}
             </div>
-
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className={fieldLabelCls}>Associate *</label>
@@ -303,13 +308,31 @@ export const AssetRegisterModal: React.FC<{
                 />
               </div>
             </div>
-
             <div className="flex flex-wrap items-center justify-between gap-2">
+              <select
+                aria-label="Asset Owner"
+                value={form.ownerType}
+                onChange={(e) => setForm({ ...form, ownerType: e.target.value as 'Agency' | 'Client' })}
+                className={`rounded-xl border px-2.5 py-2 font-bold ${inp}`}
+              >
+                <option value="Agency">Owner: Agency Property</option>
+                <option value="Client">Owner: Client Property</option>
+              </select>
+              <select
+                aria-label="Condition on Issue"
+                value={form.conditionOnIssue}
+                onChange={(e) => setForm({ ...form, conditionOnIssue: e.target.value as 'New' | 'Good' | 'Minor Wear' })}
+                className={`rounded-xl border px-2.5 py-2 ${inp}`}
+              >
+                <option value="New">Condition: New</option>
+                <option value="Good">Condition: Good</option>
+                <option value="Minor Wear">Condition: Minor Wear</option>
+              </select>
               <input
-                placeholder="Condition / Handover Notes (Optional)"
+                placeholder="Handover Notes (Optional)"
                 value={form.notes}
                 onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                className={`flex-1 min-w-[200px] rounded-xl border px-3 py-2 ${inp}`}
+                className={`flex-1 min-w-[160px] rounded-xl border px-3 py-2 ${inp}`}
               />
               <button
                 type="submit"
@@ -320,7 +343,72 @@ export const AssetRegisterModal: React.FC<{
             </div>
           </form>
         )}
-
+        {bulkOpen && (
+          <div className={`rounded-xl border p-3 space-y-2 text-xs ${bdr}`}>
+            <div className="font-bold text-cyan-400">
+              Bulk Import Issued Assets (EmpCode, OwnerType [Agency/Client], Category, ItemName, SerialNo, IssueDate, AssetValue)
+            </div>
+            <textarea
+              rows={4}
+              value={bulkCsv}
+              onChange={(e) => setBulkCsv(e.target.value)}
+              className={`w-full rounded-xl border p-2.5 font-mono text-[11px] outline-none ${inp}`}
+            />
+            {(() => {
+              const parsed = parseBulkAssetsCsv(bulkCsv);
+              const valid = parsed.filter((r) => !r.error);
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-emerald-400 font-bold">✓ {valid.length} valid row(s)</span>
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => setBulkOpen(false)} className={`rounded-lg border px-3 py-1 font-bold cursor-pointer ${bdr}`}>
+                      Close
+                    </button>
+                    <button
+                      type="button"
+                      disabled={valid.length === 0}
+                      onClick={() => {
+                        const byCode = new Map(confirmedAssociates.map((a) => [a.empCode.trim().toLowerCase(), a]));
+                        const created: IssuedAsset[] = [];
+                        valid.forEach((r, idx) => {
+                          const asc = byCode.get(r.empCode.trim().toLowerCase());
+                          if (!asc) return;
+                          created.push({
+                            id: `ast-blk-${Date.now()}-${idx}`,
+                            associateId: asc.id,
+                            empCode: asc.empCode,
+                            associateName: asc.fullName,
+                            clientId: asc.clientId,
+                            clientName: asc.clientName,
+                            category: r.category,
+                            itemName: r.itemName,
+                            serialOrTagNo: r.serialOrTagNo,
+                            issueDate: r.issueDate,
+                            assetValue: r.assetValue,
+                            status: 'Issued',
+                            ownerType: r.ownerType,
+                            conditionOnIssue: 'Good',
+                          });
+                        });
+                        if (created.length > 0) {
+                          updateAssets((prev) => [...created, ...prev]);
+                          logAudit(activeUser.fullName, `Bulk imported ${created.length} issued asset(s)`);
+                          toast('Assets Imported', `Added ${created.length} asset record(s).`);
+                          setBulkOpen(false);
+                        } else {
+                          toast('No Matching EmpCodes', 'Ensure EmpCode matches confirmed associates.', 'warning');
+                        }
+                      }}
+                      className="rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 px-3 py-1 font-bold text-white cursor-pointer"
+                    >
+                      Import {valid.length} Asset(s)
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        )}
         {/* Filter & Export Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 flex-1">
@@ -333,6 +421,23 @@ export const AssetRegisterModal: React.FC<{
                 className={`w-full rounded-xl border pl-8 pr-3 py-1.5 text-xs ${inp}`}
               />
             </div>
+            <select
+              aria-label="Filter by Asset Owner"
+              value={ownerFilter}
+              onChange={(e) => setOwnerFilter(e.target.value as 'ALL' | 'Agency' | 'Client')}
+              className={`rounded-xl border px-2.5 py-1.5 text-xs ${inp}`}
+            >
+              <option value="ALL">All Owners</option>
+              <option value="Agency">Agency Owned</option>
+              <option value="Client">Client Owned</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => setBulkOpen((v) => !v)}
+              className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold cursor-pointer ${bdr} text-cyan-400`}
+            >
+              <Upload className="w-3.5 h-3.5" /> Bulk Import (.csv)
+            </button>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as 'ALL' | AssetStatus)}
@@ -352,7 +457,6 @@ export const AssetRegisterModal: React.FC<{
             <Download className="w-3.5 h-3.5 text-emerald-400" /> Export (.csv)
           </button>
         </div>
-
         {/* Assets Table */}
         <div className={`rounded-xl border overflow-hidden ${bdr}`}>
           <div className="overflow-x-auto max-h-[38vh]">
@@ -398,8 +502,25 @@ export const AssetRegisterModal: React.FC<{
                           </div>
                         )}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-mono font-bold">
-                        {inr(a.assetValue)}
+                      <td className="px-3 py-2.5 text-right font-mono">
+                        <div className="font-bold">{inr(a.assetValue)}</div>
+                        <div className={`text-[9px] ${muted}`}>
+                          Book: {inr(computeDepreciatedRecoveryValue(a).depreciatedBookValue)} • {a.ownerType ?? 'Agency'}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            downloadFile(
+                              `Asset_Custody_${a.serialOrTagNo}.txt`,
+                              buildAssetCustodyCertificateText(a, agencyProfile),
+                              'text/plain'
+                            );
+                            toast('Custody Certificate Downloaded', `${a.itemName} (${a.serialOrTagNo}).`);
+                          }}
+                          className="text-[9px] font-sans font-bold text-cyan-400 hover:underline cursor-pointer"
+                        >
+                          Custody Cert
+                        </button>
                       </td>
                       <td className="px-3 py-2.5">
                         <span
@@ -427,6 +548,8 @@ export const AssetRegisterModal: React.FC<{
                                 serialOrTagNo: a.serialOrTagNo,
                                 issueDate: a.issueDate,
                                 assetValue: a.assetValue,
+                                ownerType: a.ownerType ?? 'Agency',
+                                conditionOnIssue: a.conditionOnIssue ?? 'Good',
                                 notes: a.notes ?? '',
                               });
                             }}

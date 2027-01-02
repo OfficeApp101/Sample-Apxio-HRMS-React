@@ -3,7 +3,6 @@
 // Company: Apxio PeopleTech Pvt Ltd
 // Extracted from PayrollEngineView.tsx for modular payout scope separation.
 // ============================================================================
-
 import React from 'react';
 import { Download, Trash2 } from 'lucide-react';
 import type { PayrollCycle, UserAccount } from '../../types/hrms.types';
@@ -14,11 +13,10 @@ import {
   buildConsultantPayoutCsv,
   type ConsultantPayoutRow,
 } from '../../engine/internalAndConsultant.engine';
-import { useConsultants } from '../../services/consultants.store';
+import { useConsultants, type AdvisorInvoiceRecord } from '../../services/consultants.store';
 import { getThemeClasses } from '../../store/WorkspaceContext';
 import { KpiCard } from '../../components/ui/KpiCard';
 import { StatusPill } from '../../components/ui/StatusPill';
-
 export interface AdvisorPayoutsPanelProps {
   dark: boolean;
   activeCycle: PayrollCycle;
@@ -27,7 +25,6 @@ export interface AdvisorPayoutsPanelProps {
   headerSlot: React.ReactNode;
   onToast: (title: string, desc: string, tone?: 'success' | 'warning') => void;
 }
-
 export const AdvisorPayoutsPanel: React.FC<AdvisorPayoutsPanelProps> = ({
   dark,
   activeCycle,
@@ -38,18 +35,16 @@ export const AdvisorPayoutsPanel: React.FC<AdvisorPayoutsPanelProps> = ({
 }) => {
   const { invoices: advisorInvoices, updateBundle: updateConsultants } = useConsultants();
   const { card, bdr, muted } = getThemeClasses(dark);
-
   const canApproveAdv = canApproveEntity(activeUser, 'advisor');
   const isSa = activeUser.role === 'Super Admin';
   const totRet = advisorPayoutPreviews.reduce((s, p) => s + p.retainerFee, 0);
   const totTds = advisorPayoutPreviews.reduce((s, p) => s + p.tds194jAmount, 0);
   const totNet = advisorPayoutPreviews.reduce((s, p) => s + p.netPayable, 0);
-
   // Detect duplicate non-Rejected invoices for the same advisor in activeCycle
   const cycleNonRej = advisorInvoices.filter((i) => i.cycle === activeCycle && i.status !== 'Rejected');
   const seenAdv = new Set<string>();
   const dupInvIds = new Set<string>();
-  const statusRank = { Paid: 3, Approved: 2, Submitted: 1, Rejected: 0 } as const;
+  const statusRank: Record<AdvisorInvoiceRecord['status'], number> = { Paid: 4, Approved: 3, Submitted: 2, 'Revision Requested': 1, Rejected: 0 };
   const sortedCycle = [...cycleNonRej].sort(
     (a, b) => (statusRank[b.status] ?? 0) - (statusRank[a.status] ?? 0)
   );
@@ -57,7 +52,6 @@ export const AdvisorPayoutsPanel: React.FC<AdvisorPayoutsPanelProps> = ({
     if (seenAdv.has(inv.advisorId)) dupInvIds.add(inv.id);
     else seenAdv.add(inv.advisorId);
   }
-
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -69,13 +63,11 @@ export const AdvisorPayoutsPanel: React.FC<AdvisorPayoutsPanelProps> = ({
         </div>
         {headerSlot}
       </div>
-
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <KpiCard label="Monthly Retainer Pool" value={inr(totRet)} sub={`${advisorPayoutPreviews.length} active advisor(s)`} cardCls={card} mutedCls={muted} />
         <KpiCard label="TDS u/s 194J" value={inr(totTds)} sub="Quarterly 26Q / Form 16A" accent="text-amber-400" cardCls={card} mutedCls={muted} />
         <KpiCard label="Net Advisor Payout" value={inr(totNet)} sub="Post-TDS bank NEFT payable" accent="text-emerald-400" cardCls={card} mutedCls={muted} />
       </div>
-
       <div className={`rounded-2xl border overflow-hidden ${card}`}>
         <div className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2 ${bdr}`}>
           <span className="text-xs font-extrabold text-cyan-400">Advisor Retainer &amp; Invoice Payout Ledger ({activeCycle})</span>

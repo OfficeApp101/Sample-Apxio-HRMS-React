@@ -29,7 +29,14 @@ export interface AdvisorInvoiceRecord {
   clientServiceFee?: number;
   reimbursementServiceFee?: number;
   clientBillableTotal?: number;
-  status: 'Submitted' | 'Approved' | 'Paid' | 'Rejected';
+  status: 'Submitted' | 'Approved' | 'Paid' | 'Rejected' | 'Revision Requested';
+  /** Client SPOC revision query remarks when status is 'Revision Requested' */
+  revisionRemarks?: string;
+  /** Immutable Client SPOC approval stamp for billing pack audit trail */
+  clientApprovedBy?: string;
+  clientApprovedAt?: string;
+  approvalCertRef?: string;
+  deliverableSignedOff?: boolean;
   utrRef?: string;
   paidOn?: string;
   form16AQuarter?: string;
@@ -91,9 +98,10 @@ const dedupeActiveAdvisorInvoices = (
   invoices: AdvisorInvoiceRecord[]
 ): AdvisorInvoiceRecord[] => {
   const rank: Record<AdvisorInvoiceRecord['status'], number> = {
-    Paid: 3,
-    Approved: 2,
-    Submitted: 1,
+    Paid: 4,
+    Approved: 3,
+    Submitted: 2,
+    'Revision Requested': 1,
     Rejected: 0,
   };
   const bestByKey = new Map<string, AdvisorInvoiceRecord>();

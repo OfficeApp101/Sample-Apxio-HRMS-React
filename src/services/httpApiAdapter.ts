@@ -5,30 +5,25 @@
 //   • Optimistic concurrency via `If-Match` / `expectedVersion`
 //   • Automatic fallback to local storage driver when `VITE_API_BASE_URL` is unset
 // ============================================================================
-
 import type { ApiResult } from '../types/api.types';
 import { getSessionSecurityHeaders } from './authSession.service';
 import { getIntegrationBaseUrl } from './integrations.service';
-
 export interface DataAdapterMutateOptions {
   method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   idempotencyKey?: string;
   expectedVersion?: number;
 }
-
 export interface PresignUploadRequest {
   entityId: string;
   docKey: string;
   mimeType: string;
   sizeBytes: number;
 }
-
 export interface PresignUploadResponse {
   uploadUrl: string;
   objectKey: string;
   expiresInSec: number;
 }
-
 export interface IDataAdapter {
   readonly driver: 'local' | 'http';
   readonly baseUrl: string;
@@ -36,7 +31,6 @@ export interface IDataAdapter {
   mutate<TReq, TRes>(resource: string, payload: TReq, opts?: DataAdapterMutateOptions): Promise<ApiResult<TRes>>;
   presignUpload(meta: PresignUploadRequest): Promise<ApiResult<PresignUploadResponse>>;
 }
-
 const buildQueryString = (params?: Record<string, string | number | boolean | undefined>): string => {
   if (!params) return '';
   const sp = new URLSearchParams();
@@ -46,7 +40,6 @@ const buildQueryString = (params?: Record<string, string | number | boolean | un
   const qs = sp.toString();
   return qs ? `?${qs}` : '';
 };
-
 export const generateIdempotencyKey = (scope: string): string => {
   const rand =
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -54,15 +47,12 @@ export const generateIdempotencyKey = (scope: string): string => {
       : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   return `apx_${scope}_${rand}`;
 };
-
 export class HttpApiDataAdapter implements IDataAdapter {
   readonly driver = 'http' as const;
   readonly baseUrl: string;
-
   constructor(baseUrl: string) {
     this.baseUrl = baseUrl.replace(/\/+$/, '');
   }
-
   async get<T>(
     resource: string,
     params?: Record<string, string | number | boolean | undefined>
@@ -101,7 +91,6 @@ export class HttpApiDataAdapter implements IDataAdapter {
       };
     }
   }
-
   async mutate<TReq, TRes>(
     resource: string,
     payload: TReq,
@@ -116,7 +105,6 @@ export class HttpApiDataAdapter implements IDataAdapter {
       };
       if (opts?.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
       if (opts?.expectedVersion !== undefined) headers['If-Match'] = `W/"${opts.expectedVersion}"`;
-
       const res = await fetch(`${this.baseUrl}${path}`, {
         method: opts?.method ?? 'POST',
         credentials: 'include',
@@ -147,18 +135,15 @@ export class HttpApiDataAdapter implements IDataAdapter {
       };
     }
   }
-
   async presignUpload(meta: PresignUploadRequest): Promise<ApiResult<PresignUploadResponse>> {
     return this.mutate<PresignUploadRequest, PresignUploadResponse>('/vault/presign-upload', meta, {
       method: 'POST',
     });
   }
 }
-
 export class LocalFallbackDataAdapter implements IDataAdapter {
   readonly driver = 'local' as const;
   readonly baseUrl = '';
-
   async get<T>(resource: string): Promise<ApiResult<T>> {
     return {
       ok: false,
@@ -168,7 +153,6 @@ export class LocalFallbackDataAdapter implements IDataAdapter {
       },
     };
   }
-
   async mutate<TReq, TRes>(resource: string, _payload: TReq): Promise<ApiResult<TRes>> {
     void _payload;
     return {
@@ -179,7 +163,6 @@ export class LocalFallbackDataAdapter implements IDataAdapter {
       },
     };
   }
-
   async presignUpload(): Promise<ApiResult<PresignUploadResponse>> {
     return {
       ok: false,
@@ -190,10 +173,47 @@ export class LocalFallbackDataAdapter implements IDataAdapter {
     };
   }
 }
-
 export const createDataAdapter = (): IDataAdapter => {
   const baseUrl = getIntegrationBaseUrl();
   return baseUrl ? new HttpApiDataAdapter(baseUrl) : new LocalFallbackDataAdapter();
 };
-
 export const activeDataAdapter: IDataAdapter = createDataAdapter();
+
+// ============================================================================
+// Phase 4 Backend-Prep: Canonical v2 REST / RPC Route Registry
+// Matches Apxio_Backend_Architecture_v2_Unified.xlsx (Tab 6 — 34 Endpoints)
+// ============================================================================
+export const API_V1_ROUTES = {
+  authLogin: '/api/v1/auth/login',
+  authRefresh: '/api/v1/auth/refresh',
+  authLogout: '/api/v1/auth/logout',
+  authEssOtp: '/api/v1/auth/ess/otp',
+  users: '/api/v1/users',
+  userImpersonate: (userId: string) => `/api/v1/users/${encodeURIComponent(userId)}/impersonate`,
+  dpdpConsents: '/api/v1/dpdp/consents',
+  workforceMembers: '/api/v1/workforce/members',
+  workforceConvertType: (memberId: string) => `/api/v1/workforce/${encodeURIComponent(memberId)}/convert-type`,
+  statutoryRules: '/api/v1/rules/statutory',
+  payrollOverrides: (cycleMonth: string) => `/api/v1/payroll/cycles/${encodeURIComponent(cycleMonth)}/overrides`,
+  payrollLock: (cycleMonth: string) => `/api/v1/payroll/cycles/${encodeURIComponent(cycleMonth)}/lock`,
+  payrollUnlock: (cycleMonth: string) => `/api/v1/payroll/cycles/${encodeURIComponent(cycleMonth)}/unlock`,
+  payrollJvPnl: (cycleMonth: string) => `/api/v1/payroll/cycles/${encodeURIComponent(cycleMonth)}/jv-pnl`,
+  reimbursements: '/api/v1/reimbursements',
+  advances: '/api/v1/advances',
+  fnf: '/api/v1/fnf',
+  advisorInvoices: (memberId: string) => `/api/v1/advisors/${encodeURIComponent(memberId)}/invoices`,
+  billingFromStream: '/api/v1/billing/invoices/from-stream',
+  billingCancel: (invoiceId: string) => `/api/v1/billing/invoices/${encodeURIComponent(invoiceId)}/cancel`,
+  billingNotes: '/api/v1/billing/notes',
+  reconOutgoing: '/api/v1/reconciliation/outgoing-feed',
+  reconIncoming: '/api/v1/reconciliation/incoming-receipts',
+  attendanceDaily: '/api/v1/attendance/daily',
+  leavesFormXx: (year: number) => `/api/v1/leaves/form-xx/${year}`,
+  taxDeclarations: (fy: string) => `/api/v1/tax/declarations/${encodeURIComponent(fy)}`,
+  documentsPresign: '/api/v1/documents/presign',
+  documentsBulkIssue: '/api/v1/documents/bulk-issue',
+  exportBundle: '/api/v1/jobs/export-bundle',
+  exportJobStatus: (jobId: string) => `/api/v1/jobs/${encodeURIComponent(jobId)}`,
+  dispatchBatches: '/api/v1/dispatch/batches',
+  supportFlags: '/api/v1/support/flags',
+} as const;

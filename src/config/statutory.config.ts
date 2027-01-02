@@ -6,7 +6,6 @@
 //   • 2026 Labour Codes: ₹25,000 EPF Cap (S.O. 5109(E)), Mandatory MH/WB 5% HRA, 8-Metro 50% HRA
 //   • Unlimited Rolling Payroll Years (2020–2050+) & Codified ESIC 6-Month Lock Helper
 // ============================================================================
-
 import type {
   AgencyOffice,
   AgencyProfile,
@@ -20,10 +19,8 @@ import type {
   ReimbursementClaim,
   SkillLevel,
 } from '../types/hrms.types';
-
 export const STORAGE_KEY = 'apxio_hrms_workspace_v1';
 export const LEGACY_STORAGE_KEY = 'apexwork_hrms_workspace_v2';
-
 export const AGENCY_PROFILE: AgencyProfile = {
   legalName: 'Apxio PeopleTech Private Limited',
   tradeName: 'Apxio HRMS',
@@ -50,7 +47,6 @@ export const AGENCY_PROFILE: AgencyProfile = {
   hrEmail: 'hr@apxio.in',
   lutNumber: '',
 };
-
 /** Converts a flat AgencyProfile into the default Head Office entry */
 export const createDefaultAgencyOffice = (
   profile: AgencyProfile = AGENCY_PROFILE
@@ -60,7 +56,6 @@ export const createDefaultAgencyOffice = (
   officeLabel: `${profile.city || 'Head'} HQ`,
   isDefault: true,
 });
-
 /** Resolves the effective billing/printing AgencyProfile for a specific office ID */
 export const resolveBillingOffice = (
   agencyProfile: AgencyProfile,
@@ -79,7 +74,6 @@ export const resolveBillingOffice = (
     ...profileFields,
   };
 };
-
 export const STATES: IndianState[] = [
   'Andaman & Nicobar Islands',
   'Andhra Pradesh',
@@ -118,7 +112,6 @@ export const STATES: IndianState[] = [
   'Uttarakhand',
   'West Bengal',
 ];
-
 /** Official CBIC / NIC GST State & UT Codes (01 to 38) */
 export const STATE_GST_CODES: Record<IndianState, string> = {
   'Jammu & Kashmir': '01',
@@ -158,7 +151,6 @@ export const STATE_GST_CODES: Record<IndianState, string> = {
   'Andhra Pradesh': '37',
   Ladakh: '38',
 };
-
 /** Reverse CBIC GST State Code lookup ('27' -> 'Maharashtra') for safe GSTIN auto-fill */
 export const GST_CODE_TO_STATE: Record<string, IndianState> = Object.entries(
   STATE_GST_CODES
@@ -166,14 +158,12 @@ export const GST_CODE_TO_STATE: Record<string, IndianState> = Object.entries(
   acc[code] = stateName as IndianState;
   return acc;
 }, {});
-
 export const SKILL_LEVELS: SkillLevel[] = [
   'Unskilled',
   'Semi-Skilled',
   'Skilled',
   'Highly Skilled',
 ];
-
 export const ATS_STAGES: AtsStage[] = [
   'Screening',
   'Client Interview',
@@ -181,7 +171,6 @@ export const ATS_STAGES: AtsStage[] = [
   'Joined',
   'Dropped',
 ];
-
 export const POLICY_CAPS: Record<ReimbursementClaim['category'], number> = {
   'Client Travel': 15_000,
   'Food & Per Diem': 4_000,
@@ -190,7 +179,6 @@ export const POLICY_CAPS: Record<ReimbursementClaim['category'], number> = {
   'Field Conveyance': 3_500,
   Other: 5_000,
 };
-
 /**
  * Pan-India Monthly Minimum Wages + VDA (Indicative Oct 2026 Floor — Shops & Commercial Est.).
  * Fully editable inline or via CSV inside Compliance Hub without touching code.
@@ -233,7 +221,6 @@ export const DEFAULT_MIN_WAGES_TABLE: MinWagesTable = {
   Uttarakhand: { Unskilled: 12_600, 'Semi-Skilled': 13_900, Skilled: 15_600, 'Highly Skilled': 17_900 },
   'West Bengal': { Unskilled: 12_800, 'Semi-Skilled': 14_300, Skilled: 16_200, 'Highly Skilled': 18_600 },
 };
-
 export const DEFAULT_MIN_WAGES_CONFIG: MinWagesConfig = {
   table: DEFAULT_MIN_WAGES_TABLE,
   effectiveDate: '2026-10-01',
@@ -241,9 +228,7 @@ export const DEFAULT_MIN_WAGES_CONFIG: MinWagesConfig = {
   lastUpdatedBy: 'Compliance Master',
   pendingDraft: null,
 };
-
 const ALL_MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-
 const NO_LWF: LwfRule = {
   ee: 0,
   er: 0,
@@ -251,7 +236,6 @@ const NO_LWF: LwfRule = {
   freq: 'Not Applicable',
   dueLabel: 'LWF Not Applicable',
 };
-
 /**
  * Verified 2026 Pan-India Labour Welfare Fund (LWF) Rules across all 36 States & UTs.
  * Key 2026 Gazette Updates:
@@ -337,11 +321,9 @@ export const LWF_RULES: Record<IndianState, LwfRule> = {
   Uttarakhand: NO_LWF,
   'West Bengal': { ee: 3, er: 30, months: [6, 12], freq: 'Half-Yearly', dueLabel: '15 Jul / 15 Jan' },
 };
-
 // ============================================================================
 // Dynamic Month/Year Payroll Cycle Engine & Local IST Date Helpers
 // ============================================================================
-
 export const MONTH_SHORTS = [
   'Jan',
   'Feb',
@@ -356,15 +338,12 @@ export const MONTH_SHORTS = [
   'Nov',
   'Dec',
 ] as const;
-
 export type MonthShort = (typeof MONTH_SHORTS)[number];
-
 /** Dynamically generates a rolling 31-year window (2020 through at least 2050 / currentYear + 25) */
 export const CYCLE_YEARS: number[] = Array.from(
   { length: Math.max(2050, new Date().getFullYear() + 25) - 2020 + 1 },
   (_, idx) => 2020 + idx
 );
-
 /** Returns today's local calendar date in YYYY-MM-DD (avoids UTC midnight shifts in IST) */
 export const getTodayIso = (): string => {
   const d = new Date();
@@ -372,13 +351,11 @@ export const getTodayIso = (): string => {
     d.getDate()
   ).padStart(2, '0')}`;
 };
-
 /** Returns the current calendar month formatted as a PayrollCycle (e.g., "Dec 2026") */
 export const getCurrentCycle = (): PayrollCycle => {
   const d = new Date();
   return `${MONTH_SHORTS[d.getMonth()]} ${d.getFullYear()}`;
 };
-
 /** Parses "MMM YYYY" into safe { monthShort, monthIndex (1-12), year } */
 export const parseCycle = (
   cycle: PayrollCycle
@@ -396,7 +373,6 @@ export const parseCycle = (
     year: now.getFullYear(),
   };
 };
-
 /** Dynamically computes exact days (28/29/30/31) and ISO boundaries for ANY Month + Year */
 export const getCycleMeta = (cycle: PayrollCycle): CycleMeta => {
   const { monthShort, monthIndex, year } = parseCycle(cycle);
@@ -412,14 +388,12 @@ export const getCycleMeta = (cycle: PayrollCycle): CycleMeta => {
     daysInMonth,
   };
 };
-
 /** Shifts a cycle backward (or forward with negative offset) by N months */
 export const getPreviousCycle = (cycle: PayrollCycle, offsetMonths = 1): PayrollCycle => {
   const { monthIndex, year } = parseCycle(cycle);
   const d = new Date(year, monthIndex - 1 - offsetMonths, 1);
   return `${MONTH_SHORTS[d.getMonth()]} ${d.getFullYear()}`;
 };
-
 /** Returns a chronological list of cycles around `centerCycle` for variance comparisons */
 export const getSurroundingCycles = (
   centerCycle: PayrollCycle,
@@ -434,21 +408,18 @@ export const getSurroundingCycles = (
   }
   return list;
 };
-
 /** Returns Indian Financial Year label (Apr–Mar), e.g., "Dec 2026" -> "FY 2026-27" */
 export const getFinancialYearLabel = (cycle: PayrollCycle): string => {
   const { monthIndex, year } = parseCycle(cycle);
   const fyStart = monthIndex >= 4 ? year : year - 1;
   return `FY ${fyStart}-${String((fyStart + 1) % 100).padStart(2, '0')}`;
 };
-
 /** Returns compact Indian FY code for invoice/CN/DN numbering, e.g., "Dec 2026" -> "26-27" */
 export const getFinancialYearShortCode = (cycle: PayrollCycle): string => {
   const { monthIndex, year } = parseCycle(cycle);
   const fyStart = monthIndex >= 4 ? year : year - 1;
   return `${String(fyStart).slice(-2)}-${String((fyStart + 1) % 100).padStart(2, '0')}`;
 };
-
 /** Dynamic statutory hint badge for any selected month/year */
 export const getCycleHint = (cycle: PayrollCycle): string => {
   const meta = getCycleMeta(cycle);
@@ -460,21 +431,17 @@ export const getCycleHint = (cycle: PayrollCycle): string => {
   if (meta.monthIndex === 3) return `${daysTag} • FY Close • MP Mar PT`;
   return `${daysTag} • Monthly LWF (HR/PB/CH/KL)`;
 };
-
 /** Backward-compatible 18-month default cycle list */
 export const CYCLE_ORDER: PayrollCycle[] = getSurroundingCycles(getCurrentCycle(), 6, 11);
-
 /** Dynamic Proxy for CYCLE_META[cycle] so all engines work for ANY Month + Year */
 export const CYCLE_META: Record<string, CycleMeta> = new Proxy({} as Record<string, CycleMeta>, {
   get(_target, prop: string) {
     return getCycleMeta(prop);
   },
 });
-
 // ============================================================================
 // 2026 Indian Labour Codes & Gazette Statutory Constants
 // ============================================================================
-
 export const STATUTORY_2026 = {
   EPF_CEILING_PRE_SEP_2026: 15_000,
   /** Revised EPF/EPS/EDLI ceiling effective 17 Sep 2026 (S.O. 5109(E)) -> ₹3,000 PF / ₹2,083 EPS */
@@ -490,8 +457,11 @@ export const STATUTORY_2026 = {
   BONUS_MIN_RATE: 0.0833,
   GRATUITY_MONTHLY_RATE: 0.0481,
   OSH_EL_ELIGIBILITY_DAYS: 180,
+  /** Code on Wages, 2019 Sec. 18(3) & Central Rules 2026 Rule 13: Total deductions cannot exceed 50% of wages */
+  MAX_DEDUCTION_PCT_OF_WAGES: 50,
+  /** Code on Wages, 2019 Sec. 19(4): Fines cannot exceed 3% of wages in a wage period */
+  MAX_FINE_PCT_OF_WAGES: 3,
 } as const;
-
 /**
  * FY 2026–27 8-Metro 50% HRA Jurisdictions (Income-tax Act, 2025 — Schedule III & Rule 279).
  */
@@ -504,7 +474,6 @@ export const METRO_50_HRA_STATES: Set<IndianState> = new Set([
   'Telangana',
   'Gujarat',
 ]);
-
 /**
  * State-Level Mandatory Minimum HRA Acts (Applies to establishments with 50+ workmen).
  */
@@ -522,18 +491,15 @@ export const MANDATORY_HRA_RULES: Partial<
     actName: "West Bengal Workmen's HRA Act, 1974 (5% of Wages)",
   },
 };
-
 export const getMandatoryHra = (state: IndianState, basicPlusDa: number): number => {
   const rule = MANDATORY_HRA_RULES[state];
   if (!rule || basicPlusDa <= 0) return 0;
   return Math.max(rule.minRupees, Math.ceil((basicPlusDa * rule.minPercent) / 100));
 };
-
 export const getEpfoCeiling = (_cycleOrIso?: string, useLegacy15k = false): number =>
   useLegacy15k
     ? STATUTORY_2026.EPF_CEILING_PRE_SEP_2026
     : STATUTORY_2026.EPF_CEILING_SEP_2026;
-
 /**
  * Codified ESIC 6-Month Contribution Period End Date (Apr–Sep -> 30 Sep; Oct–Mar -> 31 Mar).
  * Used to automatically lock ESIC when a covered associate crosses ₹21k (₹25k PwD) mid-period.
@@ -551,7 +517,6 @@ export const getActiveEsicLockExpiryIso = (isoDate = getTodayIso()): string => {
   }
   return `${year}-03-31`;
 };
-
 export const addWorkingDaysIso = (startIso: string, workingDays = 2): string => {
   const base = new Date(`${startIso}T00:00:00`);
   if (Number.isNaN(base.getTime())) return getTodayIso();
@@ -567,7 +532,6 @@ export const addWorkingDaysIso = (startIso: string, workingDays = 2): string => 
     d.getDate()
   ).padStart(2, '0')}`;
 };
-
 // ============================================================================
 // Indicative State-Wise Shops & Establishments Leave Policy Presets
 // Centralized here alongside Minimum Wages, LWF & Mandatory HRA rules.
@@ -580,7 +544,6 @@ export interface StateLeavePolicyPreset {
   maxCarryForwardEl: number;
   maxEncashmentDays: number;
 }
-
 export const STATE_LEAVE_POLICY_PRESETS: Partial<Record<IndianState, StateLeavePolicyPreset>> = {
   Maharashtra: {
     casualLeaves: 8,
@@ -695,7 +658,6 @@ export const STATE_LEAVE_POLICY_PRESETS: Partial<Record<IndianState, StateLeaveP
     maxEncashmentDays: 40,
   },
 };
-
 /** Dynamic calendar year range around an anchor year (replaces hardcoded [2025..2028] arrays) */
 export const getDynamicYearRange = (
   anchorYear?: number,
@@ -712,7 +674,6 @@ export const getDynamicYearRange = (
   }
   return out;
 };
-
 /** Returns dynamic Indian FY + AY label e.g. 'FY 2026-27 (AY 2027-28)' */
 export const getFyWithAyLabel = (cycle?: PayrollCycle): string => {
   const effCycle = cycle ?? getCurrentCycle();
@@ -723,7 +684,6 @@ export const getFyWithAyLabel = (cycle?: PayrollCycle): string => {
   const ayEndShort = String((ayStart + 1) % 100).padStart(2, '0');
   return `FY ${fyStart}-${fyEndShort} (AY ${ayStart}-${ayEndShort})`;
 };
-
 /** Returns dynamic Indian FY Quarter label e.g. 'Q3 FY 2026-27' from a PayrollCycle or YYYY-MM-DD */
 export const getFyQuarterLabel = (cycleOrIso?: string): string => {
   let monthIndex: number;
@@ -748,7 +708,6 @@ export const getFyQuarterLabel = (cycleOrIso?: string): string => {
       : 4;
   return `Q${qNum} FY ${fyStart}-${fyEndShort}`;
 };
-
 /** Baseline commercial & CLRA defaults (overridable via MasterRulesConfig / backend API) */
 export const DEFAULT_COMMERCIAL_CONFIG = {
   defaultSacCode: '998513',
@@ -771,14 +730,11 @@ export const DEFAULT_COMMERCIAL_CONFIG = {
     'Bihar',
   ] as IndianState[],
 };
-
 // ============================================================================
 // Effective-Dated Tax Act Registry (ITA 1961 <= 31 Mar 2026 | ITA 2025 >= 1 Apr 2026)
 // + Labour Codes 2026 Operational Guardrails (Zero Hardcoding)
 // ============================================================================
-
 export type TaxActCode = 'ITA_1961' | 'ITA_2025';
-
 export interface TaxActMetadata {
   actCode: TaxActCode;
   actName: string;
@@ -794,7 +750,6 @@ export interface TaxActMetadata {
     professional: string;
   };
 }
-
 export const TAX_ACT_VERSIONS: Record<TaxActCode, TaxActMetadata> = {
   ITA_1961: {
     actCode: 'ITA_1961',
@@ -827,7 +782,6 @@ export const TAX_ACT_VERSIONS: Record<TaxActCode, TaxActMetadata> = {
     },
   },
 };
-
 /** Resolves ITA 1961 vs ITA 2025 metadata automatically from a PayrollCycle or YYYY-MM-DD date */
 export const resolveTaxActMetadata = (cycleOrIso?: string): TaxActMetadata => {
   let iso = getTodayIso();
@@ -839,7 +793,6 @@ export const resolveTaxActMetadata = (cycleOrIso?: string): TaxActMetadata => {
   }
   return iso >= '2026-04-01' ? TAX_ACT_VERSIONS.ITA_2025 : TAX_ACT_VERSIONS.ITA_1961;
 };
-
 /** Dynamic Tax Period label adapting automatically to ITA 1961 vs ITA 2025 */
 export const getTaxPeriodLabel = (cycle?: PayrollCycle): string => {
   const eff = cycle ?? getCurrentCycle();
@@ -851,7 +804,6 @@ export const getTaxPeriodLabel = (cycle?: PayrollCycle): string => {
     ? `Tax Year ${startYr}-${endShort}`
     : `FY ${startYr}-${endShort}`;
 };
-
 export const DEFAULT_LABOUR_CODE_GUARDRAILS = {
   maxQuarterlyOvertimeHours: 144,
   annualHealthCheckMinAge: 45,

@@ -46,6 +46,12 @@ import {
 } from '../../services/documentVault';
 import { ApprovalStageBadge } from '../../components/ui/ApprovalStageBadge';
 import { DailyAttendancePanel } from '../../components/ui/DailyAttendancePanel';
+import { PayslipExplainerCard } from '../../components/shared/PayslipExplainerCard';
+import {
+  buildMemberClaimsCsv,
+  downloadMemberFyPayslipZip,
+  downloadMemberLettersVaultZip,
+} from '../../engine/essBulkExport.engine';
 import {
   computeFyYtdTaxSummary,
   computeNewRegimeAnnualTax,
@@ -88,7 +94,6 @@ import { DpdpFirstLoginGate } from '../../components/shared/DpdpFirstLoginGate';
 import { PortalShell } from '../../components/shared/PortalShell';
 import { DpdpConsentPanel } from '../../components/shared/DpdpConsentPanel';
 import { UnifiedPortalWorkspace } from '../../components/shared/UnifiedPortalWorkspace';
-
 type CoreEssTab =
   | 'payslip'
   | 'tax'
@@ -102,7 +107,6 @@ type CoreEssTab =
   | 'helpdesk'
   | 'exit'
   | 'profile_assets';
-
 export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const {
     activeCycle,
@@ -142,7 +146,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const [coreRegimeDraft, setCoreRegimeDraft] = useState<'New' | 'Old'>('New');
   const [coreRegimeAck, setCoreRegimeAck] = useState(false);
   const { getSignature: getKitSignature, recordSignature: recordKitSignature } = useClickwrapSignatures();
-
   const [selectedId, setSelectedId] = useState<string>(() => staff[0]?.id ?? '');
   const activeMember = staff.find((s) => s.id === selectedId) ?? staff[0];
   const [tab, setTab] = useState<CoreEssTab>('payslip');
@@ -162,7 +165,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const [pendingReceiptFile, setPendingReceiptFile] = useState<File | null>(null);
   const [faqQuery, setFaqQuery] = useState('');
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(null);
-
   useEffect(() => {
     setPayslipCycle(activeCycle);
     void listAllClaimReceiptMeta().then(setReceiptMetaMap);
@@ -183,7 +185,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
       setTab('payslip');
     }
   }, [activeMember, tab]);
-
   // Forms
   const [lvForm, setLvForm] = useState<{
     leaveType: InternalLeaveEntry['leaveType'];
@@ -192,11 +193,9 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     isHalfDay: boolean;
     reason: string;
   }>({ leaveType: 'CL', fromDate: getTodayIso(), toDate: getTodayIso(), isHalfDay: false, reason: '' });
-
   const currentYear = Number.parseInt(getTodayIso().slice(0, 4), 10) || 2026;
   const [essHolYear, setEssHolYear] = useState<number>(currentYear);
   const [essHolOffice, setEssHolOffice] = useState<string>('ALL');
-
   const [expForm, setExpForm] = useState<{
     category: InternalExpenseClaim['category'];
     billDate: string;
@@ -204,18 +203,13 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     receiptRef: string;
     notes: string;
   }>({ category: 'Travel', billDate: getTodayIso(), amount: 0, receiptRef: '', notes: '' });
-
   const [letterRespModal, setLetterRespModal] = useState<{
     rel: InternalLetterRelease;
     decision: 'Discrepancy Flagged' | 'Rejected';
     note: string;
   } | null>(null);
-
-
   const [resignLwd, setResignLwd] = useState(getTodayIso());
   const [resignReason, setResignReason] = useState('');
-
-
   const myLeavePol = useMemo(
     () =>
       activeMember
@@ -234,19 +228,16 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     () => buildInternalEmployerClient(agencyProfile, myInsCfg, myLeavePol),
     [agencyProfile, myInsCfg, myLeavePol]
   );
-
   const resolvedMember = useMemo(() => {
     if (!activeMember) return null;
     return resolveCoreCycleMember(activeMember, activeCycle, cycleOverrides[activeCycle]?.[activeMember.id]);
   }, [activeMember, activeCycle, cycleOverrides]);
-
   const myActiveEmi = useMemo(() => {
     if (!activeMember) return 0;
     return advances
       .filter((a) => a.associateId === activeMember.id && a.status === 'Active' && (!a.approvalStatus || a.approvalStatus === 'Approved'))
       .reduce((s, a) => s + Math.min(Math.max(0, a.principalAmount - a.recoveredAmount), a.monthlyEmi), 0);
   }, [advances, activeMember]);
-
   const payrollRow = useMemo(() => {
     if (!resolvedMember) return null;
     return computePayroll(
@@ -260,7 +251,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
       internalClient
     );
   }, [resolvedMember, activeCycle, fnfs, minWagesConfig.table, myActiveEmi, internalClient]);
-
   const myYtd = useMemo(() => {
     if (!activeMember) return null;
     const fnfMap = new Map<string, string>(fnfs.map((f) => [f.associateId, f.lastWorkingDay]));
@@ -274,7 +264,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     });
     return rows[0] ?? null;
   }, [activeMember, activeCycle, cycleOverrides, fnfs, minWagesConfig.table, taxDeclarations]);
-
   if (!activeMember || !resolvedMember) {
     return (
       <div className={`rounded-2xl border p-10 text-center space-y-2 ${card}`}>
@@ -286,7 +275,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
       </div>
     );
   }
-
   const isPreJoining = activeMember.status === 'Pre-Joining';
   const isExited = activeMember.status === 'Exited';
   const myLeaves = leaveEntries.filter((l) => l.staffId === activeMember.id);
@@ -301,7 +289,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const myFnf = fnfs.find((f) => f.associateId === activeMember.id);
   const myDecl: TaxDeclaration = taxDeclarations[activeMember.id] ?? defaultTaxDeclaration(activeMember.id);
   const myConsent = dpdpConsents[activeMember.id];
-
   const effLeavePol =
     myLeavePol ??
     getCoreMemberLeavePolicy(memberLeavePolicies, activeMember.id, activeMember.gender, hqLeavePolicy, activeMember.state);
@@ -310,7 +297,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const oplQuota = effLeavePol.oplApplicable !== false ? effLeavePol.otherPaidLeaves ?? 0 : 0;
   const mlQuotaDays = effLeavePol.mlApplicable ? effLeavePol.maternityWeeks * 7 : 0;
   const ptlQuotaDays = effLeavePol.ptlApplicable ? effLeavePol.paternityLeaves : 0;
-
   const clUsed = approvedUsage.CL;
   const slUsed = approvedUsage.SL;
   const elUsed = approvedUsage.EL;
@@ -320,14 +306,12 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const ptlUsed = approvedUsage.PTL;
   const oplUsed = approvedUsage.OPL;
   const lopUsed = approvedUsage.LOP;
-
   const clBal = effLeavePol.clApplicable ? Math.max(0, effLeavePol.casualLeaves - clUsed) : 0;
   const slBal = effLeavePol.slApplicable ? Math.max(0, effLeavePol.sickLeaves - slUsed) : 0;
   const elBal = effLeavePol.elApplicable ? Math.max(0, effLeavePol.earnedLeaves - elUsed) : 0;
   const optBal = effLeavePol.optApplicable !== false ? Math.max(0, optQuota - optUsed) : 0;
   const ptlBal = effLeavePol.ptlApplicable ? Math.max(0, ptlQuotaDays - ptlUsed) : 0;
   const mlBal = effLeavePol.mlApplicable ? Math.max(0, mlQuotaDays - mlUsed) : 0;
-
   const applicableLeaveCodes: InternalLeaveEntry['leaveType'][] = [
     ...(effLeavePol.clApplicable ? (['CL'] as const) : []),
     ...(effLeavePol.slApplicable ? (['SL'] as const) : []),
@@ -339,7 +323,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     ...(effLeavePol.oplApplicable !== false ? (['OPL'] as const) : []),
     'LOP',
   ];
-
   const calcRequestedDays = (): number => {
     if (lvForm.isHalfDay) return 0.5;
     if (!lvForm.fromDate || !lvForm.toDate || lvForm.toDate < lvForm.fromDate) return 0;
@@ -347,7 +330,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     const end = new Date(`${lvForm.toDate}T00:00:00`);
     return Math.max(1, Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1);
   };
-
   const leaveLabelMap: Record<InternalLeaveEntry['leaveType'], string> = {
     CL: 'Casual Leave (CL)',
     SL: 'Sick Leave (SL)',
@@ -359,7 +341,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     OPL: 'Other Paid Leave (OPL)',
     LOP: 'Loss of Pay (LOP)',
   };
-
   const submitLeave = () => {
     if (!applicableLeaveCodes.includes(lvForm.leaveType)) {
       toast('Leave Type Unavailable', `${lvForm.leaveType} is not enabled in your leave policy.`, 'warning');
@@ -372,7 +353,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     }
     const days = calcRequestedDays();
     if (days <= 0) return;
-
     // 1. Balance checks
     const balCheckMap: Partial<Record<InternalLeaveEntry['leaveType'], number>> = {
       CL: clBal,
@@ -391,7 +371,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
       );
       return;
     }
-
     // 2. Max Consecutive CL cap
     if (
       lvForm.leaveType === 'CL' &&
@@ -405,7 +384,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
       );
       return;
     }
-
     // 3. Monthly Capping validation for each leave type
     const monthlyCap = getCoreMonthlyCapForType(effLeavePol, lvForm.leaveType);
     if (monthlyCap > 0) {
@@ -427,7 +405,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
         return;
       }
     }
-
     const entry: InternalLeaveEntry = {
       id: mintId('clv'),
       staffId: activeMember.id,
@@ -446,7 +423,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     toast('Leave Submitted', `Sent to Super Admin / HR Head for approval (${days}d ${lvForm.leaveType}).`);
     setLvForm((p) => ({ ...p, reason: '', isHalfDay: false }));
   };
-
   const acceptAndSignLetter = (rel: InternalLetterRelease) => {
     const iso = new Date().toISOString();
     const hash = makeCoreAuditHash(`${rel.id}|${activeMember.empCode}|${iso}`);
@@ -468,7 +444,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     logAudit(`[Core Team ESS] ${activeMember.fullName}`, `Accepted & e-Signed Core Letter: ${rel.title} (${hash})`);
     toast('Letter Accepted & e-Signed', `${rel.title} acknowledged (${hash}).`);
   };
-
   const submitLetterResponse = (e: React.FormEvent) => {
     e.preventDefault();
     if (!letterRespModal || !letterRespModal.note.trim()) return;
@@ -502,7 +477,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     toast(`Letter ${decision}`, 'Routed directly to HR Head for revision & re-issue.');
     setLetterRespModal(null);
   };
-
   const printReleasedLetter = (rel: InternalLetterRelease) => {
     openBrandedPrintWindow(
       buildBrandedLetterHtml({
@@ -537,10 +511,8 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
       })
     );
   };
-
   const activeFyLabel = myYtd?.fyLabel ?? getFinancialYearLabel(activeCycle);
   const myRegimeLock = getTaxRegimeLock(activeFyLabel, activeMember.id);
-
   const saveTaxDecl = (patch: Partial<TaxDeclaration>) => {
     const safePatch: Partial<TaxDeclaration> =
       myRegimeLock && patch.regime && patch.regime !== myRegimeLock.regime
@@ -552,7 +524,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
       taxDeclarations: { ...prev.taxDeclarations, [activeMember.id]: nextDecl },
     }));
   };
-
   const submitResignation = () => {
     if (!resignReason.trim()) {
       toast('Reason Required', 'Please enter your resignation reason.', 'warning');
@@ -574,7 +545,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     toast('Resignation Submitted', 'Sent to Super Admin & HR Head for review.');
     setResignReason('');
   };
-
   const acceptDpdp = (noticeVersion = 'v1.0 (DPDP Act 2023)') => {
     updateBundle((prev) => ({
       ...prev,
@@ -585,51 +555,54 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     }));
     toast('DPDP Consent Recorded', `Your privacy consent (${noticeVersion}) has been saved.`);
   };
-
   const annualGross = Math.max(myYtd?.ytdGross ?? 0, activeMember.monthlyGross * 12);
   const newRegimeTax = computeNewRegimeAnnualTax(annualGross);
   const oldRegimeTax = computeOldRegimeAnnualTax(annualGross, (myYtd?.ytdPt ?? 0) * 2, myDecl);
-
   const countByLetterKey = new Map<string, number>();
   myLetters.forEach((l) => {
     countByLetterKey.set(l.letterKey, (countByLetterKey.get(l.letterKey) ?? 0) + 1);
   });
-
-  type CorePillar = 'pay_tax' | 'time_claims' | 'docs_letters' | 'helpdesk' | 'exit' | 'profile_assets';
+  type CorePillar =
+    | 'pay_loans'
+    | 'tax_declarations'
+    | 'time_leaves'
+    | 'claims_reimb'
+    | 'docs_letters'
+    | 'profile_privacy'
+    | 'help_exit';
   const activePillar: CorePillar =
-    tab === 'payslip' || tab === 'tax' || tab === 'advances'
-      ? 'pay_tax'
-      : tab === 'daily_attendance' || tab === 'leaves' || tab === 'expenses'
-      ? 'time_claims'
+    tab === 'payslip' || tab === 'advances'
+      ? 'pay_loans'
+      : tab === 'tax'
+      ? 'tax_declarations'
+      : tab === 'daily_attendance' || tab === 'leaves'
+      ? 'time_leaves'
+      : tab === 'expenses'
+      ? 'claims_reimb'
       : tab === 'letters' || tab === 'vault' || tab === 'gmc'
       ? 'docs_letters'
-      : tab === 'helpdesk'
-      ? 'helpdesk'
-      : tab === 'exit'
-      ? 'exit'
-      : 'profile_assets';
-
+      : tab === 'helpdesk' || tab === 'exit'
+      ? 'help_exit'
+      : 'profile_privacy';
   const handlePillarChange = (p: CorePillar) => {
-    if (p === 'pay_tax') setTab('payslip');
-    else if (p === 'time_claims') setTab('daily_attendance');
+    if (p === 'pay_loans') setTab('payslip');
+    else if (p === 'tax_declarations') setTab('tax');
+    else if (p === 'time_leaves') setTab('daily_attendance');
+    else if (p === 'claims_reimb') setTab('expenses');
     else if (p === 'docs_letters') setTab('letters');
-    else if (p === 'helpdesk') setTab('helpdesk');
-    else if (p === 'exit') setTab('exit');
+    else if (p === 'help_exit') setTab('helpdesk');
     else setTab('profile_assets');
   };
-
   const subPills =
-    activePillar === 'pay_tax'
+    activePillar === 'pay_loans'
       ? [
-          { key: 'payslip', label: 'Payslips', active: tab === 'payslip', onClick: () => setTab('payslip') },
-          { key: 'tax', label: 'Tax & Form 16 (Regime + Declarations)', active: tab === 'tax', onClick: () => setTab('tax') },
-          { key: 'advances', label: `Advances & EMIs (${myAdvances.length})`, active: tab === 'advances', onClick: () => setTab('advances') },
+          { key: 'payslip', label: 'Payslips & Explainer', active: tab === 'payslip', onClick: () => setTab('payslip') },
+          { key: 'advances', label: `Salary Advances & EMIs (${myAdvances.length})`, active: tab === 'advances', onClick: () => setTab('advances') },
         ]
-      : activePillar === 'time_claims'
+      : activePillar === 'time_leaves'
       ? [
-          { key: 'daily_attendance', label: 'Daily Attendance', active: tab === 'daily_attendance', onClick: () => setTab('daily_attendance') },
-          { key: 'leaves', label: 'Leaves & Holidays', active: tab === 'leaves', onClick: () => setTab('leaves') },
-          { key: 'expenses', label: `Expense Claims (${myClaims.length})`, active: tab === 'expenses', onClick: () => setTab('expenses') },
+          { key: 'daily_attendance', label: 'Daily Attendance & Regularization', active: tab === 'daily_attendance', onClick: () => setTab('daily_attendance') },
+          { key: 'leaves', label: 'Leaves & Holiday Calendar', active: tab === 'leaves', onClick: () => setTab('leaves') },
         ]
       : activePillar === 'docs_letters'
       ? [
@@ -637,25 +610,28 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           { key: 'vault', label: 'Document Vault', active: tab === 'vault', onClick: () => setTab('vault') },
           { key: 'gmc', label: 'GMC Insurance E-Card', active: tab === 'gmc', onClick: () => setTab('gmc') },
         ]
+      : activePillar === 'help_exit'
+      ? [
+          { key: 'helpdesk', label: 'Helpdesk & POSH', active: tab === 'helpdesk', onClick: () => setTab('helpdesk') },
+          { key: 'exit', label: 'Resignation, NOC & 2-Day F&F', active: tab === 'exit', onClick: () => setTab('exit') },
+        ]
       : undefined;
-
   const coreTabs = [
-    { key: 'pay_tax' as const, label: '1. Pay & Tax', icon: <Wallet className="w-3.5 h-3.5" /> },
-    { key: 'time_claims' as const, label: `2. Attendance / Leave & Reimbursements (${myClaims.length})`, icon: <Calendar className="w-3.5 h-3.5" /> },
-    { key: 'docs_letters' as const, label: '3. Letters & Vault', icon: <FileText className="w-3.5 h-3.5" /> },
-    { key: 'helpdesk' as const, label: '4. Helpdesk', icon: <LifeBuoy className="w-3.5 h-3.5" /> },
-    { key: 'exit' as const, label: '5. Exit', icon: <LogOut className="w-3.5 h-3.5" /> },
-    { key: 'profile_assets' as const, label: '6. Profile & Asset', icon: <Landmark className="w-3.5 h-3.5" /> },
+    { key: 'pay_loans' as const, label: '1. Pay & Loans', icon: <Wallet className="w-3.5 h-3.5" /> },
+    { key: 'tax_declarations' as const, label: '2. Tax & Form 130', icon: <Calculator className="w-3.5 h-3.5" /> },
+    { key: 'time_leaves' as const, label: '3. Time & Leaves', icon: <Calendar className="w-3.5 h-3.5" /> },
+    { key: 'claims_reimb' as const, label: `4. Claims & Reimb. (${myClaims.length})`, icon: <FileCheck className="w-3.5 h-3.5" /> },
+    { key: 'docs_letters' as const, label: '5. Docs & Letters', icon: <FileText className="w-3.5 h-3.5" /> },
+    { key: 'profile_privacy' as const, label: '6. Profile & Privacy', icon: <Landmark className="w-3.5 h-3.5" /> },
+    { key: 'help_exit' as const, label: '7. Help & Exit', icon: <LifeBuoy className="w-3.5 h-3.5" /> },
   ];
-
   const coreMobileItems = [
-    { id: 'pay_tax', label: 'Pay', icon: <Wallet className="w-4 h-4" />, active: activePillar === 'pay_tax', onClick: () => handlePillarChange('pay_tax') },
-    { id: 'time_claims', label: 'Attend.', icon: <Calendar className="w-4 h-4" />, active: activePillar === 'time_claims', badge: myClaims.filter((c) => c.status === 'Pending').length, onClick: () => handlePillarChange('time_claims') },
-    { id: 'docs_letters', label: 'Vault', icon: <FileText className="w-4 h-4" />, active: activePillar === 'docs_letters', onClick: () => handlePillarChange('docs_letters') },
-    { id: 'helpdesk', label: 'Help', icon: <LifeBuoy className="w-4 h-4" />, active: activePillar === 'helpdesk', onClick: () => handlePillarChange('helpdesk') },
-    { id: 'profile_assets', label: 'Profile', icon: <Landmark className="w-4 h-4" />, active: activePillar === 'profile_assets' || activePillar === 'exit', onClick: () => handlePillarChange('profile_assets') },
+    { id: 'pay_loans', label: 'Pay', icon: <Wallet className="w-4 h-4" />, active: activePillar === 'pay_loans' || activePillar === 'tax_declarations', onClick: () => handlePillarChange('pay_loans') },
+    { id: 'time_leaves', label: 'Time', icon: <Calendar className="w-4 h-4" />, active: activePillar === 'time_leaves', onClick: () => handlePillarChange('time_leaves') },
+    { id: 'claims_reimb', label: 'Claims', icon: <FileCheck className="w-4 h-4" />, active: activePillar === 'claims_reimb', badge: myClaims.filter((c) => c.status === 'Pending').length, onClick: () => handlePillarChange('claims_reimb') },
+    { id: 'docs_letters', label: 'Docs', icon: <FileText className="w-4 h-4" />, active: activePillar === 'docs_letters', onClick: () => handlePillarChange('docs_letters') },
+    { id: 'profile_privacy', label: 'More', icon: <Landmark className="w-4 h-4" />, active: activePillar === 'profile_privacy' || activePillar === 'help_exit', onClick: () => handlePillarChange('profile_privacy') },
   ];
-
   return (
     <>
       <PortalShell<CorePillar>
@@ -788,7 +764,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           isCoreLocked: (cycleStatusMap[effSlipCycle] ?? 'Draft') === 'Locked',
           state: payslipPublishState,
         });
-
         return (
           <div className="max-w-4xl">
             <div className={`rounded-2xl border p-5 space-y-4 ${card}`}>
@@ -852,10 +827,69 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   >
                     <Download className="w-3.5 h-3.5" /> Download
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const fy = getFinancialYearLabel(effSlipCycle);
+                      const published = payslipChoices
+                        .filter((cyc) =>
+                          isCorePayslipPublished({
+                            cycle: cyc,
+                            isCoreLocked: (cycleStatusMap[cyc] ?? 'Draft') === 'Locked',
+                            state: payslipPublishState,
+                          })
+                        )
+                        .map((cyc) => {
+                          const pRow = computePayroll(activeMember, cyc, myFnf?.lastWorkingDay, minWagesConfig.table);
+                          return {
+                            cycle: cyc,
+                            payroll: pRow,
+                            payslipText: buildPayslipText(activeMember, pRow, cyc, leavesMap, [internalClient], agencyProfile),
+                          };
+                        });
+                      const res = downloadMemberFyPayslipZip({
+                        member: activeMember,
+                        fyLabel: fy,
+                        agency: agencyProfile,
+                        publishedSlips: published,
+                      });
+                      toast('FY Payslip Pack Downloaded', `${res.count} published payslip(s) in ${res.filename}.`);
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer ${bdr} hover:border-emerald-500 text-emerald-400`}
+                  >
+                    <Download className="w-3.5 h-3.5" /> FY Pack (.zip)
+                  </button>
+                  {myLetters.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = downloadMemberLettersVaultZip({ member: activeMember, letters: myLetters });
+                        toast('Letters Archive Downloaded', `${res.count} issued letter(s) in ${res.filename}.`);
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer ${bdr} hover:border-indigo-500 text-indigo-300`}
+                    >
+                      <Download className="w-3.5 h-3.5" /> Letters (.zip)
+                    </button>
+                  )}
+                  {myClaims.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        downloadFile(
+                          `Apxio_Core_Claims_${activeMember.empCode || activeMember.id}_${getTodayIso()}.csv`,
+                          buildMemberClaimsCsv(myClaims),
+                          'text/csv'
+                        );
+                        toast('Claims Exported', `Exported ${myClaims.length} claim(s) to CSV.`);
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer ${bdr} hover:border-cyan-500 text-cyan-400`}
+                    >
+                      <Download className="w-3.5 h-3.5" /> Claims (.csv)
+                    </button>
+                  )}
                 </div>
                 )}
               </div>
-
               {!isSlipPublished ? (
                 <div className={`rounded-xl border border-dashed p-8 text-center space-y-2 ${bdr}`}>
                   <Lock className="w-7 h-7 text-amber-400 mx-auto" />
@@ -882,7 +916,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     <span>Total Gross</span><span className="text-emerald-400">{inr(slipPr.earnedGross)}</span>
                   </div>
                 </div>
-
                 <div className={`rounded-xl border p-3.5 space-y-1.5 ${bdr}`}>
                   <div className="font-sans font-extrabold text-rose-400 mb-1">Deductions</div>
                   <div className="flex justify-between"><span>Employee EPF (12%)</span><span>{inr(slipPr.epfEmployee)}</span></div>
@@ -897,7 +930,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </div>
                 </div>
               </div>
-
               <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-bold">Net In-Hand Take-Home ({effSlipCycle})</div>
@@ -911,13 +943,13 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </div>
                 <span className="font-mono text-lg font-extrabold text-emerald-400">{inr(slipPr.netTakeHome)}</span>
               </div>
+              <PayslipExplainerCard dark={dark} current={slipPr} />
                 </>
               )}
             </div>
           </div>
         );
       })()}
-
       {/* DAILY ATTENDANCE (65% LEFT) & REGULARIZATION PANEL (35% RIGHT) */}
       {tab === 'daily_attendance' && (
         <DailyAttendancePanel
@@ -954,7 +986,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           }}
         />
       )}
-
       {/* LEAVES & HOLIDAY CALENDAR (SUB-PILL 2 OF PILLAR 2) */}
       {tab === 'leaves' && (() => {
         const reqDays = calcRequestedDays();
@@ -969,7 +1000,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
         const optionalHolidaysForPick = hqHolidays
           .filter((h) => h.type === 'Optional' && h.dateIso.startsWith(`${essHolYear}-`))
           .sort((a, b) => a.dateIso.localeCompare(b.dateIso));
-
         const activePolicyMode = hqLeavePolicy?.mode ?? 'State S&E Act';
         const capChips = [
           (effLeavePol.maxClPerMonth ?? 0) > 0 ? `CL ≤${effLeavePol.maxClPerMonth}/mo` : null,
@@ -979,7 +1009,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           (effLeavePol.maxCoPerMonth ?? 0) > 0 ? `CO ≤${effLeavePol.maxCoPerMonth}/mo` : null,
           (effLeavePol.maxOplPerMonth ?? 0) > 0 ? `OPL ≤${effLeavePol.maxOplPerMonth}/mo` : null,
         ].filter(Boolean);
-
         const exportEssHolidaysCsv = (): void => {
           const headers = ['Date', 'Day', 'Holiday Name', 'Type', 'Office Scope', 'State'];
           const rows = visibleHolidays.map((h) => {
@@ -1000,7 +1029,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           );
           toast('Holidays Exported', `CY ${essHolYear} holiday calendar downloaded.`);
         };
-
         return (
           <div className="space-y-4">
             {/* TOP LEAVE BALANCE STRIP (MATCHES ASSOCIATE ESS) */}
@@ -1054,7 +1082,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 <div className={`text-[10px] ${muted}`}>YTD unpaid days</div>
               </div>
             </div>
-
             {/* Policy Caps Info Ribbon */}
             <div className={`rounded-xl border px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[10px] ${bdr} ${muted}`}>
               <span>
@@ -1067,14 +1094,12 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </span>
               )}
             </div>
-
             {/* 2-COLUMN: APPLY LEAVE + MY LEAVE APPLICATIONS */}
             <div className="grid gap-4 lg:grid-cols-12">
               <div className={`lg:col-span-5 rounded-2xl border p-4 space-y-3 ${card}`}>
                 <h3 className="text-sm font-extrabold text-indigo-400 flex items-center gap-1.5">
                   <Calendar className="w-4 h-4" /> Apply Leave (Synced to Attendance)
                 </h3>
-
                 <div className="space-y-1.5">
                   <label className={`block text-[10px] font-bold ${muted}`}>
                     Applicable Leave Type ({activeMember.gender} • {activePolicyMode}) *
@@ -1119,7 +1144,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                       : ''}
                   </div>
                 </div>
-
                 {/* Quick-pick Optional Holiday when OPT selected */}
                 {lvForm.leaveType === 'OPT' && optionalHolidaysForPick.length > 0 && (
                   <div className="rounded-xl border border-amber-500/35 bg-amber-500/5 p-2.5 space-y-1.5 text-[10px]">
@@ -1146,7 +1170,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     </div>
                   </div>
                 )}
-
                 <div className="grid gap-2.5 sm:grid-cols-2 text-xs">
                   <div>
                     <label className={`block text-[10px] font-bold mb-1 ${muted}`}>From Date *</label>
@@ -1172,7 +1195,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     />
                   </div>
                 </div>
-
                 <div className={`rounded-xl border px-3 py-2 flex items-center justify-between text-xs ${bdr}`}>
                   <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
                     <input
@@ -1192,7 +1214,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     Total: {reqDays} {reqDays === 1 ? 'Day' : 'Days'}
                   </span>
                 </div>
-
                 <div>
                   <label className={`block text-[10px] font-bold mb-1 ${muted}`}>Reason / Handover Note *</label>
                   <textarea
@@ -1203,7 +1224,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     className={`w-full rounded-xl border px-3 py-2 text-xs ${inp}`}
                   />
                 </div>
-
                 <button
                   type="button"
                   onClick={submitLeave}
@@ -1212,7 +1232,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   + Submit {lvForm.leaveType} Request ({reqDays}d) to HR Head
                 </button>
               </div>
-
               <div className={`lg:col-span-7 rounded-2xl border overflow-hidden ${card}`}>
                 <div className={`p-4 border-b flex flex-wrap items-center justify-between gap-2 ${bdr}`}>
                   <h3 className="text-sm font-extrabold">My Leave Applications ({myLeaves.length})</h3>
@@ -1280,7 +1299,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </div>
               </div>
             </div>
-
             {/* HOLIDAY CALENDAR (EXACT ASSOCIATE ESS PARITY) */}
             <div className={`rounded-2xl border p-4 space-y-3 ${card}`}>
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1323,7 +1341,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </button>
                 </div>
               </div>
-
               {visibleHolidays.length === 0 ? (
                 <div className={`rounded-xl border border-dashed p-6 text-center text-xs ${bdr} ${muted}`}>
                   No holidays published for <strong>CY {essHolYear}</strong> ({essHolOffice === 'ALL' ? 'All Offices' : essHolOffice}). Publish holidays under <strong>Integrations &amp; Data Vault → HQ &amp; Office Addresses → Holiday Calendar</strong>.
@@ -1374,7 +1391,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         );
       })()}
-
       {/* EXPENSES (EXACT 2-COLUMN ASSOCIATE ESS PARITY — CAPS + RECEIPT UPLOAD + APPROVAL STAGE BADGE) */}
       {tab === 'expenses' && (() => {
         const CORE_CAPS: Record<InternalExpenseClaim['category'], number> = {
@@ -1386,7 +1402,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
         };
         const activeCap = CORE_CAPS[expForm.category];
         const fieldLabelCls = `block text-[11px] font-bold mb-1 ${dark ? 'text-slate-300' : 'text-slate-700'}`;
-
         return (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
             <form
@@ -1464,7 +1479,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </button>
                 )}
               </div>
-
               <div>
                 <label className={fieldLabelCls}>Expense Category *</label>
                 <select
@@ -1479,7 +1493,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   ))}
                 </select>
               </div>
-
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className={fieldLabelCls}>Total Bill Amount Paid (₹) *</label>
@@ -1496,13 +1509,11 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   <DatePicker value={expForm.billDate} onChange={(iso) => setExpForm({ ...expForm, billDate: iso })} dark={dark} />
                 </div>
               </div>
-
               {expForm.amount > activeCap && (
                 <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[10px] text-amber-300 font-semibold">
                   ⚠ Over Policy Cap ({inr(activeCap)}) — add justification in notes.
                 </div>
               )}
-
               <div>
                 <label className={fieldLabelCls}>Receipt / Invoice Ref *</label>
                 <input
@@ -1513,7 +1524,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   className={`w-full rounded-xl border px-3 py-2 font-mono ${inp}`}
                 />
               </div>
-
               <div>
                 <label className={fieldLabelCls}>Attach Bill Photo / PDF (IndexedDB, ≤5 MB)</label>
                 <input
@@ -1528,7 +1538,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </div>
                 )}
               </div>
-
               <div>
                 <label className={fieldLabelCls}>Notes / Business Purpose</label>
                 <textarea
@@ -1539,7 +1548,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   className={`w-full rounded-xl border p-2 ${inp}`}
                 />
               </div>
-
               <button
                 type="submit"
                 className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 py-2.5 font-bold text-white cursor-pointer"
@@ -1547,7 +1555,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 {editingClaimId ? `Update Claim (${inr(expForm.amount)})` : `Submit Claim (${inr(expForm.amount)})`}
               </button>
             </form>
-
             <div className={`lg:col-span-2 rounded-2xl border overflow-hidden ${card}`}>
               <div className="overflow-x-auto">
 <table className="w-full text-left text-xs">
@@ -1645,7 +1652,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         );
       })()}
-
       {/* ADVANCES & EMIS (UNDER 1. PAY & TAX) */}
       {tab === 'advances' && (
         <div className={`rounded-2xl border p-5 space-y-3 ${card}`}>
@@ -1677,7 +1683,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           )}
         </div>
       )}
-
       {/* GMC INSURANCE E-CARD (UNDER 3. LETTERS & VAULT) */}
       {tab === 'gmc' && (
         <div className="max-w-xl rounded-2xl border border-fuchsia-500/40 bg-gradient-to-br from-fuchsia-600/20 to-indigo-600/20 p-5 space-y-3">
@@ -1703,7 +1708,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           )}
         </div>
       )}
-
       {/* HR LETTERS & JOINING KIT (UNDER 3. LETTERS & VAULT) */}
       {tab === 'letters' && (
         <div className="space-y-4">
@@ -1740,7 +1744,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 );
               })()}
             </div>
-
             {myLetters.length === 0 ? (
               <div className={`text-xs rounded-xl border border-dashed px-4 py-6 text-center ${bdr} ${muted}`}>
                 No HR letters have been issued yet. Once HR Head or Super Admin issues a letter from Core Team → Letter Studio, it will appear here.
@@ -1790,7 +1793,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                             </div>
                           )}
                         </div>
-
                         <button
                           type="button"
                           onClick={() => printReleasedLetter(rel)}
@@ -1799,7 +1801,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                           <Printer className="w-3 h-3" /> {rel.status === 'Accepted' ? 'Accepted Copy PDF' : 'Official PDF'}
                         </button>
                       </div>
-
                       {needsAction && (
                         <div className="flex flex-wrap gap-1.5 pt-2 border-t border-inherit">
                           <button
@@ -1833,7 +1834,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
               </div>
             )}
           </div>
-
           {/* Digital 5-Form Joining Kit e-Sign (Unlocks Mandatorily After Offer Letter Acceptance) */}
           {!isPreJoining && (() => {
             const isOfferAccepted = myLetters.some((l) => l.letterKey === 'offer' && l.status === 'Accepted');
@@ -1952,7 +1952,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           })()}
         </div>
       )}
-
       {/* DOCUMENT VAULT (EXACT ASSOCIATE DOCUMENT VAULT RULES) */}
       {tab === 'vault' && (
         <UnifiedPortalWorkspace
@@ -1970,7 +1969,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           }
         />
       )}
-
       {/* TAX & FORM 16 (EXACT ASSOCIATE ESS PARITY — FY YTD + FORM 16 + PROOF VAULT + REGIME) */}
       {tab === 'tax' && (() => {
         const fieldLabelCls = `block text-[11px] font-bold mb-1 ${dark ? 'text-slate-300' : 'text-slate-700'}`;
@@ -2017,7 +2015,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   Tax Regime: <strong>{myDecl.regime === 'Old' ? 'Old Tax Regime' : 'New Regime (u/s 115BAC)'}</strong>. Upload 80C / 80D / HRA proofs on the right for HR verification.
                 </p>
               </div>
-
               <div className={`lg:col-span-2 rounded-2xl border p-5 space-y-3.5 text-xs ${card}`}>
                 <div>
                   <div className="text-sm font-extrabold text-cyan-400">
@@ -2027,14 +2024,12 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     Attach ELSS/PPF/LIC (80C), Mediclaim (80D), or Rent Receipts (HRA — Landlord PAN mandatory above ₹1,00,000/yr)
                   </div>
                 </div>
-
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
                     if (!taxProofForm.description.trim() || taxProofForm.declaredAmount <= 0) {
                       toast('Incomplete Proof', 'Enter a description and positive declared amount.', 'warning');
                       return;
-
                     }
                     const cleanLlPan = taxProofForm.landlordPan.trim().toUpperCase();
                     if (
@@ -2151,7 +2146,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     </div>
                   )}
                 </form>
-
                 {myProofs.length > 0 && (
                   <div className="space-y-1.5 pt-2 border-t border-inherit">
                     {myProofs.map((pf) => (
@@ -2200,7 +2194,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 )}
               </div>
             </div>
-
             <div className={`rounded-2xl border p-4 space-y-3 ${card}`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-extrabold flex items-center gap-1.5 text-indigo-400">
@@ -2219,7 +2212,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     : 'Not Locked Yet — Declare & Lock Below'}
                 </span>
               </div>
-
               {!myRegimeLock ? (
                 <div className={`rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 space-y-2 text-xs`}>
                   <div className="font-bold text-amber-300">
@@ -2283,7 +2275,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   <strong>Locked on {myRegimeLock.lockedAtIso} UTC</strong> (Ref: <span className="font-mono">{myRegimeLock.declarationRef}</span>) — Your Tax Regime cannot be changed from ESS. Contact HR / Super Admin for exceptional corrections.
                 </div>
               )}
-
               <div className="grid gap-3 sm:grid-cols-4 text-xs">
                 <div>
                   <label className={`block text-[10px] font-bold mb-1 ${muted}`}>
@@ -2326,7 +2317,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         );
       })()}
-
       {/* 6. PROFILE & ASSET */}
       {tab === 'profile_assets' && (
         <div className="space-y-4">
@@ -2369,7 +2359,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           />
         </div>
       )}
-
       {/* 4. HELPDESK (EXACT ASSOCIATE ESS PARITY — SEARCHABLE FAQ + SHARED TICKETS) */}
       {tab === 'helpdesk' && (() => {
         const FAQS = [
@@ -2438,7 +2427,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         );
       })()}
-
       {/* 6. SEPARATION & EXIT */}
       {tab === 'exit' && (
         <div className="max-w-2xl">
@@ -2467,7 +2455,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </button>
               </div>
             )}
-
             {myFnf && (
               <div className={`rounded-xl border p-3 text-xs flex items-center justify-between gap-2 ${bdr}`}>
                 <div>
@@ -2486,7 +2473,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         </div>
       )}
-
       {/* Letter Discrepancy / Reject Modal */}
       {letterRespModal && (
         <Modal
@@ -2521,7 +2507,6 @@ export const CoreTeamEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
       )}
       </DpdpFirstLoginGate>
       </PortalShell>
-
       {idCardOpen && (
         <DigitalIdCardModal
           associate={{

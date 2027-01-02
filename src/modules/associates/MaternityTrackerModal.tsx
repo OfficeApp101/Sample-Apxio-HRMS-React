@@ -5,9 +5,16 @@ import {
   CheckCircle2,
   Edit3,
   Plus,
+  Download,
   Trash2,
 } from 'lucide-react';
 import { getTodayIso } from '../../config/statutory.config';
+import { downloadFile, inr } from '../../engine/formatters';
+import {
+  STATUTORY_MATERNITY_MEDICAL_BONUS_INR,
+  buildRule53WomenRegisterCsv,
+  evaluateMaternityCaseCompliance,
+} from '../../engine/maternityBenefit.engine';
 import {
   calcMaternityReturnIso,
   getMaternityWeeks,
@@ -19,20 +26,17 @@ import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { DatePicker, formatPrettyDate } from '../../components/ui/DatePicker';
 import { Modal } from '../../components/ui/Modal';
 import { StatusPill } from '../../components/ui/StatusPill';
-
 const BENEFIT_TYPES: MaternityBenefitType[] = [
   '26 Weeks (1st / 2nd Child)',
   '12 Weeks (3rd+ Child / Adoption)',
   '6 Weeks (Miscarriage / Medical)',
 ];
-
 const getTenureDays = (dojIso?: string): number => {
   if (!dojIso) return 0;
   const start = new Date(`${dojIso}T00:00:00`).getTime();
   if (Number.isNaN(start)) return 0;
   return Math.max(0, Math.floor((Date.now() - start) / 86_400_000));
 };
-
 export const MaternityTrackerModal: React.FC<{
   dark: boolean;
   onClose: () => void;
@@ -47,7 +51,6 @@ export const MaternityTrackerModal: React.FC<{
   } = useWorkspace();
   const { cases, updateCases } = useMaternityCases();
   const { bdr, muted, inp } = getThemeClasses(dark);
-
   // Eligible pool: Confirmed Female associates (plus any already on Maternity Leave)
   const eligibleAssociates = useMemo(
     () =>
@@ -59,7 +62,6 @@ export const MaternityTrackerModal: React.FC<{
       ),
     [associates]
   );
-
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [form, setForm] = useState<{
@@ -68,6 +70,10 @@ export const MaternityTrackerModal: React.FC<{
     startDate: string;
     expectedReturnDate: string;
     clientPassThroughBilling: boolean;
+    includeMedicalBonus: boolean;
+    preDeliveryWeeks: number;
+    backfillReqCode: string;
+    wfhExtensionApproved: boolean;
     notes: string;
   }>(() => {
     const today = getTodayIso();
@@ -77,16 +83,18 @@ export const MaternityTrackerModal: React.FC<{
       startDate: today,
       expectedReturnDate: calcMaternityReturnIso(today, 26),
       clientPassThroughBilling: false,
+      includeMedicalBonus: true,
+      preDeliveryWeeks: 8,
+      backfillReqCode: '',
+      wfhExtensionApproved: false,
       notes: '',
     };
   });
-
   const selectedAsc =
     eligibleAssociates.find((a) => a.id === form.associateId) ?? eligibleAssociates[0];
   const tenureDays = getTenureDays(selectedAsc?.continuityDoj || selectedAsc?.joiningDate);
   const meets80Days = tenureDays >= 80;
   const isEsicCovered = Boolean(selectedAsc?.esicNumber || (selectedAsc?.monthlyGross ?? 0) <= 21_000);
-
   const resetForm = (): void => {
     const today = getTodayIso();
     setEditingId(null);
@@ -96,10 +104,13 @@ export const MaternityTrackerModal: React.FC<{
       startDate: today,
       expectedReturnDate: calcMaternityReturnIso(today, 26),
       clientPassThroughBilling: false,
+      includeMedicalBonus: true,
+      preDeliveryWeeks: 8,
+      backfillReqCode: '',
+      wfhExtensionApproved: false,
       notes: '',
     });
   };
-
   const handleSave = (e: React.FormEvent): void => {
     e.preventDefault();
     if (!selectedAsc) {
@@ -107,7 +118,6 @@ export const MaternityTrackerModal: React.FC<{
       return;
     }
     const weeks = getMaternityWeeks(form.benefitType);
-
     if (editingId) {
       updateCases((prev) =>
         prev.map((c) =>
@@ -119,6 +129,11 @@ export const MaternityTrackerModal: React.FC<{
                 expectedReturnDate: form.expectedReturnDate,
                 durationWeeks: weeks,
                 clientPassThroughBilling: form.clientPassThroughBilling,
+                payerType: isEsicCovered ? 'ESIC' : 'Employer',
+                medicalBonusInr: !isEsicCovered && form.includeMedicalBonus ? STATUTORY_MATERNITY_MEDICAL_BONUS_INR : 0,
+                preDeliveryWeeks: Math.max(0, Math.min(8, Number(form.preDeliveryWeeks) || 0)),
+                backfillReqCode: form.backfillReqCode.trim().toUpperCase() || undefined,
+                wfhExtensionApproved: form.wfhExtensionApproved,
                 notes: form.notes.trim() || undefined,
               }
             : c
@@ -128,7 +143,6 @@ export const MaternityTrackerModal: React.FC<{
       resetForm();
       return;
     }
-
     const created: MaternityCase = {
       id: `mat-${Date.now()}`,
       associateId: selectedAsc.id,
@@ -142,10 +156,15 @@ export const MaternityTrackerModal: React.FC<{
       durationWeeks: weeks,
       worked80DaysVerified: meets80Days,
       clientPassThroughBilling: form.clientPassThroughBilling,
+      payerType: isEsicCovered ? 'ESIC' : 'Employer',
+      medicalBonusInr: !isEsicCovered && form.includeMedicalBonus ? STATUTORY_MATERNITY_MEDICAL_BONUS_INR : 0,
+      preDeliveryWeeks: Math.max(0, Math.min(8, Number(form.preDeliveryWeeks) || 0)),
+      backfillReqCode: form.backfillReqCode.trim().toUpperCase() || undefined,
+      nursingBreaksEnabled: true,
+      wfhExtensionApproved: form.wfhExtensionApproved,
       status: 'Active',
       notes: form.notes.trim() || undefined,
     };
-
     updateCases((prev) => [created, ...prev]);
     // Auto-set Associate status to 'Maternity Leave' & zero Billable Days if agency-absorbed
     setAssociates((prev) =>
@@ -166,7 +185,6 @@ export const MaternityTrackerModal: React.FC<{
     );
     resetForm();
   };
-
   const markCompleted = (c: MaternityCase): void => {
     updateCases((prev) =>
       prev.map((x) => (x.id === c.id ? { ...x, status: 'Completed' } : x))
@@ -177,9 +195,7 @@ export const MaternityTrackerModal: React.FC<{
     logAudit(activeUser.fullName, `Completed Maternity Leave & reactivated ${c.associateName}`);
     toast('Returned to Active Duty', `${c.associateName} restored to Active status.`);
   };
-
   const fieldLabelCls = `block text-[11px] font-bold mb-1 ${dark ? 'text-slate-300' : 'text-slate-700'}`;
-
   return (
     <Modal
       title="26-Week Maternity Benefit Tracker (Maternity Benefit Act, 1961)"
@@ -210,7 +226,6 @@ export const MaternityTrackerModal: React.FC<{
                 </button>
               )}
             </div>
-
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className={fieldLabelCls}>Female Associate *</label>
@@ -227,7 +242,6 @@ export const MaternityTrackerModal: React.FC<{
                   ))}
                 </select>
               </div>
-
               <div>
                 <label className={fieldLabelCls}>Statutory Benefit Category *</label>
                 <select
@@ -250,7 +264,6 @@ export const MaternityTrackerModal: React.FC<{
                   ))}
                 </select>
               </div>
-
               <div>
                 <label className={fieldLabelCls}>Maternity Start Date *</label>
                 <DatePicker
@@ -266,7 +279,6 @@ export const MaternityTrackerModal: React.FC<{
                   dark={dark}
                 />
               </div>
-
               <div>
                 <label className={fieldLabelCls}>Expected Return Date (Auto-Calc)</label>
                 <DatePicker
@@ -277,7 +289,6 @@ export const MaternityTrackerModal: React.FC<{
                 />
               </div>
             </div>
-
             {/* Live Statutory Eligibility Checks */}
             <div className="flex flex-wrap gap-2 text-[11px]">
               <span
@@ -300,25 +311,106 @@ export const MaternityTrackerModal: React.FC<{
                 </span>
               )}
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+            {selectedAsc && (() => {
+              const evalRes = evaluateMaternityCaseCompliance({
+                associate: selectedAsc,
+                benefitType: form.benefitType,
+                tenureDays,
+                preDeliveryWeeks: form.preDeliveryWeeks,
+                includeMedicalBonus: form.includeMedicalBonus,
+              });
+              return (
+                <div className={`rounded-xl border p-2.5 text-[11px] flex flex-wrap items-center justify-between gap-2 ${bdr}`}>
+                  <span>
+                    <strong>Benefit Payer:</strong>{' '}
+                    <span className={evalRes.payerType === 'ESIC' ? 'text-cyan-400 font-bold' : 'text-indigo-400 font-bold'}>
+                      {evalRes.payerType}
+                    </span>{' '}
+                    • Medical Bonus: <strong className="font-mono">{inr(evalRes.medicalBonusInr)}</strong>
+                    {evalRes.payerType === 'Employer' && (
+                      <> • Pre-Delivery Adv: <strong className="font-mono">{inr(evalRes.advanceInstallmentInr)}</strong></>
+                    )}
+                  </span>
+                  {evalRes.warnings.length > 0 && (
+                    <span className="text-amber-300 font-semibold">{evalRes.warnings[0]}</span>
+                  )}
+                </div>
+              );
+            })()}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-center">
               <label className={`flex items-center gap-2 rounded-xl border px-3 py-2 cursor-pointer ${bdr}`}>
                 <input
                   type="checkbox"
                   checked={form.clientPassThroughBilling}
                   onChange={(e) => setForm({ ...form, clientPassThroughBilling: e.target.checked })}
                 />
-                <span>Client Pass-Through Billing (else 0 Billable Days)</span>
+                <span>Client Pass-Through Billing</span>
               </label>
-              <input
-                placeholder="Medical / Handover Notes (Optional)"
-                value={form.notes}
-                onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                className={`w-full rounded-xl border px-3 py-2 ${inp}`}
-              />
+              <label className={`flex items-center gap-2 rounded-xl border px-3 py-2 cursor-pointer ${bdr}`}>
+                <input
+                  type="checkbox"
+                  disabled={isEsicCovered}
+                  checked={!isEsicCovered && form.includeMedicalBonus}
+                  onChange={(e) => setForm({ ...form, includeMedicalBonus: e.target.checked })}
+                />
+                <span>₹3,500 Medical Bonus (Sec. 64)</span>
+              </label>
+              <label className={`flex items-center gap-2 rounded-xl border px-3 py-2 cursor-pointer ${bdr}`}>
+                <input
+                  type="checkbox"
+                  checked={form.wfhExtensionApproved}
+                  onChange={(e) => setForm({ ...form, wfhExtensionApproved: e.target.checked })}
+                />
+                <span>Post-RTW WFH (Sec. 60(5))</span>
+              </label>
             </div>
-
-            <div className="flex justify-end">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-center">
+              <div>
+                <label className={`block text-[10px] font-bold mb-1 ${muted}`}>Pre-Delivery Weeks (Max 8w)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={8}
+                  value={form.preDeliveryWeeks}
+                  onChange={(e) => setForm({ ...form, preDeliveryWeeks: Math.max(0, Math.min(8, Number(e.target.value) || 0)) })}
+                  className={`w-full rounded-xl border px-3 py-1.5 font-mono ${inp}`}
+                />
+              </div>
+              <div>
+                <label className={`block text-[10px] font-bold mb-1 ${muted}`}>Backfill Requisition Ref (Optional)</label>
+                <input
+                  placeholder="e.g. REQ-2701-4"
+                  value={form.backfillReqCode}
+                  onChange={(e) => setForm({ ...form, backfillReqCode: e.target.value })}
+                  className={`w-full rounded-xl border px-3 py-1.5 font-mono ${inp}`}
+                />
+              </div>
+              <div>
+                <label className={`block text-[10px] font-bold mb-1 ${muted}`}>Medical / Handover Notes</label>
+                <input
+                  placeholder="Optional remarks"
+                  value={form.notes}
+                  onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                  className={`w-full rounded-xl border px-3 py-1.5 ${inp}`}
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                disabled={cases.length === 0}
+                onClick={() => {
+                  downloadFile(
+                    `Rule53_FormXXIII_Maternity_Register_${getTodayIso()}.csv`,
+                    buildRule53WomenRegisterCsv(cases),
+                    'text/csv'
+                  );
+                  toast('Rule 53 / Form XXIII Exported', `Exported ${cases.length} maternity case(s) in Central Rules 2026 format.`);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold cursor-pointer disabled:opacity-40 ${bdr} text-emerald-400`}
+              >
+                <Download className="w-3.5 h-3.5" /> Export Rule 53 / Form XXIII (.csv)
+              </button>
               <button
                 type="submit"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 font-bold text-white cursor-pointer"
@@ -329,7 +421,6 @@ export const MaternityTrackerModal: React.FC<{
             </div>
           </form>
         )}
-
         {/* Active & Completed Maternity Cases */}
         <div className={`rounded-xl border overflow-hidden ${bdr}`}>
           <table className="w-full text-left text-xs">
@@ -391,6 +482,10 @@ export const MaternityTrackerModal: React.FC<{
                               startDate: c.startDate,
                               expectedReturnDate: c.expectedReturnDate,
                               clientPassThroughBilling: c.clientPassThroughBilling,
+                              includeMedicalBonus: (c.medicalBonusInr ?? 0) > 0,
+                              preDeliveryWeeks: c.preDeliveryWeeks ?? 8,
+                              backfillReqCode: c.backfillReqCode ?? '',
+                              wfhExtensionApproved: Boolean(c.wfhExtensionApproved),
                               notes: c.notes ?? '',
                             });
                           }}

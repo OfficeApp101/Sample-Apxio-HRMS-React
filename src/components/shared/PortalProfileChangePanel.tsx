@@ -5,6 +5,11 @@ import { getPortalRoutingPolicy, type PortalEntityType } from '../../config/rbac
 import { getTodayIso } from '../../config/statutory.config';
 import { mintId } from '../../engine/idGenerator';
 import { digitsOnly, validateBankAccount, validateIfsc } from '../../engine/validators.engine';
+import {
+  BANK_COOLDOWN_HOURS,
+  getActiveBankChangeCooldown,
+  recordBankChangeCooldown,
+} from '../../services/bankChangeGuard.service';
 import { validateMobile10 } from '../../modules/coreTeam/coreTeamHelpers';
 import {
   useInternalStaff,
@@ -16,14 +21,12 @@ import {
 } from '../../services/approvals.store';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { StatusPill } from '../ui/StatusPill';
-
 export interface PortalProfileChangePanelProps {
   dark: boolean;
   entityType: PortalEntityType;
   member: Associate;
   onGoToVault?: () => void;
 }
-
 export const PortalProfileChangePanel: React.FC<PortalProfileChangePanelProps> = ({
   dark,
   entityType,
@@ -34,17 +37,15 @@ export const PortalProfileChangePanel: React.FC<PortalProfileChangePanelProps> =
   const { profileChangeRequests: coreReqs, updateBundle: updateCoreBundle } = useInternalStaff();
   const { requests: extReqs, submitRequest: submitExtRequest } = useProfileChangeRequests();
   const { card, bdr, muted, inp } = getThemeClasses(dark);
-
   const hasClient = Boolean(member.clientId && member.clientId !== 'INTERNAL');
   const routing = getPortalRoutingPolicy(entityType, hasClient);
-
+  const activeBankCooldown = getActiveBankChangeCooldown(member.id);
   const [form, setForm] = useState<{
     field: ProfileChangeField;
     newValue: string;
     newIfsc: string;
     reason: string;
   }>({ field: 'bankAccount', newValue: '', newIfsc: '', reason: '' });
-
   const myHistory =
     entityType === 'coreTeam'
       ? coreReqs
@@ -69,7 +70,6 @@ export const PortalProfileChangePanel: React.FC<PortalProfileChangePanelProps> =
             requestedOn: r.requestedOn,
             reviewedBy: r.reviewedBy,
           }));
-
   const handleSubmit = (e: React.FormEvent): void => {
     e.preventDefault();
     const val = form.newValue.trim();
@@ -96,7 +96,6 @@ export const PortalProfileChangePanel: React.FC<PortalProfileChangePanelProps> =
         return;
       }
     }
-
     const hasDuplicatePending = myHistory.some(
       (h) => h.status === 'Pending' && h.field === form.field
     );
@@ -108,7 +107,6 @@ export const PortalProfileChangePanel: React.FC<PortalProfileChangePanelProps> =
       );
       return;
     }
-
     const oldVal =
       form.field === 'fullName'
         ? member.fullName
@@ -117,7 +115,6 @@ export const PortalProfileChangePanel: React.FC<PortalProfileChangePanelProps> =
         : form.field === 'residentialAddress'
         ? member.residentialAddress || ''
         : member.bankAccountNumber || member.bankAccountLast4;
-
     const cleanNewValue =
       form.field === 'bankAccount'
         ? digitsOnly(val, 18)
@@ -126,8 +123,16 @@ export const PortalProfileChangePanel: React.FC<PortalProfileChangePanelProps> =
         : val;
     const cleanIfsc =
       form.field === 'bankAccount' ? form.newIfsc.trim().toUpperCase() || undefined : undefined;
-    const cleanReason = form.reason.trim() || 'Self-service update';
-
+    let cleanReason = form.reason.trim() || 'Self-service update';
+    if (form.field === 'bankAccount') {
+      const guard = recordBankChangeCooldown({
+        memberId: member.id,
+        accountNumber: cleanNewValue,
+        ifscCode: cleanIfsc || '',
+        memberName: member.fullName,
+      });
+      cleanReason = `${cleanReason} [Penny-Drop Pending • ${BANK_COOLDOWN_HOURS}h Cooling-Off until ${guard.unlocksAtIso.slice(0, 16).replace('T', ' ')} UTC]`;
+    }
     if (entityType === 'coreTeam') {
       const req: InternalProfileChangeRequest = {
         id: mintId('cprof'),
@@ -179,18 +184,20 @@ export const PortalProfileChangePanel: React.FC<PortalProfileChangePanelProps> =
         `Submitted ${form.field} change request → ${cleanNewValue} (Routed: ${routing.approverLabel})`
       );
     }
-
     toast('Request Submitted', `Routed to ${routing.approverLabel} for verification.`);
     setForm((p) => ({ ...p, newValue: '', newIfsc: '', reason: '' }));
   };
-
   return (
     <div className={`rounded-2xl border p-4 space-y-3 ${card}`}>
       <h3 className="text-xs font-extrabold flex items-center gap-1.5">
         <UserCheck className="w-4 h-4 text-cyan-400" />
         Profile &amp; Bank Update ({routing.approverLabel})
       </h3>
-
+      {activeBankCooldown && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+          <strong>Bank Change Security Lock ({activeBankCooldown.remainingHours}h remaining):</strong> New A/C ••••{activeBankCooldown.maskedLast4} ({activeBankCooldown.ifscCode}) is in mandatory {BANK_COOLDOWN_HOURS}-hour cooling-off &amp; Penny-Drop verification before payroll NEFT release.
+        </div>
+      )}
       <form onSubmit={handleSubmit} className="space-y-2.5 text-xs">
         <div className="grid gap-2 sm:grid-cols-2">
           <select
@@ -274,7 +281,6 @@ export const PortalProfileChangePanel: React.FC<PortalProfileChangePanelProps> =
           )}
         </div>
       </form>
-
       <div className="space-y-1.5 max-h-40 overflow-y-auto">
         {myHistory.map((r) => (
           <div key={r.id} className={`rounded-xl border p-2 flex items-center justify-between gap-2 text-xs ${bdr}`}>

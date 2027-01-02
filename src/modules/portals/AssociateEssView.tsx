@@ -53,6 +53,11 @@ import { useResignations, useIssuedAssets } from '../../services/ops.store';
 import { useTaxProofs, type TaxProofCategory, useBankUtrStamps } from '../../services/finance.store';
 import { DpdpConsentPanel } from '../../components/shared/DpdpConsentPanel';
 import { DpdpFirstLoginGate } from '../../components/shared/DpdpFirstLoginGate';
+import { PayslipExplainerCard } from '../../components/shared/PayslipExplainerCard';
+import {
+  buildMemberClaimsCsv,
+  downloadMemberFyPayslipZip,
+} from '../../engine/essBulkExport.engine';
 import { computeFyYtdTaxSummary, computeNewRegimeAnnualTax, computeOldRegimeAnnualTax, defaultTaxDeclaration, type TaxDeclaration } from '../../engine/tax.engine';
 import { AUX_UPDATED_EVENT, isClientCycleLocked, readTaxDeclarations } from '../../services/auxiliaryStore';
 import { isAssociatePayslipPublished, usePayslipPublishStore } from '../../services/payslipPublish.store';
@@ -97,8 +102,6 @@ import { countRefusedLeaveDaysForAssociate } from '../../services/attendance.sto
 import { NumberInput } from '../../components/ui/NumberInput';
 import { UnifiedPortalWorkspace } from '../../components/shared/UnifiedPortalWorkspace';
 import { readMasterRules } from '../../services/masterRules.store';
-
-
 type EssTab =
   | 'payslips'
   | 'tax'
@@ -113,7 +116,6 @@ type EssTab =
   | 'bank_assets'
   | 'helpdesk'
   | 'exit';
-
 export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const {
     activeCycle,
@@ -165,11 +167,9 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const { getTaxRegimeLock, lockTaxRegime } = useTaxRegimeLocks();
   const [regimeChoice, setRegimeChoice] = useState<'New' | 'Old'>('New');
   const [regimeAck, setRegimeAck] = useState(false);
-
   const [selectedAscId, setSelectedAscId] = useState<string>(associates[0]?.id ?? '');
   const [tab, setTab] = useState<EssTab>('payslips');
   const [vaultDocs, setVaultDocs] = useState<VaultDocumentMeta[]>([]);
-
   const [idCardOpen, setIdCardOpen] = useState(false);
   const [jkFlagModal, setJkFlagModal] = useState<{
     docKey: typeof JOINING_KIT_META[number]['key'];
@@ -197,19 +197,16 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     handoverSummary: '',
   });
   const [revokeModal, setRevokeModal] = useState<{ reqId: string; reason: string } | null>(null);
-
   const [auxRev, setAuxRev] = useState(0);
   const [payslipCycle, setPayslipCycle] = useState<string>(activeCycle);
   const [editingClaimId, setEditingClaimId] = useState<string | null>(null);
   const [receiptMetaMap, setReceiptMetaMap] = useState<Record<string, ClaimReceiptMeta>>({});
   const [pendingReceiptFile, setPendingReceiptFile] = useState<File | null>(null);
-
   useEffect(() => {
     const onAux = (): void => setAuxRev((v) => v + 1);
     window.addEventListener(AUX_UPDATED_EVENT, onAux);
     return () => window.removeEventListener(AUX_UPDATED_EVENT, onAux);
   }, []);
-
   // KYC Self-Service Draft
   const [kycDraft, setKycDraft] = useState({
     panNumber: '',
@@ -219,7 +216,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     dob: '',
     residentialAddress: '',
   });
-
   // Self-Service Claim Form
   const [claimForm, setClaimForm] = useState({
     category: 'Field Conveyance' as ReimbursementClaim['category'],
@@ -230,17 +226,13 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     receiptRef: '',
     notes: '',
   });
-
   // Self-Service Support Ticket Form (Channel 2)
   const [faqQuery, setFaqQuery] = useState('');
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(null);
-
-
   const activeAsc: Associate | null = useMemo(
     () => associates.find((a) => a.id === selectedAscId) ?? associates[0] ?? null,
     [associates, selectedAscId]
   );
-
   // Sync KYC draft & IndexedDB Vault documents whenever selected associate changes
   useEffect(() => {
     if (!activeAsc) return;
@@ -261,7 +253,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     window.addEventListener(AUX_UPDATED_EVENT, syncEssVault);
     return () => window.removeEventListener(AUX_UPDATED_EVENT, syncEssVault);
   }, [activeAsc, activeCycle]);
-
   useEffect(() => {
     if (
       activeAsc?.status === 'Pre-Joining' &&
@@ -282,7 +273,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
       setTab('payslips');
     }
   }, [activeAsc?.status, tab]);
-
   // Live FY YTD Row (called unconditionally before early return to obey Rules of Hooks)
   const ytdRow = useMemo(() => {
     void auxRev;
@@ -297,7 +287,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     });
     return rows[0] ?? null;
   }, [activeAsc, activeCycle, cycleOverrides, fnfLwdMap, minWagesConfig.table, auxRev]);
-
   // 0-Associate Empty State
   if (!activeAsc) {
     return (
@@ -313,7 +302,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
       </div>
     );
   }
-
   const isPreJoining = activeAsc.status === 'Pre-Joining';
   const isExited = activeAsc.status === 'Exited';
   const mappedClient = clients.find((c) => c.id === activeAsc.clientId) ?? clients[0];
@@ -351,7 +339,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
         f.linkedEntityRef === activeAsc.applicationRef ||
         f.linkedEntityRef === activeAsc.id)
   );
-
   // Live Leave Balance
   const leavePol = mappedClient?.leavePolicy ?? {
     mode: 'State S&E Act',
@@ -374,14 +361,12 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const clBal = essLeaveSnap.clBal;
   const slBal = essLeaveSnap.slBal;
   const elBal = essLeaveSnap.elBal;
-
   const handleSaveKyc = (e: React.FormEvent): void => {
     e.preventDefault();
     const panClean = kycDraft.panNumber.trim().toUpperCase();
     const uanClean = digitsOnly(kycDraft.uanNumber, 12);
     const bankClean = digitsOnly(kycDraft.bankAccountNumber, 18);
     const ifscClean = kycDraft.ifscCode.trim().toUpperCase();
-
     if (panClean && !validatePan(panClean, 'individual').valid) {
       toast('Invalid PAN', 'PAN must be 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F).', 'warning');
       return;
@@ -398,7 +383,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
       toast('Invalid IFSC', 'IFSC must be 11 alphanumeric chars (e.g. HDFC0000240).', 'warning');
       return;
     }
-
     setAssociates((prev) =>
       prev.map((a) =>
         a.id === activeAsc.id
@@ -418,10 +402,8 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
     logEssAction(`Updated KYC & Bank Profile (PAN: ${panClean || 'unchanged'}, UAN: ${uanClean || 'unchanged'}, IFSC: ${ifscClean || 'unchanged'})`);
     toast('KYC & Bank Profile Saved', 'Synced directly to HR Ops & Pre-Payroll Gate.');
   };
-
   const fieldLabelCls = `block text-[11px] font-bold mb-1 ${dark ? 'text-slate-300' : 'text-slate-700'}`;
   const insSummary = mappedClient ? getInsuranceSummary(mappedClient.insurance) : { total: 0, tags: [] };
-
   return (
     <div className="space-y-6">
       {/* MOBILE-FIRST ASSOCIATE PROFILE HEADER */}
@@ -459,7 +441,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
             />
           </div>
         </div>
-
         <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto min-w-0">
           {!isPreJoining && !isExited && (
             <button
@@ -491,7 +472,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           )}
         </div>
       </div>
-
       {/* KPI STRIP (100% MARGIN-HIDDEN — ASSOCIATE PERSONAL VIEW ONLY) */}
       {isPreJoining ? (() => {
         const offerRec = getIssuedRecordsForAssociate(activeAsc.id).find((wf) => wf.letterKey === 'offer');
@@ -559,7 +539,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           />
         </div>
       )}
-
       {isExited && (
         <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
           <span>
@@ -567,7 +546,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </span>
         </div>
       )}
-
       {/* STANDARDIZED 6-PILLAR SELF-SERVICE TAB BAR (MATCHES CORE TEAM & ADVISOR PORTALS) */}
       {(() => {
         const vaultCount = vaultDocs.filter((d) => hasVaultFile(d)).length;
@@ -580,7 +558,7 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
               ] as const)
             : ([
                 ['payslips', 'Payslips', IndianRupee],
-                ['tax', 'Tax & Form 16', FileText],
+                ['tax', 'Tax & Form 130 (ex-16)', FileText],
                 ['benefits', 'Letters & Relieving', FileCheck],
                 ['documents', `Document Vault (${vaultCount})`, Upload],
                 ['exit', 'F&F Statement', LogOut],
@@ -603,41 +581,39 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
             </div>
           );
         }
-
         const activePillar =
-          tab === 'payslips' || tab === 'tax' || tab === 'advances'
-            ? 'pay_tax'
-            : tab === 'attendance' || tab === 'leaves' || tab === 'claims'
-            ? 'time_claims'
+          tab === 'payslips' || tab === 'advances'
+            ? 'pay_loans'
+            : tab === 'tax'
+            ? 'tax_declarations'
+            : tab === 'attendance' || tab === 'leaves'
+            ? 'time_leaves'
+            : tab === 'claims'
+            ? 'claims_reimb'
             : tab === 'benefits' || tab === 'documents' || tab === 'gmc' || tab === 'onboarding'
             ? 'docs_letters'
-            : tab === 'helpdesk'
-            ? 'helpdesk'
-            : tab === 'exit'
-            ? 'exit'
-            : 'profile_assets';
-
+            : tab === 'helpdesk' || tab === 'exit'
+            ? 'help_exit'
+            : 'profile_privacy';
         const pillarTabs = [
-          { key: 'pay_tax', label: '1. Pay & Tax', Icon: IndianRupee, defaultTab: 'payslips' as EssTab },
-          { key: 'time_claims', label: `2. Attendance / Leave & Reimbursements (${ascClaims.length})`, Icon: Calendar, defaultTab: 'attendance' as EssTab },
-          { key: 'docs_letters', label: `3. Letters & Vault (${vaultCount})`, Icon: HeartPulse, defaultTab: 'benefits' as EssTab },
-          { key: 'helpdesk', label: `4. Helpdesk (${ascTickets.length})`, Icon: MessageSquare, defaultTab: 'helpdesk' as EssTab },
-          { key: 'exit', label: '5. Exit', Icon: LogOut, defaultTab: 'exit' as EssTab },
-          { key: 'profile_assets', label: '6. Profile & Asset', Icon: Landmark, defaultTab: 'bank_assets' as EssTab },
+          { key: 'pay_loans', label: '1. Pay & Loans', Icon: IndianRupee, defaultTab: 'payslips' as EssTab },
+          { key: 'tax_declarations', label: '2. Tax & Form 130', Icon: Calculator, defaultTab: 'tax' as EssTab },
+          { key: 'time_leaves', label: '3. Time & Leaves', Icon: Calendar, defaultTab: 'attendance' as EssTab },
+          { key: 'claims_reimb', label: `4. Claims & Reimb. (${ascClaims.length})`, Icon: Wallet, defaultTab: 'claims' as EssTab },
+          { key: 'docs_letters', label: `5. Docs & Letters (${vaultCount})`, Icon: HeartPulse, defaultTab: 'benefits' as EssTab },
+          { key: 'profile_privacy', label: '6. Profile & Privacy', Icon: Landmark, defaultTab: 'bank_assets' as EssTab },
+          { key: 'help_exit', label: `7. Help & Exit (${ascTickets.length})`, Icon: MessageSquare, defaultTab: 'helpdesk' as EssTab },
         ];
-
         const subPills: Array<{ key: EssTab; label: string }> =
-          activePillar === 'pay_tax'
+          activePillar === 'pay_loans'
             ? [
-                { key: 'payslips', label: 'Payslips' },
-                { key: 'tax', label: 'Tax & Form 16 (YTD + 80C/80D/HRA Proofs)' },
-                { key: 'advances', label: `Advances & EMIs (${ascAdvances.length})` },
+                { key: 'payslips', label: 'Payslips & Explainer' },
+                { key: 'advances', label: `Salary Advances & EMIs (${ascAdvances.length})` },
               ]
-            : activePillar === 'time_claims'
+            : activePillar === 'time_leaves'
             ? [
-                { key: 'attendance', label: 'Daily Attendance' },
-                { key: 'leaves', label: 'Leaves & Holidays' },
-                { key: 'claims', label: `Expense Claims (${ascClaims.length})` },
+                { key: 'attendance', label: 'Daily Attendance & Regularization' },
+                { key: 'leaves', label: 'Leaves & Holiday Calendar' },
               ]
             : activePillar === 'docs_letters'
             ? [
@@ -645,8 +621,12 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 { key: 'documents', label: `Document Vault (${vaultCount})` },
                 { key: 'gmc', label: 'GMC Insurance E-Card' },
               ]
+            : activePillar === 'help_exit'
+            ? [
+                { key: 'helpdesk', label: `Helpdesk & POSH (${ascTickets.length})` },
+                { key: 'exit', label: 'Resignation, NOC & 2-Day F&F' },
+              ]
             : [];
-
         return (
           <div className="space-y-2">
             <div className={`flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar items-center gap-1.5 rounded-2xl border p-1.5 ${dark ? 'bg-slate-900/70 border-slate-800' : 'bg-white border-slate-200'}`}>
@@ -684,7 +664,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         );
       })()}
-
       <DpdpFirstLoginGate
         dark={dark}
         subjectId={activeAsc.id}
@@ -779,10 +758,61 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   >
                     <Download className="w-3.5 h-3.5" /> Download
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const fy = getFinancialYearLabel(effectiveSlipCycle);
+                      const published = payslipChoices
+                        .filter((cyc) =>
+                          isAssociatePayslipPublished({
+                            cycle: cyc,
+                            clientId: activeAsc.clientId,
+                            isGlobalCycleLocked: cyc === activeCycle && isCycleLocked,
+                            isClientLocked: isClientCycleLocked(cyc, activeAsc.clientId),
+                            state: payslipPublishState,
+                          })
+                        )
+                        .map((cyc) => {
+                          const rAsc = resolveCycleAssociate(activeAsc, cyc, cycleOverrides);
+                          const pRow = computePayroll(rAsc, cyc, fnfLwdMap.get(activeAsc.id), minWagesConfig.table);
+                          return {
+                            cycle: cyc,
+                            payroll: pRow,
+                            payslipText: buildPayslipText(rAsc, pRow, cyc, leavesMap, clients, activeOffice),
+                          };
+                        });
+                      const res = downloadMemberFyPayslipZip({
+                        member: activeAsc,
+                        fyLabel: fy,
+                        agency: activeOffice,
+                        publishedSlips: published,
+                      });
+                      logEssAction(`Downloaded FY Payslip Bundle (${res.filename})`);
+                      toast('FY Payslip Pack Downloaded', `${res.count} published payslip(s) bundled in ${res.filename}.`);
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer ${bdr} hover:border-emerald-500 text-emerald-400`}
+                  >
+                    <Download className="w-3.5 h-3.5" /> FY Pack (.zip)
+                  </button>
+                  {ascClaims.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        downloadFile(
+                          `Apxio_My_Claims_${activeAsc.empCode || activeAsc.id}_${getTodayIso()}.csv`,
+                          buildMemberClaimsCsv(ascClaims),
+                          'text/csv'
+                        );
+                        toast('Claims Exported', `Exported ${ascClaims.length} claim(s) to CSV.`);
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer ${bdr} hover:border-cyan-500 text-cyan-400`}
+                    >
+                      <Download className="w-3.5 h-3.5" /> Claims (.csv)
+                    </button>
+                  )}
                 </div>
                 )}
               </div>
-
               {!isSlipPublished ? (
                 <div className={`rounded-xl border border-dashed p-8 text-center space-y-2 ${bdr}`}>
                   <Lock className="w-7 h-7 text-amber-400 mx-auto" />
@@ -809,7 +839,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     <span>Total Gross</span><span className="text-emerald-400">{inr(pr.earnedGross)}</span>
                   </div>
                 </div>
-
                 <div className={`rounded-xl border p-3.5 space-y-1.5 ${bdr}`}>
                   <div className="font-sans font-extrabold text-rose-400 mb-1">Deductions</div>
                   <div className="flex justify-between"><span>Employee EPF (12%)</span><span>{inr(pr.epfEmployee)}</span></div>
@@ -824,7 +853,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </div>
                 </div>
               </div>
-
               <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-bold">Net In-Hand Take-Home ({effectiveSlipCycle})</div>
@@ -846,15 +874,14 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </div>
                 <span className="font-mono text-lg font-extrabold text-emerald-400">{inr(pr.netTakeHome)}</span>
               </div>
+              <PayslipExplainerCard dark={dark} current={pr} />
                 </>
               )}
             </div>
-
           </div>
           );
         })()
       )}
-
       {/* TAB 1B: TAX & FORM 16 (FY YTD + 80C/80D/HRA PROOF VAULT) */}
       {!isPreJoining && tab === 'tax' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
@@ -904,7 +931,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 Tax Regime: <strong>{ytdRow?.declaration.regime === 'Old' ? 'Old Tax Regime' : 'New Regime (u/s 115BAC)'}</strong>. Upload 80C / 80D / HRA proofs on the right for HR Maker-Checker verification.
               </p>
             </div>
-
             {/* ESS Tax Investment Proof Upload Vault (80C / 80D / HRA + Landlord PAN) */}
             <div className={`lg:col-span-2 rounded-2xl border p-5 space-y-3.5 text-xs ${card}`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -917,7 +943,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </div>
                 </div>
               </div>
-
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -1041,7 +1066,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </div>
                 )}
               </form>
-
               {taxProofs.filter((p) => p.associateId === activeAsc.id).length > 0 && (
                 <div className="space-y-1.5 pt-2 border-t border-inherit">
                   {taxProofs
@@ -1099,7 +1123,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </div>
               )}
             </div>
-
             {/* Full-Width Tax Regime Declaration & Annual Estimator (1:1 Core Team ESS Parity) */}
             {(() => {
               const fyLbl = ytdRow?.fyLabel ?? getFinancialYearLabel(activeCycle);
@@ -1109,7 +1132,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
               const projectedAnnual = (ytdRow?.projectedAnnualGross ?? (activeAsc.monthlyGross * 12));
               const newRegimeTax = computeNewRegimeAnnualTax(projectedAnnual);
               const oldRegimeTax = computeOldRegimeAnnualTax(projectedAnnual, (ytdRow?.ytdPt ?? 0) * 2, ascDecl);
-
               const updateAscDecl = (patch: Partial<TaxDeclaration>) => {
                 const safePatch: Partial<TaxDeclaration> =
                   regimeLock && patch.regime && patch.regime !== regimeLock.regime
@@ -1117,7 +1139,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     : patch;
                 saveAssociateTaxDeclaration(activeAsc.id, safePatch);
               };
-
               return (
                 <div className={`lg:col-span-3 rounded-2xl border p-4 space-y-3 ${card}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1137,7 +1158,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                         : 'Not Locked Yet — Declare & Lock Below'}
                     </span>
                   </div>
-
                   {!regimeLock ? (
                     <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 space-y-2 text-xs">
                       <div className="font-bold text-amber-300">
@@ -1200,7 +1220,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                       <strong>Locked on {regimeLock.lockedAtIso} UTC</strong> (Ref: <span className="font-mono">{regimeLock.declarationRef}</span>) — Your Tax Regime cannot be changed from ESS. Contact HR / Super Admin for exceptional corrections.
                     </div>
                   )}
-
                   <div className="grid gap-3 sm:grid-cols-4 text-xs">
                     <div>
                       <label className={`block text-[10px] font-bold mb-1 ${muted}`}>
@@ -1253,7 +1272,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                       />
                     </div>
                   </div>
-
                   <div className="grid gap-3 sm:grid-cols-2 text-xs">
                     <div className={`rounded-xl border p-3 ${bdr}`}>
                       <div className={`text-[10px] font-bold ${muted}`}>Estimated Annual Tax — New Regime</div>
@@ -1269,7 +1287,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
             })()}
           </div>
       )}
-
       {/* TAB 1C: SALARY ADVANCES & EMIS (UNDER 1. PAY & TAX) */}
       {!isPreJoining && tab === 'advances' && (
         <div className={`rounded-2xl border p-5 space-y-3 ${card}`}>
@@ -1299,7 +1316,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           )}
         </div>
       )}
-
       {/* ====================================================================
           TAB 2: PRE-JOINING KYC & 5-FORM JOINING KIT SELF-SERVICE
          ==================================================================== */}
@@ -1377,10 +1393,8 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
               Save KYC &amp; Bank Details
             </button>
           </form>
-
         </div>
       )}
-
       {/* ====================================================================
           TAB 3: SHARED DOCUMENT VAULT (EXACT PARITY WITH CORE TEAM & ADVISOR)
          ==================================================================== */}
@@ -1399,7 +1413,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           }
         />
       )}
-
       {/* ====================================================================
           TAB 4: LEAVES & ATTENDANCE SELF-SERVICE
          ==================================================================== */}
@@ -1415,7 +1428,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           />
         </div>
       )}
-
       {!isPreJoining && !isExited && tab === 'leaves' && (
         <div className="space-y-5">
           {!isPreJoining && (() => {
@@ -1628,7 +1640,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 <input
                   required
                   placeholder="e.g. Site Safety Boots / Printing"
-
                   value={claimForm.customCategory}
                   onChange={(e) => setClaimForm({ ...claimForm, customCategory: e.target.value })}
                   className={`w-full rounded-xl border px-3 py-2 ${inp}`}
@@ -1689,7 +1700,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
               )}
             </div>
             <div>
-
               <label className={fieldLabelCls}>Notes / Business Purpose</label>
               <textarea
                 rows={2}
@@ -1706,7 +1716,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
               {editingClaimId ? `Update Claim (${inr(claimForm.amount + claimForm.gstAmount)})` : `Submit Claim (${inr(claimForm.amount + claimForm.gstAmount)})`}
             </button>
           </form>
-
           <div className={`lg:col-span-2 rounded-2xl border overflow-hidden ${card}`}>
             <table className="w-full text-left text-xs">
               <thead className={`border-b ${bdr} ${muted}`}>
@@ -1825,7 +1834,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         </div>
       )}
-
       {/* GMC INSURANCE E-CARD (UNDER 3. LETTERS & VAULT) */}
       {!isPreJoining && tab === 'gmc' && (
         <div className="max-w-xl rounded-2xl border border-fuchsia-500/40 bg-gradient-to-br from-fuchsia-600/20 to-indigo-600/20 p-5 space-y-3">
@@ -1851,7 +1859,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           )}
         </div>
       )}
-
       {/* ====================================================================
           TAB 6: HR LETTERS VAULT (UNDER 3. LETTERS & VAULT)
          ==================================================================== */}
@@ -1897,7 +1904,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 issuedList.forEach((r) => {
                   countByKey.set(r.letterKey, (countByKey.get(r.letterKey) ?? 0) + 1);
                 });
-
                 if (issuedList.length === 0) {
                   return (
                     <div className={`text-[11px] rounded-xl border border-dashed px-3.5 py-4 text-center ${bdr} ${muted}`}>
@@ -1907,7 +1913,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     </div>
                   );
                 }
-
                 return issuedList.map((wf) => {
                   const isCustom = isCustomLetterKey(wf.letterKey);
                   const lt = !isCustom ? LETTER_META.find((m) => m.key === wf.letterKey) : undefined;
@@ -1924,7 +1929,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   const letterSig = getSignature(activeAsc.id, 'letter', cwKey);
                   const needsAction = wf.status === 'Issued' || wf.status === 'Updated - Action Required';
                   const displayTitle = repeatable && totalForType > 1 ? `${baseTitle} — #${occNo}` : baseTitle;
-
                   return (
                     <div key={wf.id} className={`rounded-xl border p-3 space-y-2 ${bdr}`}>
                       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1950,7 +1954,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                           </div>
                           {letterSig && (
                             <div className="font-mono text-[9px] text-emerald-400 mt-0.5 truncate">
-
                               ✓ e-Signed {letterSig.signedAtIso.slice(0, 16).replace('T', ' ')} UTC • {letterSig.auditHash}
                             </div>
                           )}
@@ -1997,7 +2000,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                           <Printer className="w-3 h-3" /> {wf.status === 'Accepted' ? 'Accepted Copy PDF' : 'Official PDF'}
                         </button>
                       </div>
-
                       {needsAction && (
                         <div className="flex flex-wrap gap-1.5 pt-1 border-t border-inherit">
                           <button
@@ -2051,7 +2053,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                           </button>
                           <button
                             type="button"
-
                             onClick={() =>
                               setLetterRespModal({
                                 recordId: wf.id,
@@ -2220,7 +2221,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           })()}
         </div>
       )}
-
       {/* ====================================================================
           PILLAR 4: HELPDESK (FAQS + SHARED SUPPORT TICKETS)
          ==================================================================== */}
@@ -2288,7 +2288,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </div>
               );
             })()}
-
           </div>
           <UnifiedPortalWorkspace
             dark={dark}
@@ -2300,7 +2299,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           />
         </div>
       )}
-
       {/* ====================================================================
           PILLAR 6: SEPARATION & EXIT (RESIGNATION & TWO-TRACK F&F)
          ==================================================================== */}
@@ -2386,7 +2384,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 ['5. Finance Advances', ascFnf.financeCleared ?? true],
                 ['6. HR / Notice', ascFnf.hrCleared ?? true],
               ] as const;
-
               return (
                 <div className="space-y-3 text-xs">
                   <div className={`rounded-xl border p-3.5 space-y-1.5 font-mono ${bdr}`}>
@@ -2403,7 +2400,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                       <span>{inr(calc.net)}</span>
                     </div>
                   </div>
-
                   <div className="grid grid-cols-2 gap-2">
                     {nocSteps.map(([lbl, done]) => (
                       <div
@@ -2417,7 +2413,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
                       </div>
                     ))}
                   </div>
-
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
@@ -2454,10 +2449,8 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
               );
             })()}
           </div>
-
         </div>
       )}
-
       {/* ====================================================================
           PILLAR 4: BANK, ASSETS & PRIVACY (BANK CHANGE W/ VAULT REDIRECT + ASSETS + DPDP)
          ==================================================================== */}
@@ -2493,7 +2486,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
               })()}
             </div>
           </div>
-
           {/* DPDP Act 2023 Self-Service Privacy & Consent Controls (Unified) */}
           <DpdpConsentPanel
             dark={dark}
@@ -2503,7 +2495,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           />
         </div>
       )}
-
       {letterRespModal && (
         <Modal
           title={`${letterRespModal.decision} — ${letterRespModal.letterTitle}`}
@@ -2565,7 +2556,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </form>
         </Modal>
       )}
-
       {resignFormOpen && (
         <Modal
           title={`Submit Resignation — ${activeAsc.fullName}`}
@@ -2661,7 +2651,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </form>
         </Modal>
       )}
-
       {revokeModal && (
         <Modal
           title="Revoke / Withdraw Resignation"
@@ -2728,7 +2717,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </form>
         </Modal>
       )}
-
       {jkFlagModal && (
         <Modal
           title={`Flag Error on ${jkFlagModal.docTitle}`}
@@ -2788,7 +2776,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </form>
         </Modal>
       )}
-
       {idCardOpen && (
         <DigitalIdCardModal
           associate={activeAsc}
@@ -2797,7 +2784,6 @@ export const AssociateEssView: React.FC<{ dark: boolean }> = ({ dark }) => {
           onClose={() => setIdCardOpen(false)}
         />
       )}
-
       <MobileBottomNav
         dark={dark}
         ariaLabel="Associate ESS Navigation"

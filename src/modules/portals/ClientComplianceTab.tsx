@@ -3,6 +3,7 @@ import {
   Download,
   FileSpreadsheet,
   FolderArchive,
+  Search,
   ShieldCheck,
 } from 'lucide-react';
 import type {
@@ -23,6 +24,7 @@ import {
 import { downloadFile } from '../../engine/formatters';
 import { buildPrincipalEmployerAuditPack } from '../../engine/exporters.engine';
 import type { ClraSiteMonitorRow } from '../../engine/compliance.engine';
+import { computeClientComplianceHealthScore } from '../../engine/clientComplianceScore.engine';
 import { downloadComplianceAuditPackZip } from '../../engine/complianceAuditPackZip.engine';
 import {
   buildComplianceRegisterCsv,
@@ -30,7 +32,6 @@ import {
   type ZipEntryInput,
 } from '../../engine/misDataExport.engine';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
-
 export interface ClientComplianceTabProps {
   dark: boolean;
   activeClient: ClientAccount;
@@ -44,7 +45,6 @@ export interface ClientComplianceTabProps {
   cycleStatusMap: Record<PayrollCycle, PayrollCycleStatus>;
   logClientAction: (action: string) => void;
 }
-
 const isFilingForCycle = (act: string, dueDate: string, cycle: string): boolean => {
   if (act.toLowerCase().includes(cycle.toLowerCase())) return true;
   const { monthIndex, year } = parseCycle(cycle);
@@ -53,7 +53,6 @@ const isFilingForCycle = (act: string, dueDate: string, cycle: string): boolean 
   const expectedDuePrefix = `${dueYear}-${String(dueMonth).padStart(2, '0')}`;
   return Boolean(dueDate && dueDate.startsWith(expectedDuePrefix));
 };
-
 export const ClientComplianceTab: React.FC<ClientComplianceTabProps> = ({
   dark,
   activeClient,
@@ -69,31 +68,28 @@ export const ClientComplianceTab: React.FC<ClientComplianceTabProps> = ({
 }) => {
   const { activeCycle, getClientBillingOffice, logAudit, toast } = useWorkspace();
   const { card, bdr, muted, inp } = getThemeClasses(dark);
-
   const [selectedFy, setSelectedFy] = useState<string>(() => getFinancialYearLabel(activeCycle));
   useEffect(() => {
     setSelectedFy(getFinancialYearLabel(activeCycle));
   }, [activeCycle]);
   const [showFyChallans, setShowFyChallans] = useState(false);
-
+  const [challanSearch, setChallanSearch] = useState('');
+  const [challanStatusFilter, setChallanStatusFilter] = useState<'ALL' | 'Filed' | 'Due Soon' | 'Pending'>('ALL');
   const fyChoices = useMemo(() => {
     const set = new Set<string>([getFinancialYearLabel(activeCycle)]);
     getSurroundingCycles(activeCycle, 24, 12).forEach((c) => set.add(getFinancialYearLabel(c)));
     Object.keys(cycleStatusMap).forEach((c) => set.add(getFinancialYearLabel(c)));
     return Array.from(set).sort().reverse();
   }, [activeCycle, cycleStatusMap]);
-
   const monthFiledCompliance = compliance.filter(
     (c) => c.status === 'Filed' && isFilingForCycle(c.act, c.dueDate, activeCycle)
   );
-
   const fyCyclesInSelectedFy = useMemo(() => {
     const m = /^FY\s+(\d{4})-(\d{2})$/i.exec(selectedFy.trim());
     const startYear = m ? Number(m[1]) : parseCycle(activeCycle).year;
     const months = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'];
     return months.map((mon, idx) => `${mon} ${idx < 9 ? startYear : startYear + 1}`);
   }, [selectedFy, activeCycle]);
-
   const fyFiledCompliance = useMemo(
     () =>
       compliance.filter(
@@ -103,14 +99,62 @@ export const ClientComplianceTab: React.FC<ClientComplianceTabProps> = ({
       ),
     [compliance, fyCyclesInSelectedFy]
   );
-
   const fyLockedCycles = useMemo(
     () => fyCyclesInSelectedFy.filter((cyc) => cycleStatusMap[cyc] === 'Locked'),
     [fyCyclesInSelectedFy, cycleStatusMap]
   );
-
+  const cycleScopedFilings = useMemo(
+    () => compliance.filter((c) => isFilingForCycle(c.act, c.dueDate, activeCycle)),
+    [compliance, activeCycle]
+  );
+  const healthScore = useMemo(
+    () =>
+      computeClientComplianceHealthScore({
+        isCycleLocked,
+        cycleFilings: cycleScopedFilings,
+        resolvedAssociates,
+        clraSites: cliClraSites,
+      }),
+    [isCycleLocked, cycleScopedFilings, resolvedAssociates, cliClraSites]
+  );
   return (
         <div className="space-y-4">
+          {/* Principal-Employer Compliance Health Score Banner */}
+          <div className={`rounded-2xl border p-4 space-y-3 ${card}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-emerald-400">
+                <ShieldCheck className="w-4 h-4" />
+                <span>Principal-Employer Compliance Health Score ({activeCycle})</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-base font-black text-indigo-400">
+                  {healthScore.score} / 100
+                </span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                    healthScore.grade === 'Audit Ready'
+                      ? 'bg-emerald-500/15 text-emerald-400'
+                      : healthScore.grade === 'Attention Needed'
+                      ? 'bg-amber-500/15 text-amber-300'
+                      : 'bg-rose-500/15 text-rose-400'
+                  }`}
+                >
+                  {healthScore.grade}
+                </span>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+              {healthScore.buckets.map((b) => (
+                <div key={b.label} className={`rounded-xl border p-2.5 ${bdr}`}>
+                  <div className={`text-[10px] font-semibold ${muted}`}>{b.label}</div>
+                  <div className="font-mono font-extrabold mt-0.5">
+                    {b.earned}/{b.max} pts
+                  </div>
+                  <div className={`text-[10px] ${muted}`}>{b.detail}</div>
+                </div>
+              ))}
+            </div>
+          </div>
           <div className={`rounded-2xl border p-5 flex flex-wrap items-center justify-between gap-4 ${card}`}>
             <div>
               <div className="text-sm font-extrabold text-indigo-400 flex items-center gap-2">
@@ -191,14 +235,55 @@ export const ClientComplianceTab: React.FC<ClientComplianceTabProps> = ({
                 Toggle the payroll period at the top to view another month&apos;s documents.
               </span>
             </div>
-
-            {monthFiledCompliance.length === 0 ? (
+            {(() => {
+              const q = challanSearch.trim().toLowerCase();
+              const visibleChallans = monthFiledCompliance.filter((c) => {
+                if (challanStatusFilter !== 'ALL' && c.status !== challanStatusFilter) return false;
+                if (!q) return true;
+                return `${c.act} ${c.challanRef} ${c.jurisdiction} ${c.dueDate}`.toLowerCase().includes(q);
+              });
+              return (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <div className="relative flex-1 min-w-[180px]">
+                      <Search className={`w-3.5 h-3.5 absolute left-2.5 top-2 ${muted}`} />
+                      <input
+                        value={challanSearch}
+                        onChange={(e) => setChallanSearch(e.target.value)}
+                        placeholder="Search act, TRRN / challan ref, jurisdiction..."
+                        className={`w-full rounded-xl border pl-8 pr-3 py-1.5 text-xs outline-none ${inp}`}
+                      />
+                    </div>
+                    <select
+                      value={challanStatusFilter}
+                      onChange={(e) => setChallanStatusFilter(e.target.value as 'ALL' | 'Filed' | 'Due Soon' | 'Pending')}
+                      className={`rounded-xl border px-2.5 py-1.5 text-xs ${inp}`}
+                    >
+                      <option value="ALL">All Statuses</option>
+                      <option value="Filed">Filed</option>
+                      <option value="Due Soon">Due Soon</option>
+                      <option value="Pending">Pending</option>
+                    </select>
+                    <button
+                      type="button"
+                      disabled={visibleChallans.length === 0}
+                      onClick={() => {
+                        const csv = buildComplianceRegisterCsv(visibleChallans, `${activeClient.clientCode ?? activeClient.id}_${activeCycle}`);
+                        downloadFile(csv.filename, csv.content, 'text/csv');
+                        toast('Challans Exported', `Exported ${visibleChallans.length} filtered challan(s).`);
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold cursor-pointer disabled:opacity-40 ${bdr}`}
+                    >
+                      <Download className="w-3.5 h-3.5 text-emerald-400" /> Export (.csv)
+                    </button>
+                  </div>
+            {visibleChallans.length === 0 ? (
               <div className={`rounded-xl border border-dashed p-5 text-center text-xs ${bdr} ${muted}`}>
                 No filed statutory challans published for <strong>{activeCycle}</strong> yet.
               </div>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                {monthFiledCompliance.map((c) => (
+                {visibleChallans.map((c) => (
                   <div key={c.id} className={`rounded-xl border p-3.5 flex items-center justify-between gap-2 text-xs ${bdr}`}>
                     <div className="min-w-0">
                       <div className="font-bold truncate">{c.act}</div>
@@ -235,7 +320,9 @@ export const ClientComplianceTab: React.FC<ClientComplianceTabProps> = ({
                 ))}
               </div>
             )}
-
+                </div>
+              );
+            })()}
             {cliClraSites.length > 0 && (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 border-t border-inherit">
                 {cliClraSites.map((s) => (
@@ -247,7 +334,6 @@ export const ClientComplianceTab: React.FC<ClientComplianceTabProps> = ({
               </div>
             )}
           </div>
-
           {/* Separate Financial Year (FY) Compliance Archive Provision */}
           <div className={`rounded-2xl border p-5 space-y-4 ${card}`}>
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -344,7 +430,6 @@ export const ClientComplianceTab: React.FC<ClientComplianceTabProps> = ({
                 </button>
               </div>
             </div>
-
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className={muted}>
                 <strong>{selectedFy}</strong>: <strong className="text-emerald-400">{fyLockedCycles.length}</strong> locked month(s) •{' '}
@@ -360,7 +445,6 @@ export const ClientComplianceTab: React.FC<ClientComplianceTabProps> = ({
                 </button>
               )}
             </div>
-
             {showFyChallans && fyFiledCompliance.length > 0 && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-2 border-t border-inherit">
                 {fyFiledCompliance.map((c) => (

@@ -1,10 +1,8 @@
 import type { LwwPolicyConfig } from '../engine/lwwTypes';
-
 // ============================================================================
 // ApexWork — Strict TypeScript Domain Contracts (Zero `any`)
 // Dependency Level: 0 (Imports nothing; imported across all layers)
 // ============================================================================
-
 export type IndianState =
   | 'Andaman & Nicobar Islands'
   | 'Andhra Pradesh'
@@ -42,7 +40,6 @@ export type IndianState =
   | 'Uttar Pradesh'
   | 'Uttarakhand'
   | 'West Bengal';
-
 export type NavSection =
   | 'command'
   | 'mis'
@@ -63,32 +60,27 @@ export type NavSection =
   | 'support'
   | 'integrations';
 export type PortalMode = 'agency' | 'client' | 'associate' | 'coreTeam' | 'advisor';
-
 export type StaffingCategory =
   | 'IT Contract'
   | 'General Staffing'
   | 'BFSI Sales'
   | 'Industrial & Supply Chain'
   | 'NAPS Apprentice';
-
 export type EngagementType = 'Sourcing' | 'Transfer';
 /** Isolates External Staffing Associates, Internal Core Staff, and Independent Consultants (incl. 60+) */
 export type EmploymentClass = 'External Associate' | 'Internal Staff' | 'Consultant';
 export type TransferSource = 'Client-Referred' | 'Vendor Takeover';
-
 export type ServiceFeeType =
   | '% Markup on CTC'
   | 'Fixed Fee / Associate'
   | 'Rate Card'
   | '% on Gross';
-
 export type AtsStage =
   | 'Screening'
   | 'Client Interview'
   | 'Offer Released'
   | 'Joined'
   | 'Dropped';
-
 export type Gender = 'Male' | 'Female' | 'Other';
 export type SkillLevel = 'Unskilled' | 'Semi-Skilled' | 'Skilled' | 'Highly Skilled';
 export type PayrollCycle = string;
@@ -106,7 +98,6 @@ export type LetterTemplateKey =
   | 'terminationForCause'
   | 'relieving'
   | 'verificationNoc';
-
 /** Built-in 12 letter keys OR reusable custom consent letters (`custom:<id>`) */
 export type AnyLetterKey = LetterTemplateKey | `custom:${string}`;
 export type JoiningKitDocKey = 'form2' | 'form11' | 'formF' | 'esicForm1' | 'ndaBgv';
@@ -129,20 +120,16 @@ export interface IdSequences {
   /** Monotonic counter for Advisor codes (100 -> first minted is ADV101; never reused on delete) */
   lastAdvisorSeq?: number;
 }
-
 // ============================================================================
 // Statutory Configuration Types
 // ============================================================================
-
 export type MinWagesTable = Record<IndianState, Record<SkillLevel, number>>;
-
 export interface MinWagesDraft {
   table: MinWagesTable;
   effectiveDate: string;
   gazetteRef: string;
   sourceNote: string;
 }
-
 export interface MinWagesConfig {
   table: MinWagesTable;
   effectiveDate: string;
@@ -150,7 +137,6 @@ export interface MinWagesConfig {
   lastUpdatedBy: string;
   pendingDraft?: MinWagesDraft | null;
 }
-
 export interface LwfRule {
   ee: number;
   er: number;
@@ -162,7 +148,6 @@ export interface LwfRule {
   /** Optional employer share multiplier on actual EE share (e.g., Haryana 2x actual EE capped at `er`) */
   employerMultiplier?: number;
 }
-
 export interface CycleMeta {
   monthIndex: number;
   year?: number;
@@ -171,7 +156,6 @@ export interface CycleMeta {
   lastDayIso: string;
   daysInMonth: number;
 }
-
 export interface AgencyProfile {
   legalName: string;
   tradeName: string;
@@ -207,17 +191,14 @@ export interface AgencyProfile {
   /** Corporate Remittance Bank IFSC Code */
   bankIfsc?: string;
 }
-
 export interface AgencyOffice extends AgencyProfile {
   id: string;
   officeLabel: string;
   isDefault: boolean;
 }
-
 // ============================================================================
 // Audit & Cycle Governance Types
 // ============================================================================
-
 export interface AuditLogEntry {
   id: string;
   timestamp: string;
@@ -229,7 +210,6 @@ export interface AuditLogEntry {
   action: string;
   cycle: PayrollCycle;
 }
-
 export interface CycleAssociateOverride {
   payableDays?: number;
   overtimeHours?: number;
@@ -255,13 +235,10 @@ export interface CycleAssociateOverride {
   /** Marks associate for Supplementary / Off-Cycle Batch 2 payout after primary client lock */
   supplementaryBatch?: boolean;
 }
-
 export type CycleOverridesMap = Record<PayrollCycle, Record<string, CycleAssociateOverride>>;
-
 // ============================================================================
 // Client 360° Types (Dual Sourcing / Transfer Rate Card + Location PO Burn)
 // ============================================================================
-
 export interface LocationPo {
   id: string;
   poType: 'PO' | 'SOW';
@@ -270,7 +247,6 @@ export interface LocationPo {
   poBudget: number;
   poUtilized: number;
 }
-
 export interface WorkLocation {
   id: string;
   label: string;
@@ -286,7 +262,6 @@ export interface WorkLocation {
   billingState?: IndianState;
   pos: LocationPo[];
 }
-
 export interface ClientInsurance {
   gmcEnabled: boolean;
   gmcSumInsured: string;
@@ -300,7 +275,6 @@ export interface ClientInsurance {
   gtlEnabled: boolean;
   gtlPremium: number;
 }
-
 export interface ClientLeavePolicy {
   mode: 'State S&E Act' | 'Custom Client Policy';
   casualLeaves: number;
@@ -333,7 +307,6 @@ export interface ClientLeavePolicy {
   /** Include Gratuity / Retrenchment / Ex-Gratia (j)-(k) inside 50% cap denominator */
   codeWageIncludeJKInCap?: boolean;
 }
-
 export interface ClientAccount {
   id: string;
   /** Auto-allotted client code (e.g. CLI1, CLI2) — resets cleanly when deleted */
@@ -381,11 +354,9 @@ export interface ClientAccount {
   /** Metadata-driven custom field values keyed by MasterCustomFieldDef.key */
   customFieldValues?: Record<string, string | number | boolean>;
 }
-
 // ============================================================================
 // Associate 360° Types
 // ============================================================================
-
 export interface FamilyMember {
   id: string;
   name: string;
@@ -394,20 +365,17 @@ export interface FamilyMember {
   isNominee: boolean;
   nomineePercent: number;
 }
-
 export interface CustomComponent {
   id: string;
   name: string;
   amount: number;
 }
-
 export interface SalaryStructure {
   basic: number;
   hra: number;
   specialAllowance: number;
   customComponents: CustomComponent[];
 }
-
 export interface DocChecklist {
   aadhaar: boolean;
   panCard: boolean;
@@ -415,7 +383,6 @@ export interface DocChecklist {
   educationCert: boolean;
   bgvCleared: boolean;
 }
-
 export interface Associate {
   id: string;
   /** Blank while in Pre-Joining; permanently minted (e.g. '1000001') on Day-1 confirmation */
@@ -497,8 +464,16 @@ export interface Associate {
   isPwd?: boolean;
   /** Include Monthly Statutory Bonus (8.33% on max(₹7k, Min Wage)) in Employer CTC & Billing */
   includeMonthlyBonus?: boolean;
-  /** Include Monthly Gratuity Provision (4.81% on Statutory Wages) in Employer CTC & Billing */
+  /** Include Monthly Gratuity Provision (4.81% on Statutory Wages) in Employer CTC & Billing (legacy boolean mirror) */
   includeMonthlyGratuity?: boolean;
+  /**
+   * Phase 8: Mandatory CoSS Sec. 53 Gratuity (1-Yr FTE / 5-Yr Perm) is always active by law.
+   * This controls commercial/accounting provisioning flexibility:
+   *  - 'monthly_ctc_bill': 4.81% accrued monthly in CTC & passed through on Client Invoice
+   *  - 'actuals_on_exit': 0% monthly provision; billed at-actuals on F&F exit
+   *  - 'agency_reserve': 4.81% accrued internally in JV without inflating monthly Client Bill Rate
+   */
+  gratuityProvisionMode?: 'monthly_ctc_bill' | 'actuals_on_exit' | 'agency_reserve';
   /** Optional Department / Cost Center (shown on NetPay sheet & Internal JV) */
   department?: string;
   /** Relational Org Hierarchy Foreign Keys (Backend-Ready) */
@@ -519,6 +494,15 @@ export interface Associate {
   consultantGstRegistered?: boolean;
   /** Consultant GSTIN (optional) */
   consultantGstin?: string;
+  /** Phase 8 Advisor Onboarding Initiator metadata */
+  advisorEngagementModel?: 'Fixed Monthly Retainer' | 'Milestone / Deliverable-Based' | 'Per-Day / Hourly';
+  advisorSowSummary?: string;
+  advisorOnboardingStage?: 'Invited' | 'KYC Pending' | 'Agreement Signed' | 'Active';
+  advisorRcmMode?: 'NONE' | 'RCMDOM' | 'RCMIMP';
+  advisorLdcCertNo?: string;
+  advisorLdcRate?: number;
+  advisorLdcValidTo?: string;
+  advisorLdcCeiling?: number;
     /** Optional 8.33% Contractual Ex-Gratia for associates earning > ₹21,000 Statutory Wages */
   includeContractualExGratia?: boolean;
   insuranceMonthlyCost: number;
@@ -546,7 +530,6 @@ export interface Associate {
   timesheetStatus: 'Approved' | 'Pending Client' | 'Flagged';
   clientManager: string;
 }
-
 export interface ExtensionRecord {
   id: string;
   associateId: string;
@@ -561,7 +544,6 @@ export interface ExtensionRecord {
   poReference: string;
   approvedOn: string;
 }
-
 export interface SalaryRevisionRecord {
   id: string;
   associateId: string;
@@ -579,7 +561,6 @@ export interface SalaryRevisionRecord {
   reason: string;
   approvedOn: string;
 }
-
 export interface RedeploymentRecord {
   id: string;
   associateId: string;
@@ -597,7 +578,6 @@ export interface RedeploymentRecord {
   revisedBillRate: number;
   notes: string;
 }
-
 export interface DnrBlacklistEntry {
   id: string;
   associateId?: string;
@@ -609,11 +589,9 @@ export interface DnrBlacklistEntry {
   flaggedOn: string;
   flaggedBy: string;
 }
-
 // ============================================================================
 // Payroll, Leave, Reimbursement, F&F, Compliance, Billing & ATS Types
 // ============================================================================
-
 export interface SalaryAdvance {
   id: string;
   associateId: string;
@@ -629,7 +607,6 @@ export interface SalaryAdvance {
   reason: string;
   status: 'Active' | 'Settled';
 }
-
 export interface PayrollRow {
   associateId: string;
   empCode: string;
@@ -711,8 +688,19 @@ export interface PayrollRow {
   leaveEncashmentDays?: number;
   /** Taxable active-service Leave Encashment amount (excluded from PF/ESIC wage; included in TDS/Net/Bill) */
   leaveEncashmentAmount?: number;
+  /** Code on Wages Sec. 18(3): Statutory maximum deduction % of wages (50%) */
+  sec18DeductionCapPct?: number;
+  /** Code on Wages Sec. 18(3): Maximum permissible total deduction ceiling (INR) for this wage period */
+  sec18MaxDeductionCeiling?: number;
+  /** True when aggregate proposed deductions exceeded 50% of wages and excess was deferred per Rule 13 */
+  sec18DeductionCapApplied?: boolean;
+  /** Total excess deduction (INR) carried forward to succeeding wage periods per Sec. 18(4) & Rule 13 */
+  sec18ExcessCarriedForward?: number;
+  /** Portion of salary advance EMI deferred to next cycle due to 50% cap */
+  deferredAdvanceRecovery?: number;
+  /** Portion of ad-hoc recovery deferred to next cycle due to 50% cap */
+  deferredAdhocRecovery?: number;
 }
-
 export interface PayrollExceptionItem {
   id: string;
   associateId: string;
@@ -729,10 +717,10 @@ export interface PayrollExceptionItem {
     | 'BELOW_MIN_WAGE'
     | 'BELOW_MANDATORY_HRA'
     | 'NEGATIVE_MARGIN'
-    | 'HIGH_VARIANCE';
+    | 'HIGH_VARIANCE'
+    | 'SEC18_DEDUCTION_CAP';
   message: string;
 }
-
 export interface AssociateLeaveRecord {
   clUsed: number;
   slUsed: number;
@@ -747,7 +735,6 @@ export interface AssociateLeaveRecord {
   lastCreditedCycle?: string;
   lastJanEncashedYear?: number;
 }
-
 export interface ReimbursementClaim {
   id: string;
   associateId: string;
@@ -778,7 +765,6 @@ export interface ReimbursementClaim {
   /** Stamped automatically when billed to client (prevents double-billing) */
   billedInvoiceNo?: string;
 }
-
 export interface FnfRecord {
   id: string;
   associateId: string;
@@ -825,9 +811,7 @@ export interface FnfRecord {
     /** Stamped automatically when billed to client (prevents double-billing) */
   billedInvoiceNo?: string;
 }
-
 export type EcrReturnType = 'Regular' | 'Supplementary' | 'Revised';
-
 export interface ComplianceFiling {
   id: string;
   act: string;
@@ -842,7 +826,6 @@ export interface ComplianceFiling {
   paymentDate?: string;
   interestSec7Q?: number;
 }
-
 export interface PaymentEntry {
   id: string;
   date: string;
@@ -858,7 +841,6 @@ export interface PaymentEntry {
   revisionCount?: number;
   editedAt?: string;
 }
-
 export interface CreditDebitNote {
   id: string;
   noteNo: string;
@@ -876,10 +858,13 @@ export interface CreditDebitNote {
   gstAmount: number;
   totalAmount: number;
   irnStatus: 'IRN Generated' | 'Pending IRN';
-    /** Optional mapped PO/SOW reference for automatic PO burn adjustment */
+  /** GST IMS (Invoice Management System) counterparty acceptance state */
+  imsStatus?: 'Pending Action' | 'Accepted' | 'Rejected' | 'Deemed Accepted';
+  /** Mandatory Jan 2027 RCM e-invoice classification */
+  rcmType?: 'NONE' | 'RCMDOM' | 'RCMIMP';
+  /** Optional mapped PO/SOW reference for automatic PO burn adjustment */
   poNumber?: string;
 }
-
 export type InvoiceWorkflowStage = 'Proforma' | 'Client Approved' | 'Final IRN' | 'Cancelled';
 export interface ClientInvoice {
   id: string;
@@ -918,10 +903,12 @@ export interface ClientInvoice {
   form16ACertNo?: string;
   form16AQuarter?: string;
   form16AStatus?: 'Pending' | 'Received' | 'Matched 26AS';
+  /** GST IMS (Invoice Management System) counterparty acceptance state */
+  imsStatus?: 'Pending Action' | 'Accepted' | 'Rejected' | 'Deemed Accepted';
+  /** Mandatory Jan 2027 RCM e-invoice classification (RCMDOM / RCMIMP) */
+  rcmType?: 'NONE' | 'RCMDOM' | 'RCMIMP';
 }
-
 export type AtsSalaryMode = 'ctc' | 'gross' | 'net';
-
 export interface AtsCandidate {
   id: string;
   applicationRef: string;
@@ -964,22 +951,53 @@ export interface AtsCandidate {
   /** Linked Client Hiring Request / Requisition ID & Code (e.g. REQ-2612-1) */
   requisitionId?: string;
   requisitionCode?: string;
+  /** Phase 2 Offer-to-Joining Warmth milestones for drop-off prevention */
+  offerWarmth?: {
+    offerAccepted?: boolean;
+    resignationProofUploaded?: boolean;
+    t7Confirmed?: boolean;
+    kycCompleted?: boolean;
+  };
   linkedAssociateId?: string;
   dropReason?: string;
   notes?: string;
 }
-
 export interface ToastMessage {
   id: string;
   title: string;
   desc: string;
   tone: 'success' | 'warning';
 }
-
 // ============================================================================
 // Multi-User Access Control (RBAC) & Unified Support / Flag Escalations
 // ============================================================================
-
+/** Strict 2-role login architecture enforced at API/Auth layer (capabilities control feature access) */
+export type BaseLoginRole = 'super_admin' | 'general_user';
+export type PortalScope = 'agency_ops' | 'client_portal' | 'workforce_ess';
+/** Statutory compliance form column mapping for zero-code future format updates */
+export interface ComplianceFormColumnSpec {
+  columnNo: number;
+  headerTitle: string;
+  sourceFieldPath: string;
+  formatRule?: 'text' | 'currency' | 'date_dmy' | 'number' | 'percent';
+  visible: boolean;
+}
+/** Effective-dated, jurisdiction-overridable law-prescribed statutory form template */
+export interface ComplianceFormTemplate {
+  id: string;
+  formCode: string;
+  title: string;
+  governingAct: string;
+  jurisdictionState: 'CENTRAL' | IndianState;
+  effectiveFrom: string;
+  effectiveTo?: string | null;
+  version: number;
+  retentionYears: number;
+  filingDueRule: string;
+  r2BlankPdfKey?: string | null;
+  headerDeclaration: string;
+  columns: ComplianceFormColumnSpec[];
+}
 export type UserRole =
   | 'Super Admin'
   | 'HR Head'
@@ -989,9 +1007,7 @@ export type UserRole =
   | 'Payroll Maker'
   | 'Finance Checker'
   | 'Compliance Officer';
-
 export type DataScope = 'own' | 'clients' | 'all';
-
 export interface UserPermissions {
   canViewDashboard: boolean;
   canManageClients: boolean;
@@ -1012,7 +1028,6 @@ export interface UserPermissions {
   /** Approves Core Team leaves, expenses, revisions, advances, resignations, F&F & payroll lock */
   canApproveCoreTeam: boolean;
 }
-
 export interface UserAccount {
   id: string;
   fullName: string;
@@ -1024,15 +1039,19 @@ export interface UserAccount {
   assignedClientIds: string[];
   /** Optional per-user overrides on top of the role preset */
   permissionOverrides?: Partial<UserPermissions>;
+  /** Strict 2-role auth classification ('super_admin' | 'general_user') */
+  baseRole?: BaseLoginRole;
+  /** Target portal shell for this login */
+  portalScope?: PortalScope;
+  /** Optional ISO expiry timestamp for time-boxed External CA / Legal Auditors */
+  accessExpiresAt?: string | null;
   status: 'Active' | 'Suspended' | 'Archived';
   createdOn: string;
   lastActiveAt: string;
 }
-
 export type FlagChannel = 'Internal Flag' | 'Associate Ticket';
 export type FlagPriority = 'Normal' | 'High' | 'Urgent';
 export type FlagStatus = 'Open' | 'Acknowledged' | 'In Progress' | 'Resolved' | 'Closed';
-
 export interface FlagComment {
   id: string;
   authorName: string;
@@ -1040,7 +1059,6 @@ export interface FlagComment {
   timestamp: string;
   message: string;
 }
-
 export interface SupportFlag {
   id: string;
   ticketNo: string;
@@ -1064,7 +1082,6 @@ export interface SupportFlag {
   updatedAt: string;
   comments: FlagComment[];
 }
-
 export interface WorkspaceSnapshot {
   version: number;
   savedAt: string;
@@ -1098,13 +1115,10 @@ export interface WorkspaceSnapshot {
   /** Unified bundle of auxiliary localStorage datasets for 100% lossless backups */
   auxiliaryStores?: Record<string, unknown>;
 }
-
 // ============================================================================
 // Tax Regime & Declaration (moved from tax.engine.ts to break circular import)
 // ============================================================================
-
 export type TaxRegime = 'New' | 'Old';
-
 export interface TaxDeclaration {
   associateId: string;
   regime: TaxRegime;
@@ -1115,11 +1129,9 @@ export interface TaxDeclaration {
   prevEmployerIncome: number;
   prevEmployerTds: number;
 }
-
 // ============================================================================
 // Backend-Ready Domain Entity Splits (Non-Breaking Type Aliases over Associate)
 // ============================================================================
-
 export type PersonKycBase = Pick<
   Associate,
   | 'id'
@@ -1138,15 +1150,12 @@ export type PersonKycBase = Pick<
   | 'ifscCode'
   | 'state'
 >;
-
 export type ExternalAssociate = Associate & { employmentClass?: 'External Associate' };
 export type InternalStaffMember = Associate & { employmentClass: 'Internal Staff' };
 export type IndependentConsultant = Associate & { employmentClass: 'Consultant' };
-
 // ============================================================================
 // Phase F2: Persisted Form XX (OSH Code 2020 Sec 32) Annual Overrides
 // ============================================================================
-
 export interface FormXxYearOverride {
   daysWorked?: number;
   eligibilityOnlyDays?: number;

@@ -23,6 +23,7 @@ import {
   CYCLE_META,
   DEFAULT_MIN_WAGES_TABLE,
   LWF_RULES,
+  STATUTORY_2026,
   getMandatoryHra,
 } from '../config/statutory.config';
 import { inr, sumStructure } from './formatters';
@@ -506,18 +507,41 @@ export const computePayroll = (
     tdsOverride !== undefined && Number.isFinite(tdsOverride)
       ? Math.max(0, Math.round(tdsOverride))
       : calcTDS(tdsTaxableBase);
-  const preOptionalDeductions = Math.round(epfEmployee + vpfEmployee + esicEmployee + pt.amount + lwf.ee + tdsEstimated);
-  // Code on Wages Sec. 18(3) & Rule 13 (2026): 50% total deduction ceiling on discretionary recoveries
-  const sec18MaxDeductionRoom = Math.max(0, Math.floor(tdsTaxableBase * 0.5) - preOptionalDeductions);
-  const safeAdvanceRecovery =
-    payableDays > 0
-      ? Math.min(Math.max(0, Math.round(advanceDeduction)), sec18MaxDeductionRoom)
-      : 0;
-  const safeAdhocRecovery =
-    payableDays > 0
-      ? Math.min(rawAdhocRecovery, Math.max(0, sec18MaxDeductionRoom - safeAdvanceRecovery))
-      : 0;
-  const totalDeductions = preOptionalDeductions + safeAdvanceRecovery + safeAdhocRecovery;
+  // =========================================================================
+  // Code on Wages, 2019 Sec. 18(3), Sec. 18(4) & Central Rules 2026 Rule 13:
+  // Aggregate deductions in ANY wage period CANNOT exceed 50% of wages.
+  // Any excess must be carried forward and recovered in succeeding wage periods
+  // in instalments staying within the 50% ceiling.
+  // =========================================================================
+  const sec18DeductionCapPct = STATUTORY_2026.MAX_DEDUCTION_PCT_OF_WAGES;
+  const sec18MaxDeductionCeiling = Math.floor((tdsTaxableBase * sec18DeductionCapPct) / 100);
+  const mandatoryStatutoryDeductions = Math.round(
+    epfEmployee + esicEmployee + pt.amount + lwf.ee + tdsEstimated
+  );
+  // Cap voluntary VPF first if statutory + VPF would breach 50% ceiling
+  const roomAfterMandatory = Math.max(0, sec18MaxDeductionCeiling - mandatoryStatutoryDeductions);
+  const safeVpfEmployee = Math.min(Math.round(vpfEmployee), roomAfterMandatory);
+  const deferredVpf = Math.max(0, Math.round(vpfEmployee) - safeVpfEmployee);
+  vpfEmployee = safeVpfEmployee;
+  const preOptionalDeductions = mandatoryStatutoryDeductions + vpfEmployee;
+  const sec18MaxDeductionRoom = Math.max(0, sec18MaxDeductionCeiling - preOptionalDeductions);
+  const requestedAdvanceRecovery = payableDays > 0 ? Math.max(0, Math.round(advanceDeduction)) : 0;
+  const requestedAdhocRecovery = payableDays > 0 ? rawAdhocRecovery : 0;
+  const safeAdvanceRecovery = Math.min(requestedAdvanceRecovery, sec18MaxDeductionRoom);
+  const deferredAdvanceRecovery = Math.max(0, requestedAdvanceRecovery - safeAdvanceRecovery);
+  const safeAdhocRecovery = Math.min(
+    requestedAdhocRecovery,
+    Math.max(0, sec18MaxDeductionRoom - safeAdvanceRecovery)
+  );
+  const deferredAdhocRecovery = Math.max(0, requestedAdhocRecovery - safeAdhocRecovery);
+  const rawTotalDeductions = preOptionalDeductions + safeAdvanceRecovery + safeAdhocRecovery;
+  // Absolute statutory cap guard: total deductions never exceed 50% of wage period earnings
+  const totalDeductions =
+    tdsTaxableBase > 0 ? Math.min(rawTotalDeductions, sec18MaxDeductionCeiling) : 0;
+  const statutoryOverflow = Math.max(0, rawTotalDeductions - totalDeductions);
+  const sec18ExcessCarriedForward =
+    deferredVpf + deferredAdvanceRecovery + deferredAdhocRecovery + statutoryOverflow;
+  const sec18DeductionCapApplied = sec18ExcessCarriedForward > 0;
   const netTakeHome = Math.max(0, tdsTaxableBase - totalDeductions) + safeReimbPayout;
   // Mutual exclusivity: ESIC-covered associates are never billed EC (Employee Compensation, formerly WC)
   const hasEcTag = (a.insuranceTags ?? []).some((t) => ['EC', 'WC'].includes(t.trim().toUpperCase()));
@@ -545,8 +569,13 @@ export const computePayroll = (
       bonusLabel = `Contractual Ex-Gratia (${bonusPctLbl})`;
     }
   }
+  // Phase 8: Mandatory Statutory Gratuity (CoSS Sec. 53) with 3-Mode Flexible Provisioning
+  const effGratuityMode =
+    a.gratuityProvisionMode ?? (a.includeMonthlyGratuity ? 'monthly_ctc_bill' : 'actuals_on_exit');
   const gratuityProvision =
-    !isApprentice && a.includeMonthlyGratuity && payableDays > 0
+    !isApprentice &&
+    payableDays > 0 &&
+    (effGratuityMode === 'monthly_ctc_bill' || effGratuityMode === 'agency_reserve')
       ? Math.round(statutoryWage * effRules.gratuityMonthlyRate)
       : 0;
   // Opt-in standalone LWW_PROVISION (only when associate.lwwApplicable === true)
@@ -635,6 +664,12 @@ export const computePayroll = (
     lwwWageBaseUsed,
     leaveEncashmentDays,
     leaveEncashmentAmount,
+    sec18DeductionCapPct,
+    sec18MaxDeductionCeiling,
+    sec18DeductionCapApplied,
+    sec18ExcessCarriedForward,
+    deferredAdvanceRecovery,
+    deferredAdhocRecovery,
     totalDeductions,
     netTakeHome,
     totalEmployerCTC,
@@ -707,6 +742,14 @@ export const evaluatePrePayrollExceptions = (params: {
         'blocker',
         'MISSING_UAN',
         `EPFO UAN is "${asc.uanNumber || 'BLANK'}" (must be 12 digits for EPFO ECR v2.0).`
+      );
+    }
+    // WARNING (STATUTORY): Code on Wages Sec. 18(3) / Rule 13 — 50% Max Deduction Cap triggered
+    if (r.sec18DeductionCapApplied && (r.sec18ExcessCarriedForward ?? 0) > 0) {
+      push(
+        'warning',
+        'SEC18_DEDUCTION_CAP',
+        `Code on Wages Sec. 18(3) 50% deduction cap applied (Max ₹${(r.sec18MaxDeductionCeiling ?? 0).toLocaleString('en-IN')}). Excess ₹${(r.sec18ExcessCarriedForward ?? 0).toLocaleString('en-IN')} carried forward to next cycle per Rule 13.`
       );
     }
     // BLOCKER 3: Active F&F Exit in the Same Cycle (Double-Payment Guard)

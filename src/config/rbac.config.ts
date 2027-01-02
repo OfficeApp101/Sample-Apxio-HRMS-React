@@ -1,15 +1,14 @@
 // ============================================================================
 // Apxio HRMS — 7-Role Staffing RBAC Presets, Permission Resolver & Flag Catalog
 // ============================================================================
-
 import type {
+  BaseLoginRole,
   NavSection,
   PortalMode,
   UserAccount,
   UserPermissions,
   UserRole,
 } from '../types/hrms.types';
-
 export const USER_ROLES: UserRole[] = [
   'Super Admin',
   'HR Head',
@@ -20,7 +19,6 @@ export const USER_ROLES: UserRole[] = [
   'Finance Checker',
   'Compliance Officer',
 ];
-
 export const ROLE_PERMISSION_PRESETS: Record<UserRole, UserPermissions> = {
   'Super Admin': {
     canViewDashboard: true,
@@ -167,7 +165,6 @@ export const ROLE_PERMISSION_PRESETS: Record<UserRole, UserPermissions> = {
     canApproveCoreTeam: false,
   },
 };
-
 export const PERMISSION_LABELS: { key: keyof UserPermissions; label: string; group: string }[] = [
   { key: 'canAccessAts', label: 'ATS Pipeline Access & Stage Toggle', group: 'Recruitment' },
   { key: 'canBulkUploadAts', label: 'ATS Bulk Candidate CSV Upload', group: 'Recruitment' },
@@ -185,7 +182,6 @@ export const PERMISSION_LABELS: { key: keyof UserPermissions; label: string; gro
   { key: 'canManageUsers', label: 'Users & Access Control (Create → Delete)', group: 'Support & Admin' },
   { key: 'canApproveCoreTeam', label: 'Core Team Approvals (Leaves, Expenses, Revisions, F&F, Lock)', group: 'Core Team & Internal HR' },
 ];
-
 export const INTERNAL_FLAG_CATEGORIES: string[] = [
   'Salary / Budget Exception Needed',
   'Offer Validity Extension Request',
@@ -198,7 +194,6 @@ export const INTERNAL_FLAG_CATEGORIES: string[] = [
   'Bulk Automation / Email Dispatch Failed',
   'Absconding / Compliance Escalation',
 ];
-
 export const ASSOCIATE_TICKET_CATEGORIES: string[] = [
   'Payslip / LOP Query',
   'PF / UAN / ESIC Correction',
@@ -208,7 +203,6 @@ export const ASSOCIATE_TICKET_CATEGORIES: string[] = [
   'F&F / NOC Clearance Follow-Up',
   'Workplace Grievance / POSH',
 ];
-
 export const SEED_USERS: UserAccount[] = [
   {
     id: 'usr-admin',
@@ -271,7 +265,6 @@ export const SEED_USERS: UserAccount[] = [
     lastActiveAt: 'Today',
   },
 ];
-
 export const getEffectivePermissions = (user?: UserAccount | null): UserPermissions => {
   if (!user) return ROLE_PERMISSION_PRESETS['Super Admin'];
   return {
@@ -279,7 +272,6 @@ export const getEffectivePermissions = (user?: UserAccount | null): UserPermissi
     ...(user.permissionOverrides ?? {}),
   };
 };
-
 export const canAccessNav = (user: UserAccount | null | undefined, nav: NavSection): boolean => {
   const perms = getEffectivePermissions(user);
   if (nav === 'command') return perms.canViewDashboard;
@@ -302,22 +294,18 @@ export const canAccessNav = (user: UserAccount | null | undefined, nav: NavSecti
   if (nav === 'users') return perms.canManageUsers;
   return true;
 };
-
 export const isCoreTeamApprover = (user?: UserAccount | null): boolean => {
   if (!user) return true;
   if (user.role === 'Super Admin' || user.role === 'HR Head') return true;
   return Boolean(getEffectivePermissions(user).canApproveCoreTeam);
 };
-
 export type ApprovalEntityDomain =
   | 'coreTeam'
   | 'client'
   | 'associate'
   | 'advisor'
   | 'masterRules';
-
 export type PortalEntityType = 'coreTeam' | 'associate' | 'advisor';
-
 export interface PortalRoutingPolicy {
   entityType: PortalEntityType;
   assignedToRole: UserRole;
@@ -325,18 +313,15 @@ export interface PortalRoutingPolicy {
   linkedModule: NavSection;
   clientFallback: string;
 }
-
 /** Strict Super Admin check */
 export const isSuperAdmin = (user?: UserAccount | null): boolean =>
   Boolean(user && user.role === 'Super Admin');
-
 /**
  * Strict Platform Deletion Guard:
  * Only Super Admin is permitted to permanently delete records across the HRMS.
  */
 export const canDeleteRecord = (user?: UserAccount | null): boolean =>
   isSuperAdmin(user);
-
 /**
  * Universal Approval Matrix:
  * - Super Admin & HR Head can approve ANY domain (Core Team, Client, Associate, Advisor, Master Rules).
@@ -358,7 +343,6 @@ export const canApproveEntity = (
   }
   return false;
 };
-
 /**
  * Single source of truth for self-service Ticket & Profile/Bank Change routing:
  * - Core Team -> HR Head & Super Admin
@@ -393,4 +377,41 @@ export const getPortalRoutingPolicy = (
     linkedModule: 'associates',
     clientFallback: 'Client Deployment',
   };
+};
+
+// ============================================================================
+// Phase 0: Strict 2-Role Login Architecture Bridge (super_admin | general_user)
+// All granular access resolves from capability flags & scopes — never login roles
+// ============================================================================
+export const resolveBaseLoginRole = (user?: UserAccount | null): BaseLoginRole => {
+  if (!user) return 'general_user';
+  if (user.baseRole === 'super_admin' || user.role === 'Super Admin') {
+    return 'super_admin';
+  }
+  return 'general_user';
+};
+
+export const isAccessExpired = (user?: UserAccount | null, nowIso = new Date().toISOString()): boolean => {
+  if (!user?.accessExpiresAt) return false;
+  return user.accessExpiresAt < nowIso;
+};
+
+/** Read-only time-boxed capability template for External CA / GST / Legal Auditors inside Agency Ops */
+export const EXTERNAL_AUDITOR_CAPABILITIES: UserPermissions = {
+  canViewDashboard: true,
+  canManageClients: false,
+  canManageAssociates: false,
+  canRunPayroll: false,
+  canLockPayroll: false,
+  canManageBilling: false,
+  canManageCompliance: true,
+  canUseSalaryCalculator: false,
+  viewCommercialMargins: false,
+  canAccessAts: false,
+  canBulkUploadAts: false,
+  canConfirmDay1: false,
+  canRaiseFlags: true,
+  canResolveFlags: false,
+  canManageUsers: false,
+  canApproveCoreTeam: false,
 };

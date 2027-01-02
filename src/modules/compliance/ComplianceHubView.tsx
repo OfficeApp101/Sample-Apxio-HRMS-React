@@ -47,6 +47,9 @@ import { useSalaryRevisionApprovals } from '../../services/approvals.store';
 import { useMasterRules } from '../../services/masterRules.store';
 import { evaluateHealthCheckupDueList, evaluateIsmwEligibleList } from '../../engine/nlcOshwc.engine';
 import { ClraLicencesPanel } from './ClraLicencesPanel';
+import { shouldShowClraTab } from '../../engine/essBulkExport.engine';
+import { ComplianceFormTemplatesCard } from '../../components/shared/ComplianceFormTemplatesCard';
+import { ComplianceRadarAndUpdatesPanel } from '../../components/shared/ComplianceRadarAndUpdatesPanel';
 import { consumeDeepLinkSubTab } from '../../utils/deepLinkNav';
 import { InsuranceDeskPanel } from './InsuranceDeskPanel';
 import { LiveCompliancePanel } from './LiveCompliancePanel';
@@ -542,7 +545,12 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
         <button
           key={k}
           type="button"
-          onClick={() => setCompScope(k)}
+          onClick={() => {
+            setCompScope(k);
+            if (!shouldShowClraTab(k) && hubTab === 'clra') {
+              setHubTab('exports');
+            }
+          }}
           className={`rounded-xl px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
             compScope === k
               ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow'
@@ -616,17 +624,19 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
               >
                 <FileText className="w-3.5 h-3.5" /> Statutory Filings
               </button>
-              <button
-                type="button"
-                onClick={() => setHubTab('clra')}
-                className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
-                  hubTab === 'clra'
-                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow'
-                    : muted
-                }`}
-              >
-                <ShieldCheck className="w-3.5 h-3.5" /> CLRA Licences
-              </button>
+              {shouldShowClraTab(compScope) && (
+                <button
+                  type="button"
+                  onClick={() => setHubTab('clra')}
+                  className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                    hubTab === 'clra'
+                      ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow'
+                      : muted
+                  }`}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" /> CLRA Licences
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setHubTab('insurance')}
@@ -652,6 +662,18 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
       )}
       {canSeeCompliance && hubTab === 'exports' && (
         <div className="space-y-5">
+          <ComplianceRadarAndUpdatesPanel
+            dark={dark}
+            cycle={activeCycle}
+            filings={compliance}
+            associates={scopedMembers}
+            payrollRows={scopedPayrollRows}
+            onToast={(title, desc) => toast(title, desc)}
+          />
+          <ComplianceFormTemplatesCard
+            dark={dark}
+            onToast={(title, desc) => toast(title, desc)}
+          />
           <div className={`rounded-2xl border p-5 flex flex-wrap items-center justify-between gap-4 ${card}`}>
             <div className="space-y-1">
               <div className="text-sm font-extrabold flex items-center gap-2 text-indigo-400">
@@ -986,7 +1008,7 @@ export const ComplianceHubView: React.FC<{ dark: boolean }> = ({ dark }) => {
         </div>
       )}
       {/* TAB 4: CLRA LABOUR LICENCE & SITE HEADCOUNT COMPLIANCE */}
-      {canSeeCompliance && hubTab === 'clra' && <ClraLicencesPanel dark={dark} scopedAssociates={scopedMembers} compScope={compScope} scopeLabel={scopeLabel} />}
+      {canSeeCompliance && shouldShowClraTab(compScope) && hubTab === 'clra' && <ClraLicencesPanel dark={dark} scopedAssociates={scopedMembers} compScope={compScope} scopeLabel={scopeLabel} />}
       {canSeeCompliance && hubTab === 'insurance' && <InsuranceDeskPanel dark={dark} />}
       {/* TAB 3: LWF REGISTER & STATUTORY CHALLAN FILINGS */}
       {canSeeCompliance && hubTab === 'lwf_challans' && (

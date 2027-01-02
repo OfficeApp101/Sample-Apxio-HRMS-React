@@ -29,7 +29,6 @@ import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { NumberInput } from '../../components/ui/NumberInput';
 import { SuperAdminDeleteButton } from '../../components/shared/SuperAdminDeleteButton';
-
 export interface MasterRulesComplexTabProps {
   dark: boolean;
   canEdit: boolean;
@@ -38,7 +37,6 @@ export interface MasterRulesComplexTabProps {
   draft: MasterRulesConfig;
   setDraft: React.Dispatch<React.SetStateAction<MasterRulesConfig>>;
 }
-
 const STATUTORY_OVERRIDE_KEYS: Array<{
   key: keyof MasterRulesConfig['statutory'];
   label: string;
@@ -52,7 +50,6 @@ const STATUTORY_OVERRIDE_KEYS: Array<{
   { key: 'gratuityMonthlyRatePct', label: 'Gratuity Monthly Rate (%)' },
   { key: 'basicPctOfCtcFloor', label: 'Basic % of CTC Floor (%)' },
 ];
-
 export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
   dark,
   canEdit,
@@ -63,8 +60,8 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
 }) => {
   const { activeCycle, associates, clients, minWagesConfig, activeUser, toast } = useWorkspace();
   const { bdr, muted, inp } = getThemeClasses(dark);
+  const [formulaUnlocked, setFormulaUnlocked] = useState(false);
   const labelCls = `block text-[10px] font-bold mb-1 ${dark ? 'text-slate-300' : 'text-slate-700'}`;
-
   // ---- Time Series Form ----
   const [tsForm, setTsForm] = useState<{
     key: string;
@@ -83,7 +80,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
     value: 0,
     gazetteRef: '',
   });
-
   // ---- Slab Form ----
   const [slabForm, setSlabForm] = useState<{
     key: string;
@@ -104,7 +100,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
     flatValue: 0,
     ratePct: 5,
   });
-
   // ---- Formula Rule Form ----
   const [fForm, setFForm] = useState<{
     key: string;
@@ -131,7 +126,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
     cap: 3500,
     notes: '',
   });
-
   // ---- Dynamic Enum & Custom Field & Override Forms ----
   const [enumForm, setEnumForm] = useState({ key: '', label: '', itemsCsv: '' });
   const [cfForm, setCfForm] = useState<{
@@ -168,7 +162,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
     expiresOn: '',
     notes: '',
   });
-
   // ---- Live What-If Impact Simulation ----
   const impactReport = useMemo(() => {
     if (activeTab !== 'simulator') return null;
@@ -181,7 +174,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
       candidateRules: draft,
     });
   }, [activeTab, associates, clients, activeCycle, minWagesConfig.table, currentSavedRules, draft]);
-
   // ---------------- TAB A: EFFECTIVE-DATED TIME SERIES & PROGRESSIVE SLABS ----------------
   if (activeTab === 'timeseries_slabs') {
     const addTimeSeriesEntry = () => {
@@ -230,7 +222,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
       toast('Time-Series Entry Staged', `${cleanKey} w.e.f ${tsForm.effectiveFrom} added (click Save Ruleset).`);
       setTsForm((p) => ({ ...p, gazetteRef: '' }));
     };
-
     const addSlabEntry = () => {
       const cleanKey = slabForm.key.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
       if (!cleanKey) {
@@ -273,7 +264,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
       });
       toast('Slab Row Staged', `Added slab to ${cleanKey} (click Save Ruleset).`);
     };
-
     return (
       <div className="space-y-5">
         {/* Effective-Dated Time Series */}
@@ -284,7 +274,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
           <p className={`text-[11px] ${muted}`}>
             Running payroll for any historical or future cycle automatically picks the value effective on that cycle date.
           </p>
-
           {canEdit && (
             <div className="grid gap-2.5 sm:grid-cols-6 items-end">
               <div>
@@ -339,7 +328,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
               </button>
             </div>
           )}
-
           <div className="space-y-2">
             {draft.timeSeriesVariables.map((ts) => (
               <div key={ts.id} className={`rounded-xl border p-3 space-y-1.5 ${bdr}`}>
@@ -375,7 +363,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
             ))}
           </div>
         </div>
-
         {/* Progressive Slab Tables */}
         <div className={`rounded-xl border p-4 space-y-3 ${bdr}`}>
           <div className="font-extrabold text-xs text-violet-400 flex items-center gap-1.5">
@@ -450,7 +437,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
               </button>
             </div>
           )}
-
           <div className="space-y-2">
             {draft.slabTables.map((st) => (
               <div key={st.id} className={`rounded-xl border p-3 space-y-1.5 ${bdr}`}>
@@ -488,7 +474,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
       </div>
     );
   }
-
   // ---------------- TAB B: SAFE CONDITION / FORMULA AST BUILDER ----------------
   if (activeTab === 'formulas') {
     const addFormula = () => {
@@ -517,14 +502,33 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
       toast('Formula Rule Added', `Staged ${cleanKey} (zero-eval AST). Click Save Ruleset.`);
       setFForm((p) => ({ ...p, key: '', label: '', notes: '' }));
     };
-
     return (
       <div className="space-y-4">
         <div className={`rounded-xl border p-4 space-y-3 ${bdr}`}>
-          <div className="font-extrabold text-xs text-emerald-400 flex items-center gap-1.5">
-            <Sparkles className="w-4 h-4" /> Safe No-Code Condition / Formula Builder (Zero eval())
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="font-extrabold text-xs text-emerald-400 flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4" /> Safe No-Code Condition / Formula Builder (Zero eval())
+            </div>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => setFormulaUnlocked((v) => !v)}
+                className={`rounded-lg px-2.5 py-1 text-[10px] font-bold cursor-pointer ${
+                  formulaUnlocked
+                    ? 'bg-amber-600 text-white'
+                    : `border ${bdr} text-amber-300 hover:border-amber-500`
+                }`}
+              >
+                {formulaUnlocked ? 'Lock Formula Editor' : 'Unlock Formula Editor (Super Admin Guard)'}
+              </button>
+            )}
           </div>
-          {canEdit && (
+          {canEdit && !formulaUnlocked && (
+            <div className={`rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200`}>
+              Formula AST creation is locked by default to prevent accidental statutory payroll overrides. Click <strong>Unlock Formula Editor</strong> above to stage a new rule.
+            </div>
+          )}
+          {canEdit && formulaUnlocked && (
             <div className="grid gap-2.5 sm:grid-cols-4 items-end">
               <div>
                 <label className={labelCls}>Rule Key *</label>
@@ -640,7 +644,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
               </button>
             </div>
           )}
-
           <div className="space-y-2">
             {draft.formulaRules.length === 0 ? (
               <div className={`rounded-xl border border-dashed p-6 text-center ${bdr} ${muted}`}>
@@ -698,7 +701,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
       </div>
     );
   }
-
   // ---------------- TAB C: DYNAMIC ENUMS, CUSTOM PROFILE FIELDS & 4-TIER OVERRIDES ----------------
   if (activeTab === 'schema_overrides') {
     const addDynamicEnum = () => {
@@ -722,7 +724,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
       toast('Enum Catalog Updated', `${cleanKey} (${items.length} options) staged.`);
       setEnumForm({ key: '', label: '', itemsCsv: '' });
     };
-
     const addCustomField = () => {
       const cleanKey = cfForm.key.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
       if (!cleanKey || !cfForm.label.trim()) {
@@ -747,7 +748,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
       toast('Custom Field Added', `${cfForm.entity}.${cleanKey} staged (available as {{CUSTOM_${cleanKey}}}).`);
       setCfForm((p) => ({ ...p, key: '', label: '', optionsCsv: '' }));
     };
-
     const addOverride = () => {
       if (!ovForm.scopeRef.trim()) {
         toast('Target Required', 'Enter State name, Client ID, or Associate EmpCode.', 'warning');
@@ -770,7 +770,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
       setDraft((prev) => ({ ...prev, overrides: [ov, ...prev.overrides] }));
       toast('Override Staged', `${ov.scope} override on ${ov.rulePath} → ${ov.value} staged.`);
     };
-
     return (
       <div className="space-y-5">
         {/* 4-Tier Inheritance Cascade Overrides */}
@@ -873,7 +872,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
               </button>
             </div>
           )}
-
           <div className="space-y-1.5">
             {draft.overrides.map((ov) => (
               <div key={ov.id} className={`rounded-xl border px-3 py-2 flex flex-wrap items-center justify-between gap-2 ${bdr}`}>
@@ -898,7 +896,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
             )}
           </div>
         </div>
-
         {/* Dynamic Dropdown Enums */}
         <div className={`rounded-xl border p-4 space-y-3 ${bdr}`}>
           <div className="font-extrabold text-xs text-indigo-400 flex items-center gap-1.5">
@@ -968,7 +965,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
             ))}
           </div>
         </div>
-
         {/* Custom Profile Field Schema Builder */}
         <div className={`rounded-xl border p-4 space-y-3 ${bdr}`}>
           <div className="font-extrabold text-xs text-cyan-400 flex items-center gap-1.5">
@@ -1058,7 +1054,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
       </div>
     );
   }
-
   // ---------------- TAB D: LIVE WHAT-IF IMPACT SIMULATOR ----------------
   return (
     <div className="space-y-4">
@@ -1073,7 +1068,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
             </p>
           </div>
         </div>
-
         {impactReport && (
           <>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 font-mono">
@@ -1117,7 +1111,6 @@ export const MasterRulesComplexTabs: React.FC<MasterRulesComplexTabProps> = ({
                 </div>
               </div>
             </div>
-
             {impactReport.sampleDiffs.length === 0 ? (
               <div className={`rounded-xl border border-dashed p-6 text-center ${bdr} ${muted}`}>
                 Zero payroll variance detected between your current draft and saved v{currentSavedRules.version}. Modify any statutory ceiling, rate, or override in the tabs above to preview live financial impact here.

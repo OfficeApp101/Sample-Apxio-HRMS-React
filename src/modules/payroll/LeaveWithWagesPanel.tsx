@@ -26,11 +26,8 @@ import { downloadFile, inr } from '../../engine/formatters';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { NumberInput } from '../../components/ui/NumberInput';
-
 type ManualOshInputs = FormXxYearOverride;
-
 const FORM_XX_STORAGE_KEY = 'apxio_form_xx_overrides_v1';
-
 const loadPersistedFormXxOverrides = (): Record<string, Record<string, ManualOshInputs>> => {
   try {
     const raw = storageRepo.getItem(FORM_XX_STORAGE_KEY);
@@ -41,7 +38,6 @@ const loadPersistedFormXxOverrides = (): Record<string, Record<string, ManualOsh
     return {};
   }
 };
-
 export const LeaveWithWagesPanel: React.FC<{
   dark: boolean;
   clientFilter?: string;
@@ -66,7 +62,6 @@ export const LeaveWithWagesPanel: React.FC<{
   } = useHolidayConfig();
   const { attendanceMap } = useDailyAttendance();
   const { card, bdr, muted, inp } = getThemeClasses(dark);
-
   const [calYear, setCalYear] = useState<number>(() => parseCycle(activeCycle).year || 2026);
   const [subTab, setSubTab] = useState<'formxx' | 'holidays'>('formxx');
   const [overridesByYear, setOverridesByYear] = useState<
@@ -86,17 +81,27 @@ export const LeaveWithWagesPanel: React.FC<{
     kind: 'State',
     stateScope: 'Maharashtra',
   });
-
-  const scopedAssociates = useMemo(
+  const eligiblePoolCount = useMemo(
     () =>
       associates.filter(
         (a) =>
           a.status !== 'Pre-Joining' &&
           (clientFilter === 'ALL' || a.clientId === clientFilter)
+      ).length,
+    [associates, clientFilter]
+  );
+  // Strict Opt-In Guardrail: ONLY individuals explicitly checked for LWW during onboarding appear here
+  const scopedAssociates = useMemo(
+    () =>
+      associates.filter(
+        (a) =>
+          a.status !== 'Pre-Joining' &&
+          Boolean(a.lwwApplicable) &&
+          (clientFilter === 'ALL' || a.clientId === clientFilter)
       ),
     [associates, clientFilter]
   );
-
+  const excludedNonLwwCount = Math.max(0, eligiblePoolCount - scopedAssociates.length);
   const rows = useMemo(() => {
     return scopedAssociates.map((a) => {
       const ov = overrides[a.id] ?? {};
@@ -113,7 +118,6 @@ export const LeaveWithWagesPanel: React.FC<{
           else if (entry.status === 'HD') recordedDaysWorked += 0.5;
         });
       });
-
       const heuristicDaysWorked =
         a.joiningDate && a.joiningDate > `${calYear}-01-01`
           ? Math.max(
@@ -130,7 +134,6 @@ export const LeaveWithWagesPanel: React.FC<{
           : 260;
       const defaultDaysWorked =
         recordedDaysWorked > 0 ? Math.round(recordedDaysWorked) : heuristicDaysWorked;
-
       const input = {
         associateId: a.id,
         empCode: a.empCode,
@@ -150,7 +153,6 @@ export const LeaveWithWagesPanel: React.FC<{
       return { asc: a, input, result: computeOshLeaveWithWages(input) };
     });
   }, [scopedAssociates, overrides, leavesMap, attendanceMap, calYear]);
-
   const totals = useMemo(
     () =>
       rows.reduce(
@@ -165,7 +167,6 @@ export const LeaveWithWagesPanel: React.FC<{
       ),
     [rows]
   );
-
   const setField = (ascId: string, patch: Partial<ManualOshInputs>): void => {
     setOverridesByYear((prev) => {
       const yearMap = prev[yearKey] ?? {};
@@ -184,9 +185,7 @@ export const LeaveWithWagesPanel: React.FC<{
       return next;
     });
   };
-
   const activeAgency = getClientBillingOffice(clientFilter !== 'ALL' ? clientFilter : undefined);
-
   return (
     <div className="space-y-4 text-xs">
       {/* Sub-Switch + Actions */}
@@ -211,7 +210,6 @@ export const LeaveWithWagesPanel: React.FC<{
             Holidays, Weekly Off &amp; Shifts ({holidayConfig.holidays.length})
           </button>
         </div>
-
         {subTab === 'formxx' && (
           <div className="flex flex-wrap items-center gap-2">
             <select
@@ -260,9 +258,16 @@ export const LeaveWithWagesPanel: React.FC<{
           </div>
         )}
       </div>
-
       {subTab === 'formxx' ? (
         <>
+          <div className={`rounded-xl border px-3.5 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2 ${bdr}`}>
+            <span className="font-bold text-indigo-400">
+              Opt-In LWW Filter Active — Showing {rows.length} checked individual{rows.length === 1 ? '' : 's'}
+            </span>
+            <span className={muted}>
+              {excludedNonLwwCount} staff excluded (LWW not enabled at onboarding) • OSH&amp;WC Form XX Format
+            </span>
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono">
             <div className={`rounded-xl border p-3 ${card}`}>
               <span className={`block font-sans text-[10px] ${muted}`}>Eligible (180d / ¼ Pro-Rata)</span>
@@ -283,7 +288,6 @@ export const LeaveWithWagesPanel: React.FC<{
               </strong>
             </div>
           </div>
-
           <div className={`rounded-2xl border overflow-hidden ${card}`}>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-[11px]">
@@ -303,7 +307,7 @@ export const LeaveWithWagesPanel: React.FC<{
                   {rows.length === 0 ? (
                     <tr>
                       <td colSpan={8} className={`px-4 py-8 text-center font-sans ${muted}`}>
-                        No confirmed associates in the active filter scope.
+                        No LWW-enrolled individuals in this scope ({excludedNonLwwCount} staff excluded because &ldquo;Leave With Wages (LWW)&rdquo; was not checked during onboarding).
                       </td>
                     </tr>
                   ) : (
@@ -474,7 +478,6 @@ export const LeaveWithWagesPanel: React.FC<{
               />
             </div>
           </div>
-
           {/* Add Holiday Form */}
           <form
             onSubmit={(e) => {
@@ -556,7 +559,6 @@ export const LeaveWithWagesPanel: React.FC<{
               <RotateCcw className="w-3.5 h-3.5" /> Reset
             </button>
           </form>
-
           {/* Holiday List */}
           <div className={`rounded-2xl border p-4 space-y-2 ${card}`}>
             <div className="font-extrabold text-cyan-400 flex items-center gap-1.5">

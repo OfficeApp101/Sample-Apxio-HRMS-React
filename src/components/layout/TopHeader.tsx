@@ -21,7 +21,7 @@ import type { NavSection, PortalMode } from '../../types/hrms.types';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { CyclePicker } from '../ui/CyclePicker';
 import { UserSwitcher } from '../ui/UserSwitcher';
-
+import { DeadlineNotificationBar } from './DeadlineNotificationBar';
 interface TopHeaderProps {
   dark: boolean;
   setDark: React.Dispatch<React.SetStateAction<boolean>>;
@@ -33,7 +33,6 @@ interface TopHeaderProps {
   onOpenCalculator?: () => void;
   onNavigate?: (section: NavSection) => void;
 }
-
 const PORTALS: {
   id: PortalMode;
   label: string;
@@ -46,7 +45,6 @@ const PORTALS: {
   { id: 'coreTeam', label: 'Core Team ESS', shortLabel: 'Core', icon: UserCog },
   { id: 'advisor', label: 'Advisor Portal', shortLabel: 'Advisor', icon: Award },
 ];
-
 export const TopHeader: React.FC<TopHeaderProps> = ({
   dark,
   setDark,
@@ -64,7 +62,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   const [soundLevel, setSoundState] = useState<SoundLevel>(() => getUiSoundLevel());
   const [utilOpen, setUtilOpen] = useState(false);
   const utilRef = useRef<HTMLDivElement | null>(null);
-
   useEffect(() => {
     const onSync = (e: Event): void => {
       const detail = (e as CustomEvent<SoundLevel>).detail;
@@ -73,7 +70,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
     window.addEventListener('apxio:sound-level', onSync);
     return () => window.removeEventListener('apxio:sound-level', onSync);
   }, []);
-
   useEffect(() => {
     if (!utilOpen) return;
     const onDown = (e: MouseEvent): void => {
@@ -91,14 +87,12 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
       document.removeEventListener('keydown', onKey);
     };
   }, [utilOpen]);
-
   const cycleSound = (): void => {
     const next: SoundLevel =
       soundLevel === 'med' ? 'loud' : soundLevel === 'loud' ? 'off' : 'med';
     setUiSoundLevel(next);
     setSoundState(next);
   };
-
   return (
     <header
       className={`sticky top-0 z-30 flex flex-wrap sm:flex-nowrap min-h-14 sm:h-16 items-center justify-between gap-2 px-3 py-2 sm:py-0 sm:px-5 border-b backdrop-blur-xl ${
@@ -117,7 +111,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             <Menu className="w-4 h-4" />
           </button>
         )}
-
         <select
           aria-label="Switch Portal"
           value={portal}
@@ -132,7 +125,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             </option>
           ))}
         </select>
-
         <div
           className={`hidden xl:inline-flex items-center rounded-xl border p-0.5 sm:p-1 shrink-0 ${
             dark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-100/80 border-slate-200'
@@ -160,7 +152,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           })}
         </div>
       </div>
-
       {/* Right: Search + Calc + Active User + CyclePicker + Compact Utility Menu */}
       <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto min-w-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
@@ -180,8 +171,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               </kbd>
             </button>
           )}
-
-          {(portal === 'agency' || portal === 'client') && onOpenCalculator && (
+          {portal === 'agency' && onOpenCalculator && (
             <button
               type="button"
               onClick={onOpenCalculator}
@@ -195,16 +185,14 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               <span className="hidden 2xl:inline">Calc</span>
             </button>
           )}
-
           {portal === 'agency' && (
             <div className="hidden md:flex items-center">
               <UserSwitcher dark={dark} onManageUsers={() => onNavigate?.('users')} />
             </div>
           )}
-
+          <DeadlineNotificationBar dark={dark} portal={portal} onNavigate={onNavigate} />
           <CyclePicker dark={dark} />
         </div>
-
         {/* Compact Utility Menu (Settings/Backup, Sound, Theme) */}
         <div ref={utilRef} className="relative shrink-0">
           <button
@@ -224,7 +212,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
             <span className="hidden 2xl:inline">Controls</span>
           </button>
-
           {utilOpen && (
             <div
               className={`absolute right-0 mt-2 w-60 rounded-2xl border p-2 shadow-2xl space-y-1 text-xs z-50 ${
@@ -248,7 +235,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                   {dark ? 'Dark' : 'Light'}
                 </span>
               </button>
-
               <button
                 type="button"
                 onClick={cycleSound}
@@ -271,7 +257,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                   {soundLevel}
                 </span>
               </button>
-
               {portal === 'agency' && isSuperAdmin && (
                 <>
                   <div className={`my-1 border-t ${bdr}`} />

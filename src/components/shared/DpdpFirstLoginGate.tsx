@@ -8,10 +8,13 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import {
+  DPDP_LANGUAGE_OPTIONS,
+  DPDP_LOCALIZED_NOTICES,
   DPDP_OPTIONAL_PURPOSES,
   DPDP_PURPOSES,
   hasAcknowledgedNoticeVersion,
   useDpdpConsentStore,
+  type DpdpLanguageCode,
   type DpdpPurposeKey,
 } from '../../services/dpdpConsent.store';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
@@ -34,8 +37,12 @@ export const DpdpFirstLoginGate: React.FC<DpdpFirstLoginGateProps> = ({
   children,
 }) => {
   const { activeUser, logAudit, toast } = useWorkspace();
-  const { policy, consents, recordConsent, submitRightsRequest } = useDpdpConsentStore();
+  const { policy, consents, recordConsent, submitRightsRequest, setNominee } = useDpdpConsentStore();
   const { card, bdr, muted, inp } = getThemeClasses(dark);
+  const [language, setLanguage] = useState<DpdpLanguageCode>('en');
+  const [nomineeName, setNomineeName] = useState('');
+  const [nomineeRelation, setNomineeRelation] = useState('');
+  const [nomineeContact, setNomineeContact] = useState('');
   const [noticeChecked, setNoticeChecked] = useState(false);
   const [optionalChoices, setOptionalChoices] = useState<Record<string, boolean>>({});
   const [rightsOpen, setRightsOpen] = useState(false);
@@ -62,10 +69,14 @@ export const DpdpFirstLoginGate: React.FC<DpdpFirstLoginGateProps> = ({
       purpose: 'mandatory_employment_notice',
       status: 'Granted',
       source,
+      languageCode: language,
       note: isSec6ContractBasis
-        ? 'Section 6 Explicit Consent — Pre-Joining / Consultancy Contract'
-        : 'Section 7(i) Legitimate Employment Use Notice Acknowledged',
+        ? `Section 6 Explicit Consent (${language.toUpperCase()}) — Pre-Joining / Consultancy Contract`
+        : `Section 7(i) Legitimate Employment Use Notice Acknowledged (${language.toUpperCase()})`,
     });
+    if (nomineeName.trim()) {
+      setNominee(subjectId, nomineeName, nomineeRelation || 'Family', nomineeContact);
+    }
     const corePurposes = DPDP_PURPOSES.filter(
       (p) => p.mandatoryForPayroll && (portalType !== 'coreTeam' || p.key !== 'client_sharing')
     );
@@ -151,6 +162,31 @@ export const DpdpFirstLoginGate: React.FC<DpdpFirstLoginGateProps> = ({
             </button>
           )}
         </div>
+        {/* Multilingual Language Picker (DPDP Rules 2025 — Eighth Schedule) */}
+        <div className={`rounded-xl border p-3 flex flex-wrap items-center justify-between gap-2 ${bdr}`}>
+          <span className="text-[11px] font-bold text-indigo-400">
+            Notice Language (DPDP Sec. 5(3) — English &amp; Eighth Schedule):
+          </span>
+          <select
+            aria-label="Select DPDP Notice Language"
+            value={language}
+            onChange={(e) => setLanguage(e.target.value as DpdpLanguageCode)}
+            className={`rounded-lg border px-2.5 py-1 text-xs font-bold ${inp}`}
+          >
+            {DPDP_LANGUAGE_OPTIONS.map((opt) => (
+              <option key={opt.code} value={opt.code}>
+                {opt.nativeLabel}
+              </option>
+            ))}
+          </select>
+        </div>
+        {language !== 'en' && (
+          <div className={`rounded-xl border border-indigo-500/40 bg-indigo-500/10 p-3.5 space-y-1.5 text-xs`}>
+            <div className="font-extrabold text-indigo-300">{DPDP_LOCALIZED_NOTICES[language].heading}</div>
+            <p className="leading-relaxed">{DPDP_LOCALIZED_NOTICES[language].summary}</p>
+            <p className={`text-[11px] ${muted}`}>{DPDP_LOCALIZED_NOTICES[language].withdrawHint}</p>
+          </div>
+        )}
         {/* Section 1: Mandatory Legal Notice */}
         <div className={`rounded-xl border p-4 space-y-2.5 ${bdr}`}>
           <div className="flex items-center gap-2 text-xs font-extrabold text-cyan-400">
@@ -180,6 +216,32 @@ export const DpdpFirstLoginGate: React.FC<DpdpFirstLoginGateProps> = ({
                 : 'I acknowledge receipt of this Employment Privacy Notice (required to unlock portal tools).'}
             </span>
           </label>
+        </div>
+        {/* Optional Data Principal Nominee (DPDP Act 2023 Sec. 14) */}
+        <div className={`rounded-xl border p-3.5 space-y-2 ${bdr}`}>
+          <div className="text-xs font-extrabold text-violet-400">
+            Optional: Designate a Data Principal Nominee (DPDP Section 14)
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            <input
+              value={nomineeName}
+              onChange={(e) => setNomineeName(e.target.value)}
+              placeholder="Nominee Full Name (Optional)"
+              className={`rounded-lg border px-2.5 py-1.5 ${inp}`}
+            />
+            <input
+              value={nomineeRelation}
+              onChange={(e) => setNomineeRelation(e.target.value)}
+              placeholder="Relationship (e.g. Spouse / Parent)"
+              className={`rounded-lg border px-2.5 py-1.5 ${inp}`}
+            />
+            <input
+              value={nomineeContact}
+              onChange={(e) => setNomineeContact(e.target.value)}
+              placeholder="Nominee Mobile / Email"
+              className={`rounded-lg border px-2.5 py-1.5 ${inp}`}
+            />
+          </div>
         </div>
         {/* Section 2: Strictly Optional Toggles */}
         <div className={`rounded-xl border p-4 space-y-3 ${bdr}`}>

@@ -36,7 +36,6 @@ import { SuperAdminDeleteButton } from '../../components/shared/SuperAdminDelete
 import { SmartBulkUploadModal } from '../../components/ui/SmartBulkUploadModal';
 import { AdvancedDataToolbar, AdvancedPaginationBar } from '../../components/shared/AdvancedDataToolbar';
 import { useAdvancedListFilter } from '../../hooks/useAdvancedListFilter';
-
 const getQuarterLabelForCycle = (cycle: string): string => {
   const parts = cycle.trim().split(/\s+/);
   const mon = (parts[0] || '').slice(0, 3).toLowerCase();
@@ -46,9 +45,7 @@ const getQuarterLabelForCycle = (cycle: string): string => {
   if (mon === 'oct' || mon === 'nov' || mon === 'dec') return `Q3 FY ${yr}-${String((yr + 1) % 100).padStart(2, '0')}`;
   return `Q4 FY ${yr - 1}-${String(yr % 100).padStart(2, '0')}`;
 };
-
 type AdvisorTab = 'roster' | 'reimbursements' | 'payouts' | 'form16a';
-
 const makeBlankAdvisor = (
   state: IndianState = 'Maharashtra',
   nextCode = 'ADV101'
@@ -105,7 +102,6 @@ const makeBlankAdvisor = (
   timesheetStatus: 'Approved',
   clientManager: 'Management',
 });
-
 export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const { activeCycle, agencyProfile, clients, idSequences, mintAdvisorId, mintInvoiceNo, logAudit, activeUser, toast } = useWorkspace();
   const { advisors, invoices, reimbursements, updateBundle } = useConsultants();
@@ -117,9 +113,36 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
     );
     return v ? String(v.value).split(',').map((s) => s.trim()).filter(Boolean) : [];
   }, [masterRules.customVariables]);
-
   const [tab, setTab] = useState<AdvisorTab>('roster');
   const [modalOpen, setModalOpen] = useState(false);
+  const [quickInviteOpen, setQuickInviteOpen] = useState(false);
+  const [quickInviteForm, setQuickInviteForm] = useState<{
+    fullName: string;
+    contact: string;
+    retainerFee: number;
+    tdsRate: 2 | 10;
+    clientId: string;
+    contractEndDate: string;
+    engagementModel: 'Fixed Monthly Retainer' | 'Milestone / Deliverable-Based' | 'Per-Day / Hourly';
+    sowSummary: string;
+    rcmMode: 'NONE' | 'RCMDOM' | 'RCMIMP';
+    ldcCertNo: string;
+    ldcRate: number;
+    ldcValidTo: string;
+  }>({
+    fullName: '',
+    contact: '',
+    retainerFee: 60_000,
+    tdsRate: 10,
+    clientId: 'INTERNAL',
+    contractEndDate: '2027-12-31',
+    engagementModel: 'Fixed Monthly Retainer',
+    sowSummary: '',
+    rcmMode: 'NONE',
+    ldcCertNo: '',
+    ldcRate: 0,
+    ldcValidTo: '',
+  });
   const [bulkAdvOpen, setBulkAdvOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Associate>(() => makeBlankAdvisor());
@@ -202,9 +225,7 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
     }),
     [clients]
   );
-
   const advisorList = useAdvancedListFilter(advisors, advisorFilterConfig);
-
   const payoutPreviews = useMemo(
     () =>
       advisors
@@ -215,12 +236,10 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
         }),
     [advisors, activeCycle, clients]
   );
-
   const totalRetainer = payoutPreviews.reduce((s, p) => s + p.retainerFee, 0);
   const totalTds = payoutPreviews.reduce((s, p) => s + p.tds194jAmount, 0);
   const totalNet = payoutPreviews.reduce((s, p) => s + p.netPayable, 0);
   const pendingInvCount = invoices.filter((i) => i.status === 'Submitted' || i.status === 'Approved').length;
-
   const openCreate = () => {
     const existingMax = advisors.reduce((acc, a) => {
       const m = /^ADV(\d+)$/i.exec(String(a.empCode || '').trim());
@@ -231,13 +250,11 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
     setDraft(makeBlankAdvisor(agencyProfile.state, previewCode));
     setModalOpen(true);
   };
-
   const openEdit = (advisor: Associate) => {
     setEditingId(advisor.id);
     setDraft({ ...advisor });
     setModalOpen(true);
   };
-
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!draft.fullName.trim()) {
@@ -273,7 +290,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
     toast(editingId ? 'Advisor Updated' : 'Advisor Added', `${clean.fullName} saved to isolated Advisors store.`);
     setModalOpen(false);
   };
-
   const handleBulkPushToPayout = (targetAdvisors: Associate[]) => {
     if (!canApproveAdvisor || targetAdvisors.length === 0) return;
     const existingIds = new Set(
@@ -323,7 +339,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
     toast('Bulk Pushed to Payout', `${newInvs.length} advisor invoice(s) queued for ${activeCycle}${skipped > 0 ? ` (${skipped} already queued, skipped)` : ''}.`);
     setSelAdvisorIds([]);
   };
-
   const handleBulkBillAdvisorsToClient = (
     items: Array<{ advisor: Associate; sourceInv?: AdvisorInvoiceRecord }>
   ) => {
@@ -352,7 +367,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
       const dueDt = new Date(`${today}T00:00:00`);
       dueDt.setDate(dueDt.getDate() + (mappedClient.paymentTermsDays || 30));
       const dueIso = dueDt.toISOString().slice(0, 10);
-
       const basePrincipal = payout.retainerFee + payout.reimbursementAmount;
       const totalServiceFee = payout.clientServiceFee + payout.reimbursementServiceFee;
       const taxableValue = basePrincipal + totalServiceFee;
@@ -360,7 +374,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
       const gstRate = isSez ? 0 : 18;
       const gstAmount = isSez ? 0 : Math.round(taxableValue * 0.18);
       const totalAmount = taxableValue + gstAmount;
-
       const invNo = mintInvoiceNo('Advisor', activeCycle, meta.billingState);
       const newClientInv: ClientInvoice = {
         id: mintId('inv'),
@@ -404,7 +417,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
       toast('No Client-Mapped Advisors', `Skipped ${skipped} internal advisor(s) without a mapped client.`, 'warning');
     }
   };
-
   const handleReversePayoutInvoice = (inv: AdvisorInvoiceRecord) => {
     if (!isSuperAdminUser) {
       toast('Super Admin Only', 'Only Super Admin can reverse an advisor invoice once moved to payout.', 'warning');
@@ -421,7 +433,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
     logAudit(activeUser.fullName, `Reversed advisor invoice ${inv.invoiceNo} from ${inv.status} back to Submitted`);
     toast('Invoice Reversed', `${inv.invoiceNo} moved back to Submitted for review.`, 'warning');
   };
-
   const handleAddAdvisorReimbursement = (e: React.FormEvent) => {
     e.preventDefault();
     const adv = advisors.find((a) => a.id === reimbForm.advisorId) ?? advisors[0];
@@ -465,7 +476,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
     setReimbModalOpen(false);
     setReimbForm({ advisorId: '', category: 'Travel & Conveyance', expenseDate: getTodayIso(), amount: 0, description: '' });
   };
-
   const handleBillReimbursementsToClient = (claims: AdvisorReimbursementRecord[]) => {
     const eligible = claims.filter((c) => !c.billedInvoiceNo && c.clientId && c.clientId !== 'INTERNAL');
     if (eligible.length === 0) {
@@ -475,7 +485,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
     const today = getTodayIso();
     let created = 0;
     const billedMap = new Map<string, string>();
-
     // Group by clientId so each client gets one clean Reimbursement invoice
     const byClient = new Map<string, AdvisorReimbursementRecord[]>();
     for (const c of eligible) {
@@ -483,7 +492,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
       list.push(c);
       byClient.set(c.clientId!, list);
     }
-
     byClient.forEach((group, cid) => {
       const mappedClient = clients.find((c) => c.id === cid);
       if (!mappedClient) return;
@@ -496,7 +504,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
       const isSez = meta.gstType === 'SEZ-LUT (0%)';
       const gstAmt = isSez ? 0 : Math.round(taxable * 0.18);
       const total = taxable + gstAmt;
-
       const dueDt = new Date(`${today}T00:00:00`);
       dueDt.setDate(dueDt.getDate() + (mappedClient.paymentTermsDays || 30));
       const invNo = mintInvoiceNo('Reimbursement', activeCycle, meta.billingState);
@@ -530,7 +537,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
         group.forEach((g) => billedMap.set(g.id, invNo));
       }
     });
-
     if (billedMap.size > 0) {
       updateBundle((prev) => ({
         ...prev,
@@ -543,7 +549,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
       setSelReimbIds([]);
     }
   };
-
   const handleCreateCycleInvoice = (advisor: Associate) => {
     const already = invoices.find(
       (inv) => inv.advisorId === advisor.id && inv.cycle === activeCycle && inv.status !== 'Rejected'
@@ -579,7 +584,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
     updateBundle((prev) => ({ ...prev, invoices: [inv, ...prev.invoices] }));
     toast('Monthly Invoice Queued', `${inv.invoiceNo} queued for payout (${inr(inv.netPayable)}).`);
   };
-
   const openClientBillModal = (advisor: Associate, sourceInv?: AdvisorInvoiceRecord) => {
     const mappedClient = clients.find((c) => c.id === advisor.clientId);
     if (!mappedClient || advisor.clientId === 'INTERNAL') {
@@ -591,7 +595,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
     setBillPoNumber(firstPo);
     setBillSourceInvId(sourceInv?.id ?? null);
   };
-
   const handleGenerateClientInvoice = () => {
     if (!billModalAdvisor) return;
     const mappedClient = clients.find((c) => c.id === billModalAdvisor.clientId);
@@ -610,7 +613,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
     const dueDt = new Date(`${today}T00:00:00`);
     dueDt.setDate(dueDt.getDate() + (mappedClient.paymentTermsDays || 30));
     const dueIso = dueDt.toISOString().slice(0, 10);
-
     const basePrincipal = payout.retainerFee + payout.reimbursementAmount;
     const totalServiceFee = payout.clientServiceFee + payout.reimbursementServiceFee;
     const taxableValue = basePrincipal + totalServiceFee;
@@ -618,7 +620,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
     const gstRate = isSez ? 0 : 18;
     const gstAmount = isSez ? 0 : Math.round(taxableValue * 0.18);
     const totalAmount = taxableValue + gstAmount;
-
     const invNo = mintInvoiceNo('Advisor', activeCycle, meta.billingState);
     const newClientInv: ClientInvoice = {
       id: mintId('inv'),
@@ -645,7 +646,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
       sourceIds: billSourceInvId ? [billSourceInvId, billModalAdvisor.id] : [billModalAdvisor.id],
       lineSummary: `Advisor (${billModalAdvisor.fullName} • ${billModalAdvisor.empCode}) Retainer ${inr(payout.retainerFee)} + Service Fee ${inr(payout.clientServiceFee)}`,
     };
-
     const ok = issueClientInvoice({ invoice: newClientInv, allowDuplicateOverride: true });
     if (ok !== false) {
       logAudit(
@@ -655,9 +655,7 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
       setBillModalAdvisor(null);
     }
   };
-
   const labelCls = `block text-[11px] font-bold mb-1 ${dark ? 'text-slate-300' : 'text-slate-700'}`;
-
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -666,10 +664,17 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
             <Briefcase className="w-6 h-6 text-cyan-400" /> Advisors &amp; Consultants
           </h1>
           <p className={`text-xs mt-0.5 ${muted}`}>
-            Independent consultants &amp; 60+ advisors — TDS u/s 194J deducted on base fee excluding GST; quarterly Form 16A issued (exempt from EPF, ESIC, PT, LWF &amp; attendance punch-in).
+            Independent consultants &amp; 60+ advisors — TDS u/s 194J deducted on base fee excluding GST; quarterly Form 131 (ex-Form 16A) issued (exempt from EPF, ESIC, PT, LWF &amp; attendance punch-in).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setQuickInviteOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3 py-2 text-xs font-bold text-white shadow cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Quick Invite (&lt;60s)
+          </button>
           <button
             type="button"
             onClick={() => setBulkAdvOpen(true)}
@@ -732,14 +737,12 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </button>
         </div>
       </div>
-
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard label="Active Advisors" value={String(payoutPreviews.length)} sub={`${advisors.length} total records`} accent="text-cyan-400" cardCls={card} mutedCls={muted} />
         <KpiCard label="Monthly Retainers" value={inr(totalRetainer)} sub="Pre-GST base fee" accent="text-indigo-400" cardCls={card} mutedCls={muted} />
         <KpiCard label="Tax Deducted" value={inr(totalTds)} sub="Professional/technical TDS u/s 194J" accent="text-amber-400" cardCls={card} mutedCls={muted} />
         <KpiCard label="Net Payout" value={inr(totalNet)} sub={`${pendingInvCount} invoices pending paid`} accent="text-emerald-400" cardCls={card} mutedCls={muted} />
       </div>
-
       <div className={`inline-flex flex-wrap items-center gap-1 rounded-xl border p-1 ${dark ? 'bg-slate-900/70 border-slate-800' : 'bg-white border-slate-200'}`}>
         {([
           ['roster', `Advisors Roster (${advisors.length})`],
@@ -759,7 +762,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </button>
         ))}
       </div>
-
       {tab === 'roster' && (
         <div className="space-y-3">
           <AdvancedDataToolbar
@@ -964,7 +966,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
         </div>
         </div>
       )}
-
       {tab === 'reimbursements' && (
         <div className="space-y-3">
           <div className={`rounded-2xl border p-3 flex flex-wrap items-center justify-between gap-2 text-xs ${card}`}>
@@ -1057,7 +1058,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
               </button>
             </div>
           </div>
-
           <div className={`rounded-2xl border overflow-hidden ${card}`}>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -1165,7 +1165,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         </div>
       )}
-
       {tab === 'payouts' && (
         <div className="space-y-3">
           {invoices.length > 0 && (
@@ -1363,7 +1362,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         </div>
       )}
-
       {tab === 'form16a' && (
         <div className={`rounded-2xl border overflow-hidden ${card}`}>
           <div className="overflow-x-auto">
@@ -1408,7 +1406,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         </div>
       )}
-
       {modalOpen && (
         <Modal
           title={editingId ? `Edit Advisor — ${draft.fullName}` : 'Add Advisor / Independent Consultant'}
@@ -1622,7 +1619,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
           onClose={() => setBulkAdvOpen(false)}
         />
       )}
-
       {billModalAdvisor && (() => {
         const mappedClient = clients.find((c) => c.id === billModalAdvisor.clientId);
         if (!mappedClient) return null;
@@ -1640,7 +1636,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
         const gstAmt = isSez ? 0 : Math.round(preview.clientBillableSubtotal * 0.18);
         const grandTotal = preview.clientBillableSubtotal + gstAmt;
         const allPos = mappedClient.workLocations.flatMap((l) => l.pos.map((p) => ({ label: `${p.poNumber} (${l.label})`, value: p.poNumber })));
-
         return (
           <Modal
             dark={dark}
@@ -1664,7 +1659,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </select>
                 </div>
               )}
-
               <div className={`rounded-xl border p-3 space-y-1.5 font-mono text-[11px] ${bdr}`}>
                 <div className="flex justify-between">
                   <span className={muted}>Advisor Monthly Retainer</span>
@@ -1691,11 +1685,9 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   <span>{inr(grandTotal)}</span>
                 </div>
               </div>
-
               <div className={`text-[10px] ${muted}`}>
                 Advisor payout TDS u/s 194J ({preview.tds194jRate}%) applies on {inr(preview.retainerFee + preview.reimbursementAmount)} = <strong className="text-amber-400">{inr(preview.tds194jAmount)}</strong>.
               </div>
-
               <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
@@ -1716,7 +1708,6 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </Modal>
         );
       })()}
-
       {reimbModalOpen && (
         <Modal
           dark={dark}
@@ -1794,6 +1785,219 @@ export const AdvisorsView: React.FC<{ dark: boolean }> = ({ dark }) => {
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+      {quickInviteOpen && (
+        <Modal
+          title="Advisor Onboarding Initiator (<60s Self-Onboarding)"
+          subtitle="SOW, Engagement Model, Sec. 194J / LDC, GST RCMDOM/RCMIMP Flag & Independent Contractor Declaration"
+          onClose={() => setQuickInviteOpen(false)}
+          dark={dark}
+          maxW="max-w-2xl"
+        >
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Full Name *</label>
+                <input
+                  value={quickInviteForm.fullName}
+                  onChange={(e) => setQuickInviteForm((p) => ({ ...p, fullName: e.target.value }))}
+                  placeholder="e.g. Dr. Vivek Kulkarni"
+                  className={`w-full rounded-xl border px-3 py-2 ${inp}`}
+                />
+              </div>
+              <div>
+                <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Email or 10-Digit Mobile *</label>
+                <input
+                  value={quickInviteForm.contact}
+                  onChange={(e) => setQuickInviteForm((p) => ({ ...p, contact: e.target.value }))}
+                  placeholder="advisor@domain.com / 9820012345"
+                  className={`w-full rounded-xl border px-3 py-2 ${inp}`}
+                />
+              </div>
+              <div>
+                <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Engagement Model</label>
+                <select
+                  value={quickInviteForm.engagementModel}
+                  onChange={(e) =>
+                    setQuickInviteForm((p) => ({
+                      ...p,
+                      engagementModel: e.target.value as 'Fixed Monthly Retainer' | 'Milestone / Deliverable-Based' | 'Per-Day / Hourly',
+                    }))
+                  }
+                  className={`w-full rounded-xl border px-3 py-2 font-semibold ${inp}`}
+                >
+                  <option value="Fixed Monthly Retainer">Fixed Monthly Retainer</option>
+                  <option value="Milestone / Deliverable-Based">Milestone / Deliverable-Based</option>
+                  <option value="Per-Day / Hourly">Per-Day / Hourly Advisory</option>
+                </select>
+              </div>
+              <div>
+                <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Monthly Retainer / Fee Cap (₹) *</label>
+                <NumberInput
+                  min={1000}
+                  allowDecimal={false}
+                  value={quickInviteForm.retainerFee}
+                  onValueChange={(v) => setQuickInviteForm((p) => ({ ...p, retainerFee: Math.max(0, v || 0) }))}
+                  className={`w-full rounded-xl border px-3 py-2 font-mono ${inp}`}
+                />
+              </div>
+              <div>
+                <label className={`block text-[11px] font-bold mb-1 ${muted}`}>TDS Section (194J / ITA 2025)</label>
+                <select
+                  value={quickInviteForm.tdsRate}
+                  onChange={(e) => setQuickInviteForm((p) => ({ ...p, tdsRate: Number(e.target.value) === 2 ? 2 : 10 }))}
+                  className={`w-full rounded-xl border px-3 py-2 font-bold ${inp}`}
+                >
+                  <option value={10}>194J(b) — 10% Professional (CA/Legal/Mgmt)</option>
+                  <option value={2}>194J(a) — 2% Technical / IT Advisory</option>
+                </select>
+              </div>
+              <div>
+                <label className={`block text-[11px] font-bold mb-1 ${muted}`}>GST / RCM Self-Invoice Classification</label>
+                <select
+                  value={quickInviteForm.rcmMode}
+                  onChange={(e) => setQuickInviteForm((p) => ({ ...p, rcmMode: e.target.value as 'NONE' | 'RCMDOM' | 'RCMIMP' }))}
+                  className={`w-full rounded-xl border px-3 py-2 font-semibold ${inp}`}
+                >
+                  <option value="NONE">GST Registered / Standard (No RCM)</option>
+                  <option value="RCMDOM">Unregistered Domestic (URP — RCMDOM v1.2)</option>
+                  <option value="RCMIMP">Overseas Consultant (Import — RCMIMP v1.2)</option>
+                </select>
+              </div>
+              <div>
+                <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Mapped Client / Internal</label>
+                <select
+                  value={quickInviteForm.clientId}
+                  onChange={(e) => setQuickInviteForm((p) => ({ ...p, clientId: e.target.value }))}
+                  className={`w-full rounded-xl border px-3 py-2 ${inp}`}
+                >
+                  <option value="INTERNAL">Apxio Advisory (Internal)</option>
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Contract End Date</label>
+                <input
+                  type="date"
+                  value={quickInviteForm.contractEndDate}
+                  onChange={(e) => setQuickInviteForm((p) => ({ ...p, contractEndDate: e.target.value }))}
+                  className={`w-full rounded-xl border px-3 py-2 font-mono ${inp}`}
+                />
+              </div>
+            </div>
+            <div>
+              <label className={`block text-[11px] font-bold mb-1 ${muted}`}>Scope of Work (SOW) &amp; Deliverable Summary</label>
+              <input
+                value={quickInviteForm.sowSummary}
+                onChange={(e) => setQuickInviteForm((p) => ({ ...p, sowSummary: e.target.value }))}
+                placeholder="e.g. Monthly GST/TDS compliance sign-off & quarterly Form 138/140 review"
+                className={`w-full rounded-xl border px-3 py-2 ${inp}`}
+              />
+            </div>
+            {/* Optional Lower Deduction Certificate (LDC u/s 197 / ITA 2025) */}
+            <div className={`rounded-xl border p-3 space-y-2 ${bdr}`}>
+              <div className="text-[11px] font-bold text-cyan-400">
+                Optional: Lower TDS Deduction Certificate (LDC u/s 197 / ITA 2025)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input
+                  value={quickInviteForm.ldcCertNo}
+                  onChange={(e) => setQuickInviteForm((p) => ({ ...p, ldcCertNo: e.target.value.toUpperCase() }))}
+                  placeholder="LDC Cert No. (Optional)"
+                  className={`rounded-lg border px-2.5 py-1.5 font-mono ${inp}`}
+                />
+                <NumberInput
+                  min={0}
+                  max={10}
+                  step={0.5}
+                  value={quickInviteForm.ldcRate}
+                  onValueChange={(v) => setQuickInviteForm((p) => ({ ...p, ldcRate: Math.max(0, Math.min(10, v || 0)) }))}
+                  placeholder="LDC Rate %"
+                  className={`rounded-lg border px-2.5 py-1.5 font-mono ${inp}`}
+                />
+                <input
+                  type="date"
+                  value={quickInviteForm.ldcValidTo}
+                  onChange={(e) => setQuickInviteForm((p) => ({ ...p, ldcValidTo: e.target.value }))}
+                  className={`rounded-lg border px-2.5 py-1.5 font-mono ${inp}`}
+                />
+              </div>
+            </div>
+            <div className={`rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-200`}>
+              <strong>Independent Contractor Safeguard:</strong> Auto-stamps non-employee declaration (exempt from EPF, ESIC, Gratuity, attendance &amp; employee ID cards) and prepares a self-onboarding invite link.
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-inherit">
+              <button
+                type="button"
+                onClick={() => setQuickInviteOpen(false)}
+                className={`rounded-xl border px-4 py-2 font-bold cursor-pointer ${bdr}`}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!quickInviteForm.fullName.trim() || !quickInviteForm.contact.trim()}
+                onClick={() => {
+                  const isEmail = quickInviteForm.contact.includes('@');
+                  const matchedCli = clients.find((c) => c.id === quickInviteForm.clientId);
+                  const newId = mintId('adv');
+                  const empCode = `ADV-${String(advisors.length + 101)}`;
+                  const effTdsRate = quickInviteForm.ldcCertNo.trim() && quickInviteForm.ldcRate > 0 ? quickInviteForm.ldcRate : quickInviteForm.tdsRate;
+                  const newAdvisor: Associate = {
+                    ...makeBlankAdvisor(agencyProfile.state || 'Maharashtra'),
+                    id: newId,
+                    empCode,
+                    fullName: quickInviteForm.fullName.trim(),
+                    email: isEmail ? quickInviteForm.contact.trim().toLowerCase() : '',
+                    mobileNumber: isEmail ? '' : normalizeMobile(quickInviteForm.contact),
+                    monthlyRetainerFee: quickInviteForm.retainerFee,
+                    monthlyGross: quickInviteForm.retainerFee,
+                    salaryStructure: { basic: quickInviteForm.retainerFee, hra: 0, specialAllowance: 0, customComponents: [] },
+                    tds194jRate: effTdsRate,
+                    consultantGstRegistered: quickInviteForm.rcmMode === 'NONE',
+                    clientId: matchedCli ? matchedCli.id : 'INTERNAL',
+                    clientName: matchedCli ? matchedCli.name : 'Apxio Advisory',
+                    contractEndDate: quickInviteForm.contractEndDate || '2027-12-31',
+                    advisorEngagementModel: quickInviteForm.engagementModel,
+                    advisorSowSummary: quickInviteForm.sowSummary.trim() || undefined,
+                    advisorOnboardingStage: 'Invited',
+                    advisorRcmMode: quickInviteForm.rcmMode,
+                    advisorLdcCertNo: quickInviteForm.ldcCertNo.trim() || undefined,
+                    advisorLdcRate: quickInviteForm.ldcCertNo.trim() ? quickInviteForm.ldcRate : undefined,
+                    advisorLdcValidTo: quickInviteForm.ldcValidTo || undefined,
+                  };
+                  updateBundle((prev) => ({ ...prev, advisors: [newAdvisor, ...prev.advisors] }));
+                  const inviteLink = `${typeof window !== 'undefined' ? window.location.origin : 'https://app.apxio.in'}/advisor-invite/${empCode}`;
+                  const agText = [
+                    buildConsultancyAgreementText(newAdvisor, agencyProfile),
+                    '',
+                    '--- ADVISOR SELF-ONBOARDING PACK & INDEPENDENT CONTRACTOR DECLARATION ---',
+                    `Invite Link       : ${inviteLink}`,
+                    `Engagement Model  : ${quickInviteForm.engagementModel}`,
+                    `SOW / Deliverables: ${quickInviteForm.sowSummary || 'As per monthly engagement schedule'}`,
+                    `GST / RCM Mode    : ${quickInviteForm.rcmMode}`,
+                    quickInviteForm.ldcCertNo ? `LDC Certificate   : ${quickInviteForm.ldcCertNo} (${quickInviteForm.ldcRate}% till ${quickInviteForm.ldcValidTo || 'FY End'})` : 'LDC Certificate   : Standard Sec. 194J',
+                    'Declaration       : Independent 194J vendor. No employer-employee relationship, EPF, ESIC, Gratuity, or employee ID card applies.',
+                  ].join('\r\n');
+                  downloadFile(`Advisor_Onboarding_Pack_${empCode}.txt`, agText, 'text/plain');
+                  logAudit(activeUser.fullName, `Initiated Advisor onboarding for ${newAdvisor.fullName} (${empCode}, ${quickInviteForm.engagementModel}, RCM: ${quickInviteForm.rcmMode})`);
+                  toast('Advisor Onboarding Initiated', `${newAdvisor.fullName} (${empCode}) invited & onboarding pack downloaded.`);
+                  setQuickInviteOpen(false);
+                  setQuickInviteForm({
+                    fullName: '', contact: '', retainerFee: 60_000, tdsRate: 10, clientId: 'INTERNAL',
+                    contractEndDate: '2027-12-31', engagementModel: 'Fixed Monthly Retainer',
+                    sowSummary: '', rcmMode: 'NONE', ldcCertNo: '', ldcRate: 0, ldcValidTo: '',
+                  });
+                }}
+                className="rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 px-4 py-2 font-bold text-white cursor-pointer"
+              >
+                Initiate &amp; Download Invite Pack
+              </button>
+            </div>
+          </div>
         </Modal>
       )}
     </div>

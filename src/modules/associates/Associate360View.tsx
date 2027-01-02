@@ -141,10 +141,7 @@ import { resolveCsvClientMatch } from '../../engine/csvClientMatcher';
 import { PiiValue } from '../../components/ui/PiiMask';
 import { NumberInput } from '../../components/ui/NumberInput';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
-
-
 type WorkspaceTab = 'confirmed' | 'prejoining' | 'salaries' | 'extensions' | 'letters';
-
 const STUDIO_CLAUSE_CHIPS = [
   {
     id: 'joining_bonus',
@@ -177,11 +174,9 @@ const STUDIO_CLAUSE_CHIPS = [
       '• Background Verification: Continuation of employment remains contingent upon satisfactory closure of education, identity, and prior employment BGV checks.',
   },
 ] as const;
-
 const STUDIO_ADDENDUM_MARKER = '\n\n--- SPECIAL TERMS & ADDENDUM ---\n';
 type ReadinessFilter = 'ALL' | 'MISSING_KYC' | 'EXPIRING_30D' | 'DNR';
 type AssociateForm = Associate & { dob?: string };
-
 const CONFIRMED_STATUSES: Associate['status'][] = [
   'Active',
   'Onboarding',
@@ -191,7 +186,6 @@ const CONFIRMED_STATUSES: Associate['status'][] = [
   'Absconding',
   'Exited',
 ];
-
 const formatTenureBadge = (dojIso?: string): string => {
   if (!dojIso) return '—';
   const start = new Date(`${dojIso}T00:00:00`).getTime();
@@ -205,14 +199,12 @@ const formatTenureBadge = (dojIso?: string): string => {
   const remM = months % 12;
   return remM > 0 ? `${yrs}y ${remM}m` : `${yrs}y`;
 };
-
 const daysUntilIso = (isoDate?: string): number | null => {
   if (!isoDate) return null;
   const target = new Date(`${isoDate}T00:00:00`).getTime();
   if (Number.isNaN(target)) return null;
   return Math.ceil((target - Date.now()) / 86_400_000);
 };
-
 const hasIncompleteKyc = (a: Associate): boolean => {
   const fullAcc = digitsOnly(a.bankAccountNumber ?? '');
   return (
@@ -222,7 +214,6 @@ const hasIncompleteKyc = (a: Associate): boolean => {
     !validateIfsc(a.ifscCode).valid
   );
 };
-
 export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
   const {
     activeCycle,
@@ -303,7 +294,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
     requiresConsent: boolean;
   } | null>(null);
   const { card, bdr, muted, inp } = getThemeClasses(dark);
-
   const getClientPoOptions = (clientIds: string[]) => {
     const idSet = new Set(clientIds);
     const seen = new Set<string>();
@@ -327,7 +317,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
       });
     return opts;
   };
-
   const isClientCreditHold = (clientId?: string): { hold: boolean; reason: string } => {
     const cli = clients.find((c) => c.id === clientId);
     if (!cli) return { hold: false, reason: '' };
@@ -355,7 +344,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
     }
     return { hold: false, reason: '' };
   };
-
   // 5-Tab Workspace Navigation & Filters
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>(() => {
     const dl = consumeDeepLinkSubTab('associates');
@@ -371,21 +359,17 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
   const [statusFilter, setStatusFilter] = useState<'ALL' | Associate['status']>('ALL');
   const [readinessFilter, setReadinessFilter] = useState<ReadinessFilter>('ALL');
   const [expiryWindow, setExpiryWindow] = useState<'ALL' | '30' | '60' | '90'>('ALL');
-
   // Pagination (2,500+ Scale)
   const [pageSize, setPageSize] = useState<number>(25);
   const [page, setPage] = useState<number>(1);
-
   // Bulk Selections (Roster Bulk Delete, Extensions & Salary Revisions)
   const [selAscIds, setSelAscIds] = useState<string[]>([]);
   const [bulkDelOpen, setBulkDelOpen] = useState(false);
   const [selExtIds, setSelExtIds] = useState<string[]>([]);
   const [selRevIds, setSelRevIds] = useState<string[]>([]);
-
   // Tab 5: Standalone HR Letter & Kit Studio Selected Associate
   const [studioAscId, setStudioAscId] = useState<string>(associates[0]?.id ?? '');
   const [studioSubTab, setStudioSubTab] = useState<'studio' | 'vault'>('studio');
-
   // Modals
   const [confirmModal, setConfirmModal] = useState<{ asc: Associate; actualDoj: string } | null>(null);
   const [onboardAsPreJoining, setOnboardAsPreJoining] = useState(true);
@@ -395,11 +379,9 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
     tab: 'personal' | 'insurance' | 'family' | 'salary' | 'extension';
   }>({ open: false, editId: null, tab: 'personal' });
   const [ascForm, setAscForm] = useState<AssociateForm>(SEED_ASSOCIATES[0]);
-
   const [salaryBuilderMode, setSalaryBuilderMode] = useState<AtsSalaryMode>('ctc');
   const [ctcBuilderTarget, setCtcBuilderTarget] = useState<number>(45_000);
   const [ctcBuilderPct, setCtcBuilderPct] = useState<number>(51);
-
   const [docStudio, setDocStudio] = useState<{
     open: boolean;
     associateId: string;
@@ -428,7 +410,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
     customFacts?: string;
     customFirstScnDate?: string;
   } | null>(null);
-
   // Bulk Revision Modal
   const [bulkRevOpen, setBulkRevOpen] = useState(false);
   const [hrRevTicketModal, setHrRevTicketModal] = useState<{
@@ -447,10 +428,8 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
     reason: string;
   } | null>(null);
   const [revReason, setRevReason] = useState<string>('Annual Appraisal / Increment');
-
   // Client-to-Client Redeployment Modal (Zero F&F)
   const [redeployAsc, setRedeployAsc] = useState<Associate | null>(null);
-
   // DNR Blacklist Modals
   const [dnrFlagModal, setDnrFlagModal] = useState<{ asc: Associate; reason: string } | null>(null);
   const [dnrWatchlistOpen, setDnrWatchlistOpen] = useState(false);
@@ -468,7 +447,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
     approveNameException,
   } = useNameApprovals();
   const [nameParts, setNameParts] = useState<NameParts>({ firstName: '', middleName: '', lastName: '' });
-
   // Bulk CSV & Bulk Extension Modals
   const [bulkAscOpen, setBulkAscOpen] = useState(false);
   const [bulkDefaultClientId, setBulkDefaultClientId] = useState<string>('');
@@ -476,7 +454,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
   const [extPreset, setExtPreset] = useState<'3m' | '6m' | '12m' | 'custom'>('6m');
   const [extDate, setExtDate] = useState(addMonths(getTodayIso(), 12));
   const [extPo, setExtPo] = useState('');
-
   // Derived Pools
   const preJoiners = useMemo(
     () =>
@@ -485,12 +462,10 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
         .sort((a, b) => compareApplicationRefAsc(a.applicationRef, b.applicationRef)),
     [associates]
   );
-
   const confirmedList = useMemo(
     () => associates.filter((a) => a.status !== 'Pre-Joining'),
     [associates]
   );
-
   const expiring30Count = useMemo(
     () =>
       confirmedList.filter((a) => {
@@ -500,9 +475,7 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
       }).length,
     [confirmedList]
   );
-
   const activePool = workspaceTab === 'prejoining' ? preJoiners : confirmedList;
-
   const filteredAssociates = useMemo(() => {
     return activePool.filter((a) => {
       if (clientFilter !== 'ALL' && a.clientId !== clientFilter) return false;
@@ -543,14 +516,12 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
     workspaceTab,
     debouncedSearch,
   ]);
-
   const totalPages = Math.max(1, Math.ceil(filteredAssociates.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const pagedAssociates = useMemo(() => {
     const start = (safePage - 1) * pageSize;
     return filteredAssociates.slice(start, start + pageSize);
   }, [filteredAssociates, safePage, pageSize]);
-
   const openCustomLetterStudio = (asc: Associate, tpl: CustomLetterTemplate): void => {
     const lKey: AnyLetterKey = `custom:${tpl.id}`;
     const effAgency = getClientBillingOffice(asc.clientId);
@@ -593,7 +564,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
       customRemark: '',
     });
   };
-
   const openDocumentStudio = (
     asc: Associate,
     isLetter: boolean,
@@ -650,7 +620,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
       });
     }
   };
-
   const openRedeployModal = (asc: Associate): void => {
     if (clients.length === 0) {
       toast('No Destination Clients', 'Onboard a destination client in Client 360° first.', 'warning');
@@ -658,7 +627,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
     }
     setRedeployAsc(asc);
   };
-
   const openAssociateModal = (asc?: Associate, defaultTab: typeof ascModal.tab = 'personal'): void => {
     if (asc) {
       setOnboardAsPreJoining(asc.status === 'Pre-Joining');
@@ -716,7 +684,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
       const ins = getInsuranceSummary(cli.insurance);
       const todayIso = getTodayIso();
       setOnboardAsPreJoining(true);
-
       const built = buildCtcCompliantStructure({
         targetMonthlyCtc: 45_000,
         basicPctOfCtc: 51,
@@ -734,10 +701,8 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
         cycle: activeCycle,
         minWagesTable: minWagesConfig.table,
       });
-
       setCtcBuilderTarget(built.employerCtc || 45_000);
       setCtcBuilderPct(51);
-
       setAscForm({
         id: `asc-${Date.now()}`,
         empCode: '',
@@ -807,7 +772,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
       setAscModal({ open: true, editId: null, tab: 'personal' });
     }
   };
-
   const applyCtcAutoBuilder = (mappedCli: (typeof clients)[number]): void => {
     const safePct = Math.min(100, Math.max(51, Math.round(ctcBuilderPct) || 51));
     const solved = solveSalaryCalculation({
@@ -832,7 +796,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
       cycle: activeCycle,
       minWagesTable: minWagesConfig.table,
     });
-
     const p = solved.payroll;
     const nextBill =
       solved.clientBillPreGst ||
@@ -874,7 +837,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
       `CTC ${inr(solved.effectiveEmployerCtc)} • Gross ${inr(solved.monthlyGross)} • NTH ${inr(p.netTakeHome)} • Bill ${inr(nextBill)}.`
     );
   };
-
   const saveAssociate = (e: React.FormEvent): void => {
     e.preventDefault();
     const isPreJoinSave = ascModal.editId
@@ -886,7 +848,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
       ascForm.status === 'Onboarding' ||
       origAsc?.status === 'Pre-Joining' ||
       origAsc?.status === 'Onboarding';
-
     if (ascModal.editId && origAsc && !isOnboardingProfile && isCycleLocked && activeUser.role !== 'Super Admin') {
       const payrollFieldChanged =
         origAsc.monthlyGross !== ascForm.monthlyGross ||
@@ -916,7 +877,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
         return;
       }
     }
-
     const effectiveParts: NameParts = nameParts.firstName.trim()
       ? nameParts
       : splitFullName(ascForm.fullName);
@@ -926,7 +886,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
       toast('Missing Mandatory Fields', 'First Name and Date of Joining (DOJ) are required.', 'warning');
       return;
     }
-
     const missingMidOrLast = requiresSuperAdminNameApproval(effectiveParts);
     const nameRec = getNameApprovalRec(ascForm.id);
     if (!isPreJoinSave && missingMidOrLast && !nameRec?.superAdminApproved) {
@@ -938,18 +897,15 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
       );
       return;
     }
-
     if (isPreJoinSave && (!ascForm.mobileNumber || normalizeMobile(ascForm.mobileNumber).length < 10)) {
       setAscModal((m) => ({ ...m, tab: 'personal' }));
       toast('Mobile Number Required', 'Enter a 10-digit Mobile Number for Pre-Joining lookup.', 'warning');
       return;
     }
-
     const panTrim = ascForm.panNumber.trim().toUpperCase();
     const uanTrim = digitsOnly(ascForm.uanNumber);
     const bankAccTrim = digitsOnly(ascForm.bankAccountNumber ?? '');
     const ifscTrim = ascForm.ifscCode.trim().toUpperCase();
-
     if (!isPreJoinSave || panTrim.length > 0) {
       const panCheck = validatePan(panTrim, 'individual');
       if (!panCheck.valid) {
@@ -958,7 +914,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
         return;
       }
     }
-
     if (!isPreJoinSave || uanTrim.length > 0) {
       const uanCheck = validateUan(uanTrim);
       if (!uanCheck.valid) {
@@ -967,7 +922,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
         return;
       }
     }
-
     if (!isPreJoinSave || bankAccTrim.length > 0) {
       const accCheck = validateBankAccount(bankAccTrim);
       if (!accCheck.valid) {
@@ -976,7 +930,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
         return;
       }
     }
-
     if (!isPreJoinSave || ifscTrim.length > 0) {
       const ifscCheck = validateIfsc(ifscTrim);
       if (!ifscCheck.valid) {
@@ -985,7 +938,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
         return;
       }
     }
-
     const nominees = ascForm.familyMembers.filter((f) => f.isNominee);
     const pct = nominees.reduce((s, f) => s + (Number(f.nomineePercent) || 0), 0);
     if (nominees.length > 0 && pct !== 100) {
@@ -993,7 +945,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
       toast('Nominee Share Error', `Total nominee % is ${pct}%. Must equal 100%.`, 'warning');
       return;
     }
-
     const cli = clients.find((c) => c.id === ascForm.clientId) ?? clients[0];
     if (!cli) {
       toast('Onboard a Client First', 'No client account found.', 'warning');
@@ -1004,7 +955,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
     const esicLimit = ascForm.isPwd
       ? STATUTORY_2026.ESIC_PWD_CEILING
       : STATUTORY_2026.ESIC_GENERAL_CEILING;
-
     const todayIso = getTodayIso();
     const prevAsc = ascModal.editId
       ? associates.find((a) => a.id === ascModal.editId)
@@ -1027,7 +977,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
     const wasEsicCovered = Boolean(
       prevAsc && (prevAsc.esicNumber || (prevStatWage > 0 && prevStatWage <= esicLimit))
     );
-
     let nextEsicLockedUntil: string | null =
       ascForm.esicLockedUntil && ascForm.esicLockedUntil >= todayIso
         ? ascForm.esicLockedUntil
@@ -1035,7 +984,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
     const enteredEsic = ascForm.esicNumber?.trim() ? ascForm.esicNumber.trim() : null;
     let nextEsicNumber: string | null = null;
     let autoLockedNotice = '';
-
     const isContributionPeriodStart = todayIso.endsWith('-04-01') || todayIso.endsWith('-10-01');
     if (fullStatWage > 0 && fullStatWage <= esicLimit) {
       nextEsicLockedUntil = getActiveEsicLockExpiryIso(todayIso);
@@ -1054,13 +1002,10 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
     } else if (nextEsicLockedUntil) {
       nextEsicNumber = enteredEsic;
     }
-
     const statutoryBonusEligible = fullStatWage <= STATUTORY_2026.BONUS_ELIGIBILITY_WAGE;
-
     let appRef = ascForm.applicationRef;
     let empCode = ascForm.empCode;
     let nextStatus = ascForm.status;
-
     if (!ascModal.editId) {
       appRef = mintApplicationRef();
       if (onboardAsPreJoining) {
@@ -1071,7 +1016,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
         nextStatus = 'Active';
       }
     }
-
     const finalAsc: Associate = {
       ...ascForm,
       fullName: composedName || ascForm.fullName.trim(),
@@ -1096,7 +1040,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
       esicNumber: nextEsicNumber,
       esicLockedUntil: nextEsicLockedUntil,
     };
-
     if (ascModal.editId) {
       setAssociates((p) => p.map((a) => (a.id === ascModal.editId ? finalAsc : a)));
       toast('Profile Saved', `${finalAsc.fullName} updated (DOJ: ${finalAsc.joiningDate})${autoLockedNotice}.`);
@@ -1119,9 +1062,7 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
     saveNameParts(finalAsc.id, effectiveParts);
     setAscModal({ open: false, editId: null, tab: 'personal' });
   };
-
   const fieldLabelCls = `block text-[11px] font-bold mb-1 ${dark ? 'text-slate-300' : 'text-slate-700'}`;
-
   const renderPaginationBar = () => (
     <div className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t text-xs ${bdr}`}>
       <div className={muted}>
@@ -1172,8 +1113,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
       </div>
     </div>
   );
-
-
   // Shared Full-Featured Joining Kit & 12-Letter Suite (Single Source of Truth for Tab 5 & 360° Modal)
   const renderKitAndLettersSuite = (
     targetAsc: Associate,
@@ -1190,7 +1129,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
     const boxCls = opts.inModal
       ? `rounded-xl border p-3.5 space-y-2.5 ${bdr}`
       : `rounded-2xl border p-4 space-y-3 ${card}`;
-
     return (
       <>
         {/* TOP FULL-WIDTH STRIP: 5-Form Compliance Joining Kit (eliminates uneven-column blank void) */}
@@ -1222,7 +1160,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
               <Printer className="w-3.5 h-3.5" /> Full Kit (Print / PDF)
             </button>
           </div>
-
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2 text-xs">
             {JOINING_KIT_META.map((doc) => {
               const sig = getClickwrapSig(targetAsc.id, 'joiningKit', doc.key);
@@ -1319,9 +1256,7 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
             </span>
           </div>
         </div>
-
         </div>
-
         {/* BOTTOM-LEFT: Custom / Other Consent Letters (Reusable .docx / .txt Upload + Live Data Sync) */}
         <div className="lg:col-span-4 space-y-4">
         <div className={boxCls}>
@@ -1351,7 +1286,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
               + New / Upload Custom Letter
             </button>
           </div>
-
           {customLetterTemplates.length === 0 ? (
             <div className={`rounded-xl border border-dashed px-3.5 py-3 text-[11px] ${bdr} ${muted}`}>
               No custom consent letter templates saved yet. Click <strong>&ldquo;+ New / Upload Custom Letter&rdquo;</strong> to upload a Word (.docx) or text format like <em>Salary Reduction Consent Letter</em> with auto-synced <code>{'{{MERGE_TOKENS}}'}</code>.
@@ -1472,7 +1406,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
           )}
         </div>
         </div>
-
         {/* BOTTOM-RIGHT: Official 12-Letter HR Lifecycle Suite */}
         <div className="lg:col-span-8">
         {/* Official 12-Letter HR Lifecycle Suite */}
@@ -1485,7 +1418,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
               Offer uses Application Ref ({targetAsc.applicationRef || 'APP-YYMM-N'}) • Post-joining letters unlock on Day-1 Associate ID
             </div>
           </div>
-
           <div className="space-y-4 text-xs">
             {(
               [
@@ -1511,7 +1443,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
               const wf = allOccs[0];
               const totalIssuedCnt = issuedOccs.length;
               const latestOccNo = wf ? Math.max(1, wf.occurrenceNo ?? totalIssuedCnt) : 0;
-
               return (
                 <div
                   key={lt.key}
@@ -1803,7 +1734,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
       </>
     );
   };
-
   // Shared Contract Extension Form (Single Source of Truth for 360° Modal & Bulk Extension)
   const renderExtensionControls = (
     targetIds: string[],
@@ -1880,7 +1810,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
       </div>
     );
   };
-
   return (
     <>
       {/* Page Header */}
@@ -2081,7 +2010,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
           </button>
         </div>
       </div>
-
       {/* 5-TAB TOP-LEVEL WORKSPACE BAR */}
       <div
         className={`flex flex-wrap items-center gap-1.5 rounded-2xl border p-1.5 ${
@@ -2115,7 +2043,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
           </button>
         ))}
       </div>
-
       {/* Shared Filter Bar (for Tabs 1–4) */}
       {workspaceTab !== 'letters' && (
         <div className={`flex flex-wrap items-center gap-2.5 rounded-2xl border p-3.5 ${card}`}>
@@ -2131,7 +2058,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
               className={`w-full rounded-xl border pl-9 pr-3 py-2 text-xs outline-none ${inp}`}
             />
           </div>
-
           <SearchableSelect
             ariaLabel="Filter Associates by Client"
             value={clientFilter}
@@ -2151,7 +2077,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
               })),
             ]}
           />
-
           <select
             value={typeFilter}
             onChange={(e) => {
@@ -2164,7 +2089,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
             <option value="Sourcing">Sourcing</option>
             <option value="Transfer">Transfer</option>
           </select>
-
           {workspaceTab !== 'prejoining' && (
             <select
               value={statusFilter}
@@ -2173,7 +2097,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                 setPage(1);
               }}
               className={`rounded-xl border px-3 py-2 text-xs outline-none ${inp}`}
-
             >
               <option value="ALL">All Statuses</option>
               {CONFIRMED_STATUSES.map((st) => (
@@ -2183,13 +2106,10 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
               ))}
             </select>
           )}
-
-
           {workspaceTab === 'confirmed' && (
             <select
               value={readinessFilter}
               onChange={(e) => {
-
                 setReadinessFilter(e.target.value as ReadinessFilter);
                 setPage(1);
               }}
@@ -2203,7 +2123,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
           )}
         </div>
       )}
-
       {/* ====================================================================
           TAB 1 & TAB 2: CONFIRMED ROSTER & PRE-JOINING QUEUE (PAGINATED)
          ==================================================================== */}
@@ -2214,7 +2133,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
               Payroll Firewall Active: Pre-Joining candidates stay excluded from Payroll, EPFO &amp; Billing until Day-1 Confirmation mints their permanent Associate ID.
             </div>
           )}
-
           {selAscIds.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs">
               <div className="font-bold text-rose-300">
@@ -2249,7 +2167,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
               </div>
             </div>
           )}
-
           <div className={`rounded-2xl border overflow-hidden ${card}`}>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -2305,7 +2222,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       const docsCount = Object.values(a.docs).filter(Boolean).length;
                       const kycMissing = hasIncompleteKyc(a);
                       const dLeft = daysUntilIso(a.contractEndDate);
-
                       return (
                         <tr key={a.id} className={`hover:bg-indigo-500/5 ${selAscIds.includes(a.id) ? 'bg-rose-500/5' : ''}`}>
                           <td className="pl-4 pr-2 py-3.5">
@@ -2550,7 +2466,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         </div>
       )}
-
       {/* ====================================================================
           TAB 3: DEDICATED SALARY STRUCTURES & BULK REVISIONS WORKSPACE
          ==================================================================== */}
@@ -2596,7 +2511,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
               </button>
             </div>
           </div>
-
           <div className={`rounded-2xl border overflow-hidden ${card}`}>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -2728,7 +2642,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
             </div>
             {renderPaginationBar()}
           </div>
-
           {/* Immutable Salary Revision History Ledger */}
           <div className={`rounded-2xl border p-4 space-y-2 ${card}`}>
             <div className="text-xs font-extrabold flex items-center gap-1.5 text-emerald-400">
@@ -2764,7 +2677,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         </div>
       )}
-
       {/* ====================================================================
           TAB 4: CONTRACT EXTENSIONS, RENEWALS & REDEPLOYMENT HISTORY
          ==================================================================== */}
@@ -2796,7 +2708,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </button>
               ))}
             </div>
-
             <button
               type="button"
               disabled={filteredAssociates.length === 0}
@@ -2820,7 +2731,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
               {selExtIds.length > 0 ? `(${selExtIds.length})` : ''}
             </button>
           </div>
-
           <div className={`rounded-2xl border overflow-hidden ${card}`}>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -2921,7 +2831,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
             </div>
             {renderPaginationBar()}
           </div>
-
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
             <div className={`rounded-2xl border p-4 space-y-2 ${card}`}>
               <div className="text-xs font-extrabold flex items-center gap-1.5 text-indigo-400">
@@ -2945,7 +2854,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </div>
               )}
             </div>
-
             <div className={`rounded-2xl border p-4 space-y-2 ${card}`}>
               <div className="text-xs font-extrabold flex items-center gap-1.5 text-cyan-400">
                 <ArrowRightLeft className="w-3.5 h-3.5" /> Client Redeployment Ledger — Zero F&amp;F ({redeployments.length})
@@ -2971,14 +2879,12 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         </div>
       )}
-
       {/* ====================================================================
           TAB 5: DEDICATED HR LETTER & JOINING KIT STUDIO
          ==================================================================== */}
       {workspaceTab === 'letters' && (() => {
         const selectedStudioAsc =
           associates.find((a) => a.id === studioAscId) ?? associates[0] ?? null;
-
         if (!selectedStudioAsc) {
           return (
             <div className={`rounded-2xl border border-dashed p-12 text-center space-y-2 ${card}`}>
@@ -2990,10 +2896,7 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
             </div>
           );
         }
-
         const isPre = selectedStudioAsc.status === 'Pre-Joining';
-
-
         return (
           <div className="space-y-4">
             <div className={`rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3 ${card}`}>
@@ -3042,7 +2945,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
               />
               </div>
             </div>
-
               {/* Pending Client Letter Requests & Associate Discrepancy Flags Queue */}
               {letterWorkflowRecords.filter((r) => r.status === 'Requested' || r.status === 'Discrepancy Flagged' || r.status === 'Rejected' || r.status === 'Revision Requested').length > 0 && (
                 <div className="lg:col-span-2 rounded-2xl border border-amber-500/40 bg-amber-500/5 p-4 space-y-2.5 text-xs">
@@ -3171,7 +3073,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </div>
                 </div>
               )}
-
             {studioSubTab === 'vault' ? (
               <DocumentVaultPanel
                 dark={dark}
@@ -3219,7 +3120,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         );
       })()}
-
       {redeployAsc && (
         <AssociateRedeployModal
           dark={dark}
@@ -3232,7 +3132,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
           }}
         />
       )}
-
       {/* BULK SALARY REVISION MODAL (SHARED COMPONENT) */}
       {bulkRevOpen && (
         <BulkSalaryRevisionModal
@@ -3307,7 +3206,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                     directIds.push(a.id);
                   }
                 });
-
               if (directIds.length > 0) {
                 applyBulkSalaryRevision({
                   ids: directIds,
@@ -3340,7 +3238,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
           }}
         />
       )}
-
       {dnrFlagModal && (
         <AssociateDnrFlagModal
           dark={dark}
@@ -3361,7 +3258,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
           onRemove={removeDnr}
         />
       )}
-
       {/* DAY-1 CONFIRMATION MODAL */}
       {confirmModal && (() => {
         const a = confirmModal.asc;
@@ -3458,7 +3354,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
               </div>
             )}
           </div>
-
           <div className={`rounded-xl border p-3.5 space-y-2 ${bdr}`}>
             <div className="flex justify-between">
               <span className={muted}>Mobile Number:</span>
@@ -3475,7 +3370,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
               </span>
             </div>
           </div>
-
           <div>
             <label className={fieldLabelCls}>Actual Date of Joining (Day-1 Verified) *</label>
             <DatePicker
@@ -3484,7 +3378,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
               dark={dark}
             />
           </div>
-
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
@@ -3510,34 +3403,28 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
         </Modal>
         );
       })()}
-
       {/* ====================================================================
           ASSOCIATE 360° 6-TAB MODAL (WITH DNR CHECK, DOB/ADDRESS & STATUSES)
          ==================================================================== */}
       {ascModal.open && (() => {
         const mappedCli = clients.find((c) => c.id === ascForm.clientId) ?? clients[0];
         if (!mappedCli) return null;
-
         const mappedLoc =
           mappedCli.workLocations.find((l) => l.label === ascForm.location) ??
           mappedCli.workLocations[0];
         const availablePos = mappedLoc?.pos ?? [];
         const ins = getInsuranceSummary(mappedCli.insurance);
-
         const structGross = sumStructure(ascForm.salaryStructure);
         const minWageFloor = (minWagesConfig.table[ascForm.state] ?? DEFAULT_MIN_WAGES_TABLE[ascForm.state])[ascForm.skillLevel];
         const mandatoryHra = getMandatoryHra(ascForm.state, ascForm.salaryStructure.basic);
         const stateHraAct = MANDATORY_HRA_RULES[ascForm.state];
-
         const dnrHit = !ascModal.editId
           ? checkDnrMatch(ascForm.mobileNumber, ascForm.panNumber)
           : null;
-
         const panStatus = validatePan(ascForm.panNumber, 'individual');
         const uanStatus = validateUan(ascForm.uanNumber);
         const bankAccStatus = validateBankAccount(ascForm.bankAccountNumber ?? '');
         const ifscStatus = validateIfsc(ascForm.ifscCode);
-
         const lvRec = leavesMap[ascForm.id] ?? {
           clUsed: 0,
           slUsed: 0,
@@ -3551,7 +3438,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
         const clBal = Math.max(0, clQuota - lvRec.clUsed);
         const slBal = Math.max(0, slQuota - lvRec.slUsed);
         const elBal = Math.max(0, elQuota - lvRec.elUsed);
-
         const fullMonthStatutoryWage = Math.round(
           calculateCodeWages(
             buildSalaryComponentsForCodeWages({ ...ascForm, monthlyGross: structGross }, 1),
@@ -3562,7 +3448,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
           ).codeWages
         );
         const statutoryBonusEligible = fullMonthStatutoryWage <= STATUTORY_2026.BONUS_ELIGIBILITY_WAGE;
-
         const esicLimit = ascForm.isPwd
           ? STATUTORY_2026.ESIC_PWD_CEILING
           : STATUTORY_2026.ESIC_GENERAL_CEILING;
@@ -3571,7 +3456,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
           ascForm.esicLockedUntil && ascForm.esicLockedUntil >= todayIso
         );
         const isDirectlyEsicCovered = fullMonthStatutoryWage > 0 && fullMonthStatutoryWage <= esicLimit;
-
         const cycleDays = CYCLE_META[activeCycle].daysInMonth;
         const livePreviewPr = computePayroll(
           {
@@ -3598,17 +3482,14 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
         const below51Ctc =
           livePreviewPr.totalEmployerCTC > 0 &&
           ascForm.salaryStructure.basic < Math.floor(livePreviewPr.totalEmployerCTC * (floorPctPreview / 100));
-
         const internalMarginAmt = ascForm.monthlyBillRate - livePreviewPr.totalEmployerCTC;
         const internalMarginPct =
           ascForm.monthlyBillRate > 0
             ? Number(((internalMarginAmt / ascForm.monthlyBillRate) * 100).toFixed(1))
             : 0;
-
         const nomPct = ascForm.familyMembers
           .filter((f) => f.isNominee)
           .reduce((s, f) => s + (Number(f.nomineePercent) || 0), 0);
-
         const isPreJoiningProfile = ascModal.editId
           ? ascForm.status === 'Pre-Joining'
           : onboardAsPreJoining;
@@ -3620,7 +3501,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
           minWagesConfig.table
         );
         const epfCeiling = getEpfoCeiling(activeCycle);
-
         const insItems = [
           mappedCli.insurance.gmcEnabled && {
             title: 'Group Medical Cover (GMC)',
@@ -3643,7 +3523,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
             monthly: mappedCli.insurance.gtlPremium,
           },
         ].filter(Boolean) as { title: string; detail: string; monthly: number }[];
-
         return (
           <Modal
             title={
@@ -3682,7 +3561,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </div>
                 </div>
               )}
-
               {!ascModal.editId && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
@@ -3715,7 +3593,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </button>
                 </div>
               )}
-
               <div className="flex flex-wrap gap-1.5">
                 {(
                   [
@@ -3740,7 +3617,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </button>
                 ))}
               </div>
-
               {ascModal.editId &&
                 ascForm.status !== 'Pre-Joining' &&
                 ascForm.status !== 'Onboarding' &&
@@ -3757,7 +3633,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       : `Payroll Locked (${activeCycle}) — HR Ops can edit Personal, Family, KYC Vault & Letters freely. Salary, Bank & Statutory fields require Super Admin or switching to an open cycle.`}
                   </div>
                 )}
-
               {/* TAB 1: PERSONAL, DOJ, ADDRESS & STRICT KYC / FULL BANK */}
               {ascModal.tab === 'personal' && (
                 <div className="space-y-3">
@@ -3894,7 +3769,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                     </div>
                   )}
                   <div>
-
                     <label className={fieldLabelCls}>Designation / Role *</label>
                     <input
                       required
@@ -3929,7 +3803,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       </datalist>
                     )}
                   </div>
-
                   {ascModal.editId && ascForm.status !== 'Pre-Joining' && (
                     <div>
                       <label className={fieldLabelCls}>Operational Status</label>
@@ -3948,7 +3821,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       </select>
                     </div>
                   )}
-
                   <div>
                     <label className={fieldLabelCls}>Date of Birth (For Form 2 / Insurance TPA)</label>
                     <DatePicker
@@ -3959,7 +3831,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       clearable
                     />
                   </div>
-
                   <div>
                     <label className={fieldLabelCls}>Father / Spouse Name (EPF Form 2 / 11)</label>
                     <input
@@ -3969,7 +3840,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       className={`w-full rounded-xl border px-3 py-2 ${inp}`}
                     />
                   </div>
-
                   <div className="sm:col-span-2">
                     <label className={fieldLabelCls}>Residential Address (For Letters &amp; Form 1)</label>
                     <input
@@ -3981,7 +3851,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </div>
                     </div>
                   </details>
-
                   <details open className={`rounded-xl border overflow-hidden ${bdr}`}>
                     <summary className={`px-3.5 py-2.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 cursor-pointer select-none flex items-center justify-between ${dark ? 'bg-slate-900/60' : 'bg-slate-50/80'}`}>
                       <span>2. Joining Dates, Contact, Client Deployment &amp; PO</span>
@@ -4005,7 +3874,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                     />
                   </div>
                   <div>
-
                     <label className={fieldLabelCls}>Contract End Date *</label>
                     <DatePicker
                       value={ascForm.contractEndDate}
@@ -4014,7 +3882,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       dark={dark}
                     />
                   </div>
-
                   <div>
                     <label className={fieldLabelCls}>Mobile Number (10-Digit Primary Key) *</label>
                     <input
@@ -4036,7 +3903,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       className={`w-full rounded-xl border px-3 py-2 ${inp}`}
                     />
                   </div>
-
                   <div>
                     <label className={fieldLabelCls}>Engagement Model</label>
                     <select
@@ -4062,7 +3928,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       </span>
                     </label>
                   </div>
-
                   {ascForm.engagementType === 'Transfer' && (
                     <>
                       <div>
@@ -4101,7 +3966,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       </div>
                     </>
                   )}
-
                   <div>
                     <label className={fieldLabelCls}>Gender (MH Women PT ≤₹25k)</label>
                     <select
@@ -4126,7 +3990,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       </span>
                     </label>
                   </div>
-
                   <div>
                     <label className={fieldLabelCls}>Client Account</label>
                     <select
@@ -4206,10 +4069,8 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       ))}
                     </select>
                   </div>
-
                     </div>
                   </details>
-
                   {/* STRICT STATUTORY KYC & FULL BANK ACCOUNT SECTION */}
                   <details open className={`rounded-xl border overflow-hidden ${bdr}`}>
                     <summary className={`px-3.5 py-2.5 text-[11px] font-extrabold uppercase tracking-wider text-cyan-400 cursor-pointer select-none flex items-center justify-between ${dark ? 'bg-slate-900/60' : 'bg-slate-50/80'}`}>
@@ -4217,7 +4078,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       <span className={`font-sans normal-case font-semibold text-[10px] ${muted}`}>Strict Format Enforced</span>
                     </summary>
                     <div className="p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-3">
-
                   <div>
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-[11px] font-bold">
@@ -4264,7 +4124,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       </div>
                     )}
                   </div>
-
                   <div>
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-[11px] font-bold">
@@ -4307,7 +4166,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       className={`w-full rounded-xl border px-3 py-2 font-mono ${inp}`}
                     />
                   </div>
-
                   <div>
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-[11px] font-bold">
@@ -4355,7 +4213,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       </div>
                     )}
                   </div>
-
                   <div>
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-[11px] font-bold">
@@ -4393,7 +4250,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </details>
                 </div>
               )}
-
               {/* TAB 2: DETAILED LOCKED INSURANCE & STANDARD LEAVE BALANCE CARDS */}
               {ascModal.tab === 'insurance' && (
                 <div className="space-y-4">
@@ -4412,7 +4268,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                         <Lock className="w-3 h-3" /> Locked (Client 360°)
                       </span>
                     </div>
-
                     {insItems.length === 0 ? (
                       <div className={`rounded-xl border p-3 text-xs ${bdr} ${muted}`}>
                         No group insurance policies are currently enabled on {mappedCli.name}.
@@ -4438,7 +4293,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                         ))}
                       </div>
                     )}
-
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-fuchsia-500/20 text-xs">
                       <span className={`text-[11px] ${muted}`}>
                         Effective from DOJ (<strong className="font-mono">{ascForm.joiningDate}</strong>) • Included in Employer CTC
@@ -4448,7 +4302,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       </span>
                     </div>
                   </div>
-
                   <div className="rounded-2xl border border-cyan-500/35 bg-cyan-500/10 p-4 space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
@@ -4464,7 +4317,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                         <Lock className="w-3 h-3" /> Locked (Client 360°)
                       </span>
                     </div>
-
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       {(
                         [
@@ -4490,7 +4342,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                         </div>
                       ))}
                     </div>
-
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-cyan-500/20 text-[11px]">
                       <span className={muted}>
                         OSH Code 2020: Annual EL eligibility triggers after <strong>180 working days</strong>
@@ -4502,7 +4353,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </div>
                 </div>
               )}
-
               {/* TAB 3: FAMILY & NOMINEE */}
               {ascModal.tab === 'family' && (
                 <div className="space-y-3">
@@ -4617,7 +4467,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                   ))}
                 </div>
               )}
-
               {/* TAB 4: REDESIGNED SALARY STRUCTURE (GROSS — NTH — CTC) */}
               {ascModal.tab === 'salary' && (
                 <div className="space-y-4">
@@ -4630,7 +4479,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                         EPF Cap: {inr(epfCeiling)} (₹{Math.round(epfCeiling * 0.12)})
                       </span>
                     </div>
-
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className={`text-[10px] font-bold mr-1 ${muted}`}>Calculate From:</span>
                       {(
@@ -4654,7 +4502,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                         </button>
                       ))}
                     </div>
-
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
                       <div className="sm:col-span-4">
                         <label className={fieldLabelCls}>
@@ -4707,7 +4554,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       </div>
                     </div>
                   </div>
-
                   <div className={`rounded-xl border p-3.5 space-y-2.5 ${bdr}`}>
                     <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-inherit">
                       <span className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-400">
@@ -4730,23 +4576,35 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                           : `ESIC N/A (>${inr(esicLimit)})`}
                       </span>
                     </div>
-
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <label className="inline-flex items-start gap-2 cursor-pointer font-semibold text-cyan-300">
-                        <input
-                          type="checkbox"
-                          className="mt-0.5"
-                          checked={Boolean(ascForm.includeMonthlyGratuity)}
-                          onChange={(e) => setAscForm({ ...ascForm, includeMonthlyGratuity: e.target.checked })}
-                        />
-                        <span>
-                          Show &amp; Include Provisional Gratuity (4.81%)
-                          <span className={`block text-[10px] font-normal ${muted}`}>
-                            Monthly employer accrual (actual exit payout depends on tenure &amp; last wage)
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-bold text-cyan-300">
+                          <span>Statutory Gratuity (Mandatory by Law)</span>
+                          <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] text-emerald-400">
+                            CoSS Sec. 53 • {ascForm.isFixedTerm !== false ? '1-Yr FTE' : '5-Yr Perm'}
                           </span>
-                        </span>
-                      </label>
-
+                        </div>
+                        <select
+                          aria-label="Gratuity Provisioning Mode"
+                          value={
+                            ascForm.gratuityProvisionMode ??
+                            (ascForm.includeMonthlyGratuity ? 'monthly_ctc_bill' : 'actuals_on_exit')
+                          }
+                          onChange={(e) => {
+                            const mode = e.target.value as 'monthly_ctc_bill' | 'actuals_on_exit' | 'agency_reserve';
+                            setAscForm({
+                              ...ascForm,
+                              gratuityProvisionMode: mode,
+                              includeMonthlyGratuity: mode !== 'actuals_on_exit',
+                            });
+                          }}
+                          className={`w-full rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold ${inp}`}
+                        >
+                          <option value="monthly_ctc_bill">Monthly Provision (4.81% in CTC &amp; Client Bill)</option>
+                          <option value="actuals_on_exit">At-Actuals on Exit (F&amp;F Pass-Through)</option>
+                          <option value="agency_reserve">Agency Reserve Only (Internal JV Accrual)</option>
+                        </select>
+                      </div>
                       {statutoryBonusEligible ? (
                         <label className="inline-flex items-start gap-2 cursor-pointer font-semibold text-emerald-400">
                           <input
@@ -4779,7 +4637,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                           </label>
                         </div>
                       )}
-
                       <label className="inline-flex items-center gap-2 cursor-pointer">
                         <input
                           type="checkbox"
@@ -4788,7 +4645,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                         />
                         PF on Actuals <span className={`text-[10px] ${muted}`}>(else ₹25k / ₹3k cap)</span>
                       </label>
-
                       <label className="inline-flex items-center gap-2 cursor-pointer">
                         <input
                           type="checkbox"
@@ -4800,9 +4656,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                           <span className={`text-[10px] ${muted}`}>(uncheck only if exempt / age ≥ 58)</span>
                         </span>
                       </label>
-
-
-
                       <label className="inline-flex items-center gap-2 cursor-pointer text-cyan-300">
                         <input
                           type="checkbox"
@@ -4811,7 +4664,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                         />
                         LWW Provision Applicable <span className={`text-[10px] ${muted}`}>(opt-in monthly billing)</span>
                       </label>
-
                       <label className="inline-flex items-center gap-2 cursor-pointer text-amber-300">
                         <input
                           type="checkbox"
@@ -4822,7 +4674,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                         />
                         International Worker (IW — Uncapped PF)
                       </label>
-
                       <div className="inline-flex items-center gap-2">
                         <span className="font-semibold text-indigo-300">Voluntary PF (VPF %):</span>
                         <NumberInput
@@ -4841,7 +4692,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       </div>
                     </div>
                   </div>
-
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label className={fieldLabelCls}>Basic + DA (₹/mo)</label>
@@ -4886,7 +4736,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       />
                     </div>
                   </div>
-
                   <div className="space-y-2">
                     <div className="flex justify-between items-center font-bold">
                       <span>Custom Allowances (Meal / Conveyance / Shift)</span>
@@ -4961,7 +4810,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       </div>
                     ))}
                   </div>
-
                   <div className={`rounded-xl border overflow-hidden ${bdr}`}>
                     <div className={`px-3.5 py-2 border-b flex flex-wrap items-center justify-between gap-2 ${bdr} ${dark ? 'bg-slate-900/80' : 'bg-slate-50'}`}>
                       <span className="font-extrabold text-xs">
@@ -4991,7 +4839,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                           <td className="px-3 py-2 text-right">{inr(livePreviewPr.earnedGross)}</td>
                           <td className="px-3.5 py-2 text-right">{inr(livePreviewPr.earnedGross * 12)}</td>
                         </tr>
-
                         <tr className="text-rose-300"><td className="px-3.5 py-1.5 font-sans">Less: Employee EPF (12% on {inr(livePreviewPr.pfWage)})</td><td className="px-3 py-1.5 text-right">-{inr(livePreviewPr.epfEmployee)}</td><td className="px-3.5 py-1.5 text-right">-{inr(livePreviewPr.epfEmployee * 12)}</td></tr>
                         {(livePreviewPr.vpfEmployee ?? 0) > 0 && (
                           <tr className="text-indigo-300"><td className="px-3.5 py-1.5 font-sans">Less: Voluntary PF (VPF {ascForm.vpfPercent ?? 0}%)</td><td className="px-3 py-1.5 text-right">-{inr(livePreviewPr.vpfEmployee ?? 0)}</td><td className="px-3.5 py-1.5 text-right">-{inr((livePreviewPr.vpfEmployee ?? 0) * 12)}</td></tr>
@@ -5011,7 +4858,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                           <td className="px-3 py-2 text-right">{inr(livePreviewPr.netTakeHome)}</td>
                           <td className="px-3.5 py-2 text-right">{inr(livePreviewPr.netTakeHome * 12)}</td>
                         </tr>
-
                         <tr><td className="px-3.5 py-1.5 font-sans">Employer EPF (12% — EPS {inr(livePreviewPr.epsEmployer)} + Diff {inr(livePreviewPr.epfDiffEmployer)})</td><td className="px-3 py-1.5 text-right">{inr(livePreviewPr.epfEmployer)}</td><td className="px-3.5 py-1.5 text-right">{inr(livePreviewPr.epfEmployer * 12)}</td></tr>
                         <tr><td className="px-3.5 py-1.5 font-sans">Employer EDLI &amp; Admin Charges (1%)</td><td className="px-3 py-1.5 text-right">{inr(livePreviewPr.edliAndAdmin)}</td><td className="px-3.5 py-1.5 text-right">{inr(livePreviewPr.edliAndAdmin * 12)}</td></tr>
                         {livePreviewPr.esicEmployer > 0 && (
@@ -5053,7 +4899,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       </tbody>
                     </table>
                   </div>
-
                   {belowMinWage && (
                     <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-2.5 text-rose-400 font-semibold flex items-center gap-2">
                       <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -5073,7 +4918,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       CTC Policy Alert: Basic ({inr(ascForm.salaryStructure.basic)}) is {liveBasicPctCtc}% of CTC (Policy requires ≥51% of CTC).
                     </div>
                   )}
-
                   <div className={`rounded-xl border border-indigo-500/30 p-3.5 space-y-2.5 ${dark ? 'bg-slate-950/70' : 'bg-indigo-50/50'}`}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-400 flex items-center gap-1.5">
@@ -5120,7 +4964,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                         </button>
                       </div>
                     </div>
-
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                       <div>
                         <label className={fieldLabelCls}>Client Monthly Bill Rate (Pre-GST ₹)</label>
@@ -5163,7 +5006,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </div>
                 </div>
               )}
-
               {/* TAB 6: CONTRACT & EXTENSION */}
               {ascModal.tab === 'extension' &&
                 ascModal.editId &&
@@ -5173,7 +5015,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                   `Apply ${extPreset.toUpperCase()} Extension`,
                   () => setAscModal({ open: false, editId: null, tab: 'personal' })
                 )}
-
               {ascModal.tab !== 'extension' && (
                 <div className="flex justify-end pt-2 border-t border-inherit">
                   <button
@@ -5192,7 +5033,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
           </Modal>
         );
       })()}
-
       {/* INTERACTIVE LETTER & JOINING KIT STUDIO MODAL */}
       {docStudio?.open && (() => {
         const asc = associates.find((a) => a.id === docStudio.associateId) ?? ascForm;
@@ -5295,7 +5135,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                 )}
               </div>
             )}
-
             {docStudio.isLetter && docStudio.mode === 'preview' ? (() => {
               const effAgency = getClientBillingOffice(asc.clientId);
               const qRole = docStudio.quickRole ?? asc.role;
@@ -5304,7 +5143,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
               const qGross = docStudio.quickGross ?? asc.monthlyGross;
               const selClauses = docStudio.selectedClauses ?? [];
               const customNote = docStudio.customClauseNote ?? '';
-
               const rebuildQuickDraft = (overrides: {
                 quickRole?: string;
                 quickLocation?: string;
@@ -5319,7 +5157,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                 const nextGross = overrides.quickGross ?? qGross;
                 const nextClauses = overrides.selectedClauses ?? selClauses;
                 const nextNote = overrides.customClauseNote ?? customNote;
-
                 const patchedAsc: Associate = {
                   ...asc,
                   role: nextRole,
@@ -5347,7 +5184,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                   clauseLines.length > 0
                     ? `${baseText}${STUDIO_ADDENDUM_MARKER}${clauseLines.join('\n')}`
                     : baseText;
-
                 setDocStudio((prev) =>
                   prev
                     ? {
@@ -5363,7 +5199,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                     : prev
                 );
               };
-
               const previewAsc: Associate = {
                 ...asc,
                 role: qRole,
@@ -5384,7 +5219,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                 customSubtitle: isCustomDoc ? docStudio.customSubtitle : undefined,
                 requiresAcceptance: isCustomDoc ? docStudio.requiresConsent : undefined,
               });
-
               return (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs items-start">
                   {/* LEFT PANE: Structured Quick-Edit + Clause Chips */}
@@ -5403,7 +5237,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                         {docStudio.showRawEditor ? 'Hide Raw Text' : 'Advanced Text Edit'}
                       </button>
                     </div>
-
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div>
                         <label className={`block text-[10px] font-bold mb-1 ${muted}`}>Designation / Role</label>
@@ -5414,7 +5247,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                         />
                       </div>
                       <div>
-
                         <label className={`block text-[10px] font-bold mb-1 ${muted}`}>Work Location / Site</label>
                         <input
                           value={qLocation}
@@ -5440,7 +5272,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                         />
                       </div>
                     </div>
-
                     <div className="space-y-1.5">
                       <div className={`text-[10px] font-bold ${muted}`}>One-Click Legal Clause Chips</div>
                       <div className="flex flex-wrap gap-1.5">
@@ -5469,7 +5300,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                         })}
                       </div>
                     </div>
-
                     <div>
                       <label className={`block text-[10px] font-bold mb-1 ${muted}`}>
                         Custom Clause / Special Note (Appended Cleanly)
@@ -5482,7 +5312,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                         className={`w-full rounded-lg border p-2 text-xs ${inp}`}
                       />
                     </div>
-
                     <label className="flex items-center gap-2 text-[11px] font-semibold cursor-pointer">
                       <input
                         type="checkbox"
@@ -5495,7 +5324,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       />
                       <span>Sync Role, Site, DOJ &amp; Gross changes back to Associate Profile on Save/Send</span>
                     </label>
-
                     {docStudio.showRawEditor && (
                       <div className="space-y-1.5 pt-1 border-t border-inherit">
                         <div className="flex flex-wrap items-center justify-between gap-1">
@@ -5536,7 +5364,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                       </div>
                     )}
                   </div>
-
                   {/* RIGHT PANE: Live Branded PDF Preview */}
                   <div className="lg:col-span-7 rounded-xl border border-slate-700/60 bg-white overflow-hidden shadow-inner">
                     <iframe
@@ -5609,7 +5436,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                 />
               </div>
             )}
-
             <div className="flex flex-wrap justify-end gap-2">
               {docStudio.isLetter && (
                 <>
@@ -5624,7 +5450,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                         associateName: asc.fullName,
                         clientId: asc.clientId,
                         clientName: asc.clientName,
-
                         letterKey: lKey,
                         letterTitle: title,
                         issuedBy: activeUser.fullName,
@@ -5770,7 +5595,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
           </Modal>
         );
       })()}
-
       {/* SMART FLEXIBLE BULK ASSOCIATE UPLOAD & UPSERT MODAL */}
       {bulkAscOpen && (
         <SmartBulkUploadModal
@@ -5855,7 +5679,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
             );
             const notes: string[] = [];
             let blocked = false;
-
             if (existing) {
               return {
                 rowNumber: row.rowNumber,
@@ -5867,7 +5690,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                 notes: ['Blocked: Existing associate record cannot be overwritten via bulk upload'],
               };
             }
-
             if (!v.FullName) { blocked = true; notes.push('Missing FullName'); }
             const cliMatch = resolveCsvClientMatch(v.ClientId, clients, bulkDefaultClientId || undefined);
             if (!cliMatch.client) { blocked = true; notes.push(cliMatch.error || 'Client not found'); }
@@ -5877,7 +5699,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
             if (pan && !validatePan(pan, 'individual').valid) notes.push(`Invalid PAN (${pan})`);
             const dnrHit = checkDnrMatch(mob, pan);
             if (dnrHit) { blocked = true; notes.push(`DNR MATCH (${dnrHit.reason})`); }
-
             return {
               rowNumber: row.rowNumber,
               action: 'create',
@@ -5892,7 +5713,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
             let created = 0;
             let skipped = 0;
             const nextAscs = [...associates];
-
             rows.forEach((row) => {
               const v = row.values;
               const empCode = v.EmpCode?.trim();
@@ -5906,19 +5726,16 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                   (panCheck.length === 10 && (a.panNumber || '').toUpperCase() === panCheck) ||
                   (uanCheck.length === 12 && (a.uanNumber || '').replace(/\D/g, '') === uanCheck)
               );
-
               if (exists) {
                 skipped += 1;
                 return;
               }
-
               const gross = parseNumCell(v.MonthlyGross);
               const bill = parseNumCell(v.MonthlyBillRate);
               const doj = parseDateCell(v.JoiningDate);
               const endDt = parseDateCell(v.ContractEndDate);
               const dob = parseDateCell(v.DOB);
               const vpf = parseNumCell(v.VPFPercent);
-
               {
                 const cliMatch = resolveCsvClientMatch(v.ClientId, clients, bulkDefaultClientId || undefined);
                 if (!cliMatch.client || !v.FullName) return;
@@ -5978,7 +5795,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                 created += 1;
               }
             });
-
             setAssociates(nextAscs);
             setBulkAscOpen(false);
             setWorkspaceTab('confirmed');
@@ -6057,7 +5873,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                   />
                 </div>
               </div>
-
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
                   <input
@@ -6067,7 +5882,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                   />
                   Require Associate Consent / e-Sign Block (enables Clickwrap e-Sign in ESS)
                 </label>
-
                 <label className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer">
                   <Upload className="w-3.5 h-3.5" /> Upload .docx / .txt / .md
                   <input
@@ -6095,7 +5909,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                   />
                 </label>
               </div>
-
               <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
                 <div className="flex flex-wrap gap-1">
                   {([
@@ -6140,14 +5953,12 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
                   ))}
                 </select>
               </div>
-
               <textarea
                 rows={12}
                 value={customLetterModal.bodyTemplate}
                 onChange={(e) => setCustomLetterModal({ ...customLetterModal, bodyTemplate: e.target.value })}
                 className={`w-full rounded-xl border p-3 font-mono text-[11px] leading-relaxed outline-none ${inp}`}
               />
-
               <div className="flex justify-end gap-2 pt-2 border-t border-inherit">
                 <button
                   type="button"
@@ -6205,7 +6016,6 @@ export const Associate360View: React.FC<{ dark: boolean }> = ({ dark }) => {
           </Modal>
         );
       })()}
-
       {bulkDelOpen && (() => {
         const toDelete = associates.filter((a) => selAscIds.includes(a.id));
         return (

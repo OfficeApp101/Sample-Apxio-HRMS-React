@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, CheckCircle2, Lock, Unlock, XCircle } from 'lucide-react';
+import { Calendar, CheckCircle2, Download, Lock, Search, Unlock, XCircle } from 'lucide-react';
 import type { ClientAccount } from '../../types/hrms.types';
 import { getTodayIso } from '../../config/statutory.config';
+import { csvEsc, downloadFile } from '../../engine/formatters';
 import {
   getLeaveTypeMeta,
   useLeaveRequests,
@@ -18,7 +19,6 @@ import { isClientCycleLocked } from '../../services/auxiliaryStore';
 import { formatPrettyDate } from '../../components/ui/DatePicker';
 import { Modal } from '../../components/ui/Modal';
 import { StatusPill } from '../../components/ui/StatusPill';
-
 export const ClientLeaveApprovalPanel: React.FC<{
   dark: boolean;
   client: ClientAccount;
@@ -29,9 +29,11 @@ export const ClientLeaveApprovalPanel: React.FC<{
   const { card, bdr, muted, inp } = getThemeClasses(dark);
   const [rejectModal, setRejectModal] = useState<{ req: LeaveApplication; remark: string } | null>(null);
   const [showTeamBalances, setShowTeamBalances] = useState(false);
-
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'Pending' | 'Approved' | 'Rejected'>('ALL');
+  const [typeFilter, setTypeFilter] = useState<string>('ALL');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const isSuperAdmin = activeUser.role === 'Super Admin';
-
   const clientLeaves = useMemo(
     () =>
       requests
@@ -47,9 +49,53 @@ export const ClientLeaveApprovalPanel: React.FC<{
         ),
     [requests, client.id, client.name]
   );
-
   const pendingCount = clientLeaves.filter((r) => r.status === 'Pending').length;
-
+  const filteredLeaves = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return clientLeaves.filter((r) => {
+      if (statusFilter !== 'ALL' && r.status !== statusFilter) return false;
+      if (typeFilter !== 'ALL' && r.leaveType !== typeFilter) return false;
+      if (!q) return true;
+      return `${r.associateName} ${r.empCode} ${r.leaveType} ${r.reason}`.toLowerCase().includes(q);
+    });
+  }, [clientLeaves, search, statusFilter, typeFilter]);
+  const pendingFiltered = filteredLeaves.filter((r) => r.status === 'Pending');
+  const bulkApproveSelected = (): void => {
+    const targets = pendingFiltered.filter((r) => selectedIds.includes(r.id));
+    if (targets.length === 0) return;
+    targets.forEach((req) => approveLeave(req));
+    setSelectedIds([]);
+  };
+  const bulkRejectSelected = (): void => {
+    const targets = pendingFiltered.filter((r) => selectedIds.includes(r.id));
+    if (targets.length === 0) return;
+    const idSet = new Set(targets.map((t) => t.id));
+    updateRequests((prev) =>
+      prev.map((r) =>
+        idSet.has(r.id) && r.status === 'Pending'
+          ? {
+              ...r,
+              status: 'Rejected',
+              reviewedBy: client.contactName || `${client.name} SPOC`,
+              reviewedOn: getTodayIso(),
+              reviewRemark: 'Bulk rejected via Client Portal',
+              lockedByClientApproval: false,
+            }
+          : r
+      )
+    );
+    logAudit(`${client.contactName || client.name} (Client)`, `Bulk rejected ${targets.length} associate leave request(s)`);
+    toast(`Bulk Rejected (${targets.length})`, `${targets.length} leave application(s) rejected.`, 'warning');
+    setSelectedIds([]);
+  };
+  const exportLeavesCsv = (): void => {
+    const header = 'EmpCode,AssociateName,LeaveType,FromDate,ToDate,Days,Status,Reason,ReviewedBy';
+    const rows = filteredLeaves.map((r) =>
+      [csvEsc(r.empCode), csvEsc(r.associateName), csvEsc(r.leaveType), csvEsc(r.fromDate), csvEsc(r.toDate), r.days, csvEsc(r.status), csvEsc(r.reason), csvEsc(r.reviewedBy || '')].join(',')
+    );
+    downloadFile(`Client_Leaves_${client.clientCode || client.id}_${getTodayIso()}.csv`, [header, ...rows].join('\r\n'), 'text/csv');
+    toast('Leaves Exported', `Exported ${filteredLeaves.length} leave row(s) to CSV.`);
+  };
   const isLeaveInLockedCycle = (req: LeaveApplication): boolean => {
     const startDay = normalizeAttendanceStartDay(client.attendanceCycleStartDay);
     const cycDates = getCycleDates(activeCycle, startDay);
@@ -59,7 +105,6 @@ export const ClientLeaveApprovalPanel: React.FC<{
     if (!overlaps) return false;
     return isCycleLocked || isClientCycleLocked(activeCycle, client.id);
   };
-
   const approveLeave = (req: LeaveApplication): void => {
     if (isLeaveInLockedCycle(req) && !isSuperAdmin) {
       toast(
@@ -84,7 +129,6 @@ export const ClientLeaveApprovalPanel: React.FC<{
           : r
       )
     );
-
     // 2. Deduct ONLY quota-backed leaves (CL / SL / EL) from Payroll Leave Tracker (`leavesMap`)
     //    Maternity (ML), Paternity (PTL), Comp-Off (CO), LOP & Other Paid never distort EL balance
     const curr = leavesMap[req.associateId] ?? {
@@ -102,7 +146,6 @@ export const ClientLeaveApprovalPanel: React.FC<{
         : req.leaveType === 'EL'
         ? 'elUsed'
         : null;
-
     setLeavesMap((prev) => ({
       ...prev,
       [req.associateId]: {
@@ -112,7 +155,6 @@ export const ClientLeaveApprovalPanel: React.FC<{
         lastLeaveDate: req.toDate,
       },
     }));
-
     // 3. Auto-sync Daily Attendance & Payroll Payable/Billable days if dates fall in activeCycle window
     const startDay = normalizeAttendanceStartDay(client.attendanceCycleStartDay);
     const cycDates = getCycleDates(activeCycle, startDay);
@@ -120,7 +162,6 @@ export const ClientLeaveApprovalPanel: React.FC<{
     const cycEnd = cycDates[cycDates.length - 1] ?? '';
     const overlapsActiveCycle =
       Boolean(cycStart && cycEnd) && req.fromDate <= cycEnd && req.toDate >= cycStart;
-
     const targetAsc = resolvedMap.get(req.associateId);
     if (overlapsActiveCycle && targetAsc && (!isLeaveInLockedCycle(req) || isSuperAdmin)) {
       const nextSum = recalculateMergedAttendanceSummary({
@@ -135,7 +176,6 @@ export const ClientLeaveApprovalPanel: React.FC<{
         overtimeHours: nextSum.otHours,
       });
     }
-
     const meta = getLeaveTypeMeta(req.leaveType);
     const winLbl = formatAttendanceCycleWindow(activeCycle, startDay);
     logAudit(
@@ -149,7 +189,6 @@ export const ClientLeaveApprovalPanel: React.FC<{
         : `${req.associateName}: ${req.days}d ${meta.shortTag} approved & locked (dates fall outside ${activeCycle} window ${winLbl}; will auto-fill in matching cycle).`
     );
   };
-
   const confirmRejectLeave = (e: React.FormEvent): void => {
     e.preventDefault();
     if (!rejectModal) return;
@@ -185,7 +224,6 @@ export const ClientLeaveApprovalPanel: React.FC<{
     toast('Leave Declined', `Notified ${req.associateName} in Associate ESS.`, 'warning');
     setRejectModal(null);
   };
-
   const clientReviseOnce = (req: LeaveApplication): void => {
     if (isLeaveInLockedCycle(req) && !isSuperAdmin) {
       toast('Payroll Locked — Super Admin Only', `${activeCycle} payroll is locked.`, 'warning');
@@ -243,7 +281,6 @@ export const ClientLeaveApprovalPanel: React.FC<{
       'warning'
     );
   };
-
   const superAdminReopen = (req: LeaveApplication): void => {
     if (!isSuperAdmin) return;
     if (req.status === 'Approved') {
@@ -281,7 +318,6 @@ export const ClientLeaveApprovalPanel: React.FC<{
     logAudit(activeUser.fullName, `Super Admin unlocked approved leave for ${req.associateName} (${req.fromDate})`);
     toast('Super Admin Override', `Unlocked ${req.associateName}'s leave back to Pending.`, 'warning');
   };
-
   return (
     <div className={`rounded-2xl border overflow-hidden ${card}`}>
       <div className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2 ${bdr}`}>
@@ -293,11 +329,79 @@ export const ClientLeaveApprovalPanel: React.FC<{
           Approved leaves auto-fill Daily Attendance Grid (L / HD / A) &amp; lock (Super Admin edit only)
         </span>
       </div>
-
+      <div className={`px-4 py-2.5 border-b flex flex-wrap items-center gap-2 text-xs ${bdr}`}>
+        <div className="relative flex-1 min-w-[180px]">
+          <Search className={`w-3.5 h-3.5 absolute left-2.5 top-2 ${muted}`} />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search associate, EmpCode, reason..."
+            className={`w-full rounded-xl border pl-8 pr-3 py-1.5 text-xs outline-none ${inp}`}
+          />
+        </div>
+        <select
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value)}
+          className={`rounded-xl border px-2.5 py-1.5 text-xs ${inp}`}
+        >
+          <option value="ALL">All Types</option>
+          <option value="CL">CL</option>
+          <option value="SL">SL</option>
+          <option value="EL">EL</option>
+          <option value="CO">CO</option>
+          <option value="LOP">LOP</option>
+        </select>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'Pending' | 'Approved' | 'Rejected')}
+          className={`rounded-xl border px-2.5 py-1.5 text-xs ${inp}`}
+        >
+          <option value="ALL">All Statuses</option>
+          <option value="Pending">Pending</option>
+          <option value="Approved">Approved</option>
+          <option value="Rejected">Rejected</option>
+        </select>
+        {pendingFiltered.length > 0 && (
+          <>
+            <button
+              type="button"
+              disabled={selectedIds.length === 0}
+              onClick={bulkApproveSelected}
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 px-2.5 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" /> Bulk Approve ({selectedIds.length})
+            </button>
+            <button
+              type="button"
+              disabled={selectedIds.length === 0}
+              onClick={bulkRejectSelected}
+              className="inline-flex items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 px-2.5 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+            >
+              <XCircle className="w-3.5 h-3.5" /> Bulk Reject
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          disabled={filteredLeaves.length === 0}
+          onClick={exportLeavesCsv}
+          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold cursor-pointer disabled:opacity-40 ${bdr}`}
+        >
+          <Download className="w-3.5 h-3.5 text-cyan-400" /> Export (.csv)
+        </button>
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead className={`border-b ${bdr} ${muted}`}>
             <tr>
+              <th className="pl-4 pr-2 py-2.5 w-8">
+                <input
+                  type="checkbox"
+                  aria-label="Select all pending leaves"
+                  checked={pendingFiltered.length > 0 && pendingFiltered.every((r) => selectedIds.includes(r.id))}
+                  onChange={(e) => setSelectedIds(e.target.checked ? pendingFiltered.map((r) => r.id) : [])}
+                />
+              </th>
               <th className="px-4 py-2.5">Associate</th>
               <th className="px-3 py-2.5">Leave Type &amp; Dates</th>
               <th className="px-3 py-2.5">Days</th>
@@ -307,18 +411,30 @@ export const ClientLeaveApprovalPanel: React.FC<{
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/40">
-            {clientLeaves.length === 0 ? (
+            {filteredLeaves.length === 0 ? (
               <tr>
-                <td colSpan={6} className={`px-4 py-8 text-center ${muted}`}>
-                  No leave requests submitted by associates at {client.name} yet.
+                <td colSpan={7} className={`px-4 py-8 text-center ${muted}`}>
+                  No matching leave requests for {client.name}.
                 </td>
               </tr>
             ) : (
-              clientLeaves.map((req) => {
+              filteredLeaves.map((req) => {
                 const meta = getLeaveTypeMeta(req.leaveType);
                 const isOtherPaid = req.leaveType === 'OTHER_PAID';
                 return (
                   <tr key={req.id} className="hover:bg-indigo-500/5">
+                    <td className="pl-4 pr-2 py-3">
+                      <input
+                        type="checkbox"
+                        disabled={req.status !== 'Pending'}
+                        checked={selectedIds.includes(req.id)}
+                        onChange={(e) =>
+                          setSelectedIds((prev) =>
+                            e.target.checked ? [...prev, req.id] : prev.filter((id) => id !== req.id)
+                          )
+                        }
+                      />
+                    </td>
                     <td className="px-4 py-3">
                       <div className="font-bold">{req.associateName}</div>
                       <div className={`font-mono text-[10px] ${muted}`}>{req.empCode}</div>
@@ -422,7 +538,6 @@ export const ClientLeaveApprovalPanel: React.FC<{
           </tbody>
         </table>
       </div>
-
       {/* Collapsible Team Leave Balances & Usage (All 8 Leave Types) */}
       <div className={`border-t px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${bdr}`}>
         <span className={`text-[11px] font-bold ${muted}`}>
@@ -485,7 +600,6 @@ export const ClientLeaveApprovalPanel: React.FC<{
           </div>
         );
       })()}
-
       {rejectModal && (
         <Modal
           title={`Decline Leave — ${rejectModal.req.associateName}`}
@@ -524,5 +638,3 @@ export const ClientLeaveApprovalPanel: React.FC<{
     </div>
   );
 };
-
-

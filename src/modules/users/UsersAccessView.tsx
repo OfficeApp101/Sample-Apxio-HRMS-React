@@ -13,13 +13,15 @@ import {
   UserCheck,
   UserPlus,
 } from 'lucide-react';
-import type { DataScope, UserAccount, UserPermissions, UserRole } from '../../types/hrms.types';
+import type { BaseLoginRole, DataScope, UserAccount, UserPermissions, UserRole } from '../../types/hrms.types';
 import {
+  EXTERNAL_AUDITOR_CAPABILITIES,
   PERMISSION_LABELS,
   ROLE_PERMISSION_PRESETS,
   USER_ROLES,
   getEffectivePermissions,
   isSuperAdmin,
+  resolveBaseLoginRole,
 } from '../../config/rbac.config';
 import { normalizeMobile } from '../../engine/formatters';
 import { useInternalStaff } from '../../services/internalStaff.store';
@@ -28,7 +30,6 @@ import { KpiCard } from '../../components/ui/KpiCard';
 import { Modal } from '../../components/ui/Modal';
 import { PageInfoPopover } from '../../components/ui/PageInfoPopover';
 import { StatusPill } from '../../components/ui/StatusPill';
-
 export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const {
     users,
@@ -61,11 +62,9 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
   );
   const [userSource, setUserSource] = useState<'coreTeam' | 'external'>('coreTeam');
   const [selectedCoreId, setSelectedCoreId] = useState<string>('');
-
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | UserRole>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | UserAccount['status']>('ALL');
-
   // Create / Edit User Modal
   const [userModal, setUserModal] = useState<{ open: boolean; editId: string | null }>({
     open: false,
@@ -76,6 +75,8 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
     email: string;
     mobile: string;
     role: UserRole;
+    baseRole: BaseLoginRole;
+    accessExpiresAt: string;
     dataScope: DataScope;
     assignedClientIds: string[];
     permissionOverrides: Partial<UserPermissions>;
@@ -84,17 +85,17 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
     email: '',
     mobile: '',
     role: 'Recruiter',
+    baseRole: 'general_user',
+    accessExpiresAt: '',
     dataScope: 'own',
     assignedClientIds: [],
     permissionOverrides: {},
   });
-
   // Safe Delete & Mandatory Handover Modal
   const [deleteModal, setDeleteModal] = useState<{
     user: UserAccount;
     handoverToUserId: string;
   } | null>(null);
-
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
     return users.filter((u) => {
@@ -104,7 +105,6 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
       return `${u.fullName} ${u.email} ${u.mobile} ${u.role}`.toLowerCase().includes(q);
     });
   }, [users, search, roleFilter, statusFilter]);
-
   const openCreateModal = (): void => {
     setUserSource('coreTeam');
     setSelectedCoreId('');
@@ -113,41 +113,46 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
       email: '',
       mobile: '',
       role: 'Recruiter',
+      baseRole: 'general_user',
+      accessExpiresAt: '',
       dataScope: 'own',
       assignedClientIds: [],
       permissionOverrides: {},
     });
     setUserModal({ open: true, editId: null });
   };
-
   const openEditModal = (u: UserAccount): void => {
     setForm({
       fullName: u.fullName,
       email: u.email,
       mobile: u.mobile,
       role: u.role,
+      baseRole: resolveBaseLoginRole(u),
+      accessExpiresAt: u.accessExpiresAt ? u.accessExpiresAt.slice(0, 10) : '',
       dataScope: u.dataScope,
       assignedClientIds: [...u.assignedClientIds],
       permissionOverrides: { ...(u.permissionOverrides ?? {}) },
     });
     setUserModal({ open: true, editId: u.id });
   };
-
   const handleSaveUser = (e: React.FormEvent): void => {
     e.preventDefault();
+    const payload = {
+      ...form,
+      accessExpiresAt: form.accessExpiresAt ? `${form.accessExpiresAt}T23:59:59.000Z` : null,
+    };
     if (userModal.editId) {
-      updateUser(userModal.editId, form);
+      updateUser(userModal.editId, payload);
       setUserModal({ open: false, editId: null });
       return;
     }
     if (!canCreateCoreUser) return;
     if (userSource === 'external' && !canAddExternalUser) return;
     if (userSource === 'coreTeam' && !form.fullName.trim()) return;
-    if (createUser(form)) {
+    if (createUser(payload)) {
       setUserModal({ open: false, editId: null });
     }
   };
-
   const openDeleteDialog = (u: UserAccount): void => {
     const fallback = users.find((x) => x.id !== u.id && x.status === 'Active');
     setDeleteModal({
@@ -155,7 +160,6 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
       handoverToUserId: fallback?.id ?? '',
     });
   };
-
   const fieldLabelCls = `block text-[11px] font-bold mb-1 ${dark ? 'text-slate-300' : 'text-slate-700'}`;
   const activeCount = users.filter((u) => u.status === 'Active').length;
   const recruiterCount = users.filter(
@@ -163,7 +167,6 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
   ).length;
   const suspendedCount = users.filter((u) => u.status === 'Suspended').length;
   const archivedCount = users.filter((u) => u.status === 'Archived').length;
-
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -192,7 +195,6 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </button>
         )}
       </div>
-
       {/* Active Audited Impersonation Banner (Phase F3) */}
       {impersonatedByUserId && (
         <div className="rounded-2xl border border-amber-500/45 bg-amber-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -212,7 +214,6 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </button>
         </div>
       )}
-
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard label="Active Staff Accounts" value={`${activeCount}`} sub={`${users.length} total accounts`} accent="text-emerald-400" cardCls={card} mutedCls={muted} />
@@ -220,7 +221,6 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
         <KpiCard label="Suspended (Frozen)" value={`${suspendedCount}`} sub="Instant access kill-switch" accent="text-rose-400" cardCls={card} mutedCls={muted} />
         <KpiCard label="Archived (Handed Over)" value={`${archivedCount}`} sub="Audit trail 100% preserved" cardCls={card} mutedCls={muted} />
       </div>
-
       {/* Filters */}
       <div className={`flex flex-wrap items-center gap-3 rounded-2xl border p-3.5 ${card}`}>
         <div className="relative flex-1 min-w-[220px]">
@@ -253,7 +253,6 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
           <option value="Archived">Archived</option>
         </select>
       </div>
-
       {/* Users Directory Table */}
       <div className={`rounded-2xl border overflow-hidden ${card}`}>
         <div className="overflow-x-auto">
@@ -281,7 +280,6 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     f.status !== 'Closed'
                 ).length;
                 const isCurrent = activeUser.id === u.id;
-
                 return (
                   <tr key={u.id} className="hover:bg-indigo-500/5">
                     <td className="px-4 py-3.5">
@@ -400,7 +398,6 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </table>
         </div>
       </div>
-
       {/* CREATE / EDIT USER & PERMISSION OVERRIDES MODAL */}
       {userModal.open && (() => {
         const basePerms = ROLE_PERMISSION_PRESETS[form.role];
@@ -408,7 +405,6 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
           ...basePerms,
           ...form.permissionOverrides,
         };
-
         return (
           <Modal
             title={userModal.editId ? `Edit User & Access — ${form.fullName}` : 'Create New Internal User'}
@@ -542,6 +538,45 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     ))}
                   </select>
                 </div>
+                <div>
+                  <label className={fieldLabelCls}>Auth Login Role (Strict 2-Role)</label>
+                  <select
+                    value={form.baseRole}
+                    onChange={(e) => setForm({ ...form, baseRole: e.target.value as BaseLoginRole })}
+                    className={`w-full rounded-xl border px-3 py-2 font-mono text-xs font-bold ${inp}`}
+                  >
+                    <option value="general_user">general_user (Capability Scoped)</option>
+                    <option value="super_admin">super_admin (Full Org Admin)</option>
+                  </select>
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-bold">Access Expiry (Optional — Auditors)</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const d = new Date(Date.now() + 15 * 86_400_000).toISOString().slice(0, 10);
+                        setForm({
+                          ...form,
+                          role: 'Compliance Officer',
+                          baseRole: 'general_user',
+                          dataScope: 'all',
+                          accessExpiresAt: d,
+                          permissionOverrides: { ...EXTERNAL_AUDITOR_CAPABILITIES },
+                        });
+                      }}
+                      className="text-[10px] font-bold text-cyan-400 hover:underline cursor-pointer"
+                    >
+                      Apply 15d CA/Legal Auditor Preset
+                    </button>
+                  </div>
+                  <input
+                    type="date"
+                    value={form.accessExpiresAt}
+                    onChange={(e) => setForm({ ...form, accessExpiresAt: e.target.value })}
+                    className={`w-full rounded-xl border px-3 py-2 font-mono text-xs ${inp}`}
+                  />
+                </div>
                 <div className="sm:col-span-2">
                   <label className={fieldLabelCls}>Row-Level Data Scope</label>
                   <div className="grid grid-cols-3 gap-2">
@@ -569,7 +604,6 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </div>
                 </div>
               </div>
-
               {/* Optional Client Assignment (Multi-Select Checkboxes) */}
               {clients.length > 0 && form.dataScope !== 'all' && (
                 <div className={`rounded-xl border p-3 space-y-2 ${bdr}`}>
@@ -605,7 +639,6 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </div>
                 </div>
               )}
-
               {/* Granular Per-User Permission Overrides */}
               <div className={`rounded-xl border p-3.5 space-y-2.5 ${bdr}`}>
                 <div className="flex items-center justify-between">
@@ -644,7 +677,6 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   ))}
                 </div>
               </div>
-
               <div className="flex justify-end gap-2 pt-2 border-t border-inherit">
                 <button
                   type="button"
@@ -665,7 +697,6 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </Modal>
         );
       })()}
-
       {/* SAFE DELETE & MANDATORY HANDOVER MODAL */}
       {deleteModal && (() => {
         const u = deleteModal.user;
@@ -680,7 +711,6 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
         );
         const needsHandover = ownedCands > 0 || ownedFlags > 0 || hasAudit;
         const eligibleTargets = users.filter((x) => x.id !== u.id && x.status === 'Active');
-
         return (
           <Modal
             title={`Delete / Archive User — ${u.fullName}`}
@@ -705,7 +735,6 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   Zero active ATS candidates, flags, or audit logs found. This account can be <strong>permanently deleted</strong> cleanly.
                 </div>
               )}
-
               {needsHandover && (
                 <div>
                   <label className={fieldLabelCls}>Transfer Active Pipeline &amp; Flags To *</label>
@@ -724,7 +753,6 @@ export const UsersAccessView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </select>
                 </div>
               )}
-
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"

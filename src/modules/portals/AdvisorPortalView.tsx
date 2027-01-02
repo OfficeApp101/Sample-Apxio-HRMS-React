@@ -13,15 +13,15 @@ import {
   Upload,
   Wallet,
 } from 'lucide-react';
-import { getFyQuarterLabel, getTodayIso } from '../../config/statutory.config';
+import { getFinancialYearLabel, getFyQuarterLabel, getTodayIso } from '../../config/statutory.config';
 import { buildConsultancyAgreementText, computeConsultantPayout } from '../../engine/internalAndConsultant.engine';
+import { downloadAdvisorFyTaxPackZip } from '../../engine/essBulkExport.engine';
 import { downloadFile, inr } from '../../engine/formatters';
 import { maskBankAccount } from '../../engine/validators.engine';
 import { mintId } from '../../engine/idGenerator';
 import { useConsultants, type AdvisorInvoiceRecord, type AdvisorReimbursementCategory, type AdvisorReimbursementRecord } from '../../services/consultants.store';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { DatePicker } from '../../components/ui/DatePicker';
-import { DigitalIdCardModal } from '../../components/ui/DigitalIdCardModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { DpdpFirstLoginGate } from '../../components/shared/DpdpFirstLoginGate';
@@ -64,7 +64,6 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
   });
   const [closureDate, setClosureDate] = useState(getTodayIso());
   const [closureNote, setClosureNote] = useState('');
-  const [idCardOpen, setIdCardOpen] = useState(false);
   if (!activeAdvisor) {
     return (
       <div className={`rounded-2xl border p-10 text-center space-y-2 ${card}`}>
@@ -110,7 +109,7 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
     pillar === 'pay_tax'
       ? [
           { key: 'invoices', label: `Retainer Invoices (${myInvoices.length})`, active: paySub === 'invoices', onClick: () => setPaySub('invoices') },
-          { key: 'form16a', label: 'Quarterly Form 16A (194J)', active: paySub === 'form16a', onClick: () => setPaySub('form16a') },
+          { key: 'form16a', label: 'Quarterly Form 131 (ex-16A • 194J)', active: paySub === 'form16a', onClick: () => setPaySub('form16a') },
         ]
       : pillar === 'docs_letters'
       ? [
@@ -140,11 +139,10 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
         subtitle={`${activeAdvisor.role} • ${mappedClientLabel} (${activeAdvisor.state})${activeAdvisor.mobileNumber ? ` • +91 ${activeAdvisor.mobileNumber}` : ''}`}
         highlights={[
           'Submit monthly deliverable retainer invoices & track approval/UTR status live',
-          'Track quarterly Form 16A TDS certificates deducted under Section 194J',
+          'Track quarterly Form 131 (ex-Form 16A) TDS certificates under ITA 2025 / Sec. 194J',
           'Download & e-Sign your Consultancy Agreement / NDA and upload KYC & Bank proofs in Document Vault',
           'Request Bank / Profile updates or initiate formal Contract Closure notices',
         ]}
-        onOpenIdCard={() => setIdCardOpen(true)}
         idCardLabel="Digital ID Card"
         headerRight={
           activeUser.role === 'Super Admin' && advisors.length > 1 ? (
@@ -190,6 +188,31 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
         >
         {pillar === 'pay_tax' && paySub === 'invoices' && (
           <div className="space-y-4">
+            <div className={`rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs ${card}`}>
+              <div>
+                <div className="font-extrabold text-cyan-400">FY CA Tax &amp; Retainer Pack ({getFinancialYearLabel(activeCycle)})</div>
+                <div className={`text-[10px] ${muted}`}>
+                  Bundles all monthly retainer invoices, Form 131 (ex-16A) summary CSV, reimbursements &amp; signed consultancy agreement in one ZIP.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const fy = getFinancialYearLabel(activeCycle);
+                  const res = downloadAdvisorFyTaxPackZip({
+                    advisor: activeAdvisor,
+                    invoices: myInvoices,
+                    reimbursements: myReimbursements,
+                    agreementText: buildConsultancyAgreementText(activeAdvisor, agencyProfile),
+                    fyLabel: fy,
+                  });
+                  toast('FY Advisor Tax Pack Downloaded', `${res.invoiceCount} invoice(s) bundled in ${res.filename}.`);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-3.5 py-2 text-xs font-bold text-white shadow cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5" /> Download FY Tax Pack (.zip)
+              </button>
+            </div>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -313,13 +336,13 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
         {pillar === 'pay_tax' && paySub === 'form16a' && (
           <div className={`rounded-2xl border overflow-hidden ${card}`}>
             <div className={`px-4 py-3 border-b text-xs ${bdr}`}>
-              <strong>Quarterly Form 16A Vault</strong> <span className={muted}>— Professional/technical TDS deducted under Sec. 194J.</span>
+              <strong>Quarterly Form 131 (ex-16A) Vault</strong> <span className={muted}>— Professional/technical TDS deducted under Sec. 194J.</span>
             </div>
             <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <tbody className={`divide-y ${dark ? 'divide-slate-800/50' : 'divide-slate-200'}`}>
                 {myInvoices.length === 0 ? (
-                  <tr><td className={`px-4 py-8 text-center ${muted}`}>No Form 16A records yet.</td></tr>
+                  <tr><td className={`px-4 py-8 text-center ${muted}`}>No Form 131 (ex-16A) records yet.</td></tr>
                 ) : myInvoices.map((inv) => (
                   <tr key={inv.id}>
                     <td className="px-4 py-2.5 font-mono font-bold">{inv.invoiceNo} ({inv.cycle})</td>
@@ -656,7 +679,7 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
               <LogOut className="w-4 h-4" /> Contract Closure Notice
             </div>
             <p className={muted}>
-              Submit formal notice per your consultancy agreement. All pending deliverable invoices and Form 16A certificates remain accessible.
+              Submit formal notice per your consultancy agreement. All pending deliverable invoices and Form 131 (ex-16A) certificates remain accessible.
             </p>
             <div>
               <label className={`block text-[10px] font-bold mb-1 ${muted}`}>Requested Closure Date</label>
@@ -675,14 +698,7 @@ export const AdvisorPortalView: React.FC<{ dark: boolean }> = ({ dark }) => {
         )}
         </DpdpFirstLoginGate>
       </PortalShell>
-      {idCardOpen && (
-        <DigitalIdCardModal
-          associate={activeAdvisor}
-          agencyProfile={agencyProfile}
-          dark={dark}
-          onClose={() => setIdCardOpen(false)}
-        />
-      )}
+
     </>
   );
 };

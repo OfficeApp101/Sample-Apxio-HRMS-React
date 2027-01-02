@@ -16,6 +16,7 @@ import {
   Printer,
   Search,
   ShieldCheck,
+  Upload,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -40,6 +41,10 @@ import {
   getInvoiceFinancials,
 } from '../../engine/billing.engine';
 import { computeClraSiteMonitor } from '../../engine/compliance.engine';
+import {
+  parseClientPaymentAdviceBulkCsv,
+  parseClientTimesheetBulkCsv,
+} from '../../engine/clientBulkParsers.engine';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { matchesClientScope } from '../../store/workspaceHelpers';
 import { isExternalAssociate } from '../../engine/internalAndConsultant.engine';
@@ -136,6 +141,10 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
   const { setDayEntry } = useDailyAttendance();
   const [rejectRegModal, setRejectRegModal] = useState<{ req: AttendanceRegularizationRequest; note: string } | null>(null);
   const [attViewMode, setAttViewMode] = useState<'summary' | 'daily'>('summary');
+  const [bulkTsOpen, setBulkTsOpen] = useState(false);
+  const [bulkTsCsv, setBulkTsCsv] = useState('EmpCode,PayableDays,BillableDays,OTHours\n');
+  const [bulkPayOpen, setBulkPayOpen] = useState(false);
+  const [bulkPayCsv, setBulkPayCsv] = useState('InvoiceNo,CreditDate,CashAmount,TdsDeducted,UtrRef\n');
   const [dailyAscId, setDailyAscId] = useState<string>('');
   const { card, bdr, muted, inp } = getThemeClasses(dark);
   const [tab, setTab] = useState<ClientPortalTab>('overview');
@@ -825,14 +834,38 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
               </div>
               <span className={muted}>{activeCycle} ({cycleMeta.daysInMonth}d)</span>
             </div>
-            <button
-              type="button"
-              disabled={effectiveAttLocked || pendingTimesheets === 0}
-              onClick={approveAllTimesheets}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 font-bold text-white cursor-pointer disabled:opacity-45"
-            >
-              <CheckCircle2 className="w-4 h-4" /> Approve All Pending ({pendingTimesheets})
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={effectiveAttLocked}
+                onClick={() => setBulkTsOpen(true)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-bold cursor-pointer disabled:opacity-45 ${bdr} hover:border-cyan-500 text-cyan-400`}
+              >
+                <Upload className="w-3.5 h-3.5" /> Bulk Upload Timesheet
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const hdr = 'EmpCode,FullName,Location,PayableDays,BillableDays,OTHours,TimesheetStatus';
+                  const rows = cliAssociates.map((a) =>
+                    [csvEsc(a.empCode), csvEsc(a.fullName), csvEsc(a.location), a.payableDays, a.billableDays ?? a.payableDays, a.overtimeHours, csvEsc(a.timesheetStatus)].join(',')
+                  );
+                  downloadFile(`Client_Timesheets_${activeClient.clientCode || activeClient.id}_${activeCycle.replace(/\s+/g, '_')}.csv`, [hdr, ...rows].join('\r\n'), 'text/csv');
+                  toast('Timesheet Exported', `Exported ${cliAssociates.length} associate row(s).`);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 font-bold cursor-pointer ${bdr}`}
+              >
+                <Download className="w-3.5 h-3.5 text-emerald-400" /> Export (.csv)
+              </button>
+              <button
+                type="button"
+                disabled={effectiveAttLocked || pendingTimesheets === 0}
+                onClick={approveAllTimesheets}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 font-bold text-white cursor-pointer disabled:opacity-45"
+              >
+                <CheckCircle2 className="w-4 h-4" /> Approve All Pending ({pendingTimesheets})
+              </button>
+            </div>
           </div>
           {attViewMode === 'daily' && activeDailyAsc && (
             <div className="space-y-3">
@@ -1406,6 +1439,28 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
               <option value="Client Approved">Client Approved</option>
               <option value="Final IRN">Final IRN</option>
             </select>
+            <button
+              type="button"
+              onClick={() => setBulkPayOpen(true)}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer ${bdr} hover:border-cyan-500 text-cyan-400`}
+            >
+              <Upload className="w-3.5 h-3.5" /> Bulk UTR Advice
+            </button>
+            <button
+              type="button"
+              disabled={filteredCliInvoices.length === 0}
+              onClick={() => {
+                const hdr = 'InvoiceNo,Category,BillingMonth,IssueDate,DueDate,TotalAmount,Outstanding,WorkflowStage';
+                const rows = filteredCliInvoices.map(({ inv, fin }) =>
+                  [csvEsc(inv.invoiceNo), csvEsc(inv.category), csvEsc(inv.billingMonth), csvEsc(inv.issueDate), csvEsc(inv.dueDate), inv.totalAmount, fin.outstanding, csvEsc(fin.workflowStage)].join(',')
+                );
+                downloadFile(`Client_Billing_${activeClient.clientCode || activeClient.id}_${getTodayIso()}.csv`, [hdr, ...rows].join('\r\n'), 'text/csv');
+                toast('Billing Ledger Exported', `Exported ${filteredCliInvoices.length} invoice(s) to CSV.`);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-40 ${bdr}`}
+            >
+              <Download className="w-3.5 h-3.5 text-emerald-400" /> Export (.csv)
+            </button>
             {selectableProformas.length > 0 && (
               <button
                 type="button"
@@ -4075,6 +4130,136 @@ export const ClientPortalView: React.FC<{ dark: boolean; clientId?: string }> = 
           },
         ]}
       />
+      {bulkTsOpen && (
+        <Modal
+          title={`Bulk Upload Monthly Timesheets — ${activeCycle}`}
+          subtitle="Paste CSV or Excel tab-separated rows: EmpCode, PayableDays, BillableDays, OTHours"
+          onClose={() => setBulkTsOpen(false)}
+          dark={dark}
+          maxW="max-w-2xl"
+        >
+          {(() => {
+            const parsed = parseClientTimesheetBulkCsv(bulkTsCsv, cycleMeta.daysInMonth);
+            const validRows = parsed.filter((r) => !r.error);
+            const errRows = parsed.filter((r) => r.error);
+            return (
+              <div className="space-y-3 text-xs">
+                <textarea
+                  rows={6}
+                  value={bulkTsCsv}
+                  onChange={(e) => setBulkTsCsv(e.target.value)}
+                  className={`w-full rounded-xl border p-3 font-mono text-[11px] outline-none ${inp}`}
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="font-bold text-emerald-400">✓ {validRows.length} Valid Row(s)</span>
+                  {errRows.length > 0 && (
+                    <span className="font-bold text-rose-400">✕ {errRows.length} Error(s): {errRows[0]?.error}</span>
+                  )}
+                </div>
+                <div className="flex justify-end gap-2 pt-2 border-t border-inherit">
+                  <button type="button" onClick={() => setBulkTsOpen(false)} className={`rounded-xl border px-4 py-2 font-bold cursor-pointer ${bdr}`}>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={validRows.length === 0}
+                    onClick={() => {
+                      const byCode = new Map(cliAssociates.map((a) => [a.empCode.trim().toLowerCase(), a]));
+                      let applied = 0;
+                      validRows.forEach((r) => {
+                        const asc = byCode.get(r.empCode.trim().toLowerCase());
+                        if (!asc) return;
+                        patchCycleOverride(asc.id, {
+                          payableDays: r.payableDays,
+                          billableDays: r.billableDays,
+                          overtimeHours: r.overtimeHours,
+                          timesheetStatus: 'Approved',
+                        });
+                        applied += 1;
+                      });
+                      logClientAction(`Bulk uploaded & approved ${applied} timesheet row(s) for ${activeCycle}`);
+                      toast('Timesheets Updated', `Applied ${applied} row(s) to ${activeCycle}.`);
+                      setBulkTsOpen(false);
+                    }}
+                    className="rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 px-4 py-2 font-bold text-white cursor-pointer"
+                  >
+                    Apply {validRows.length} Row(s)
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+        </Modal>
+      )}
+      {bulkPayOpen && (
+        <Modal
+          title="Bulk Payment Advice Upload (UTR + TDS)"
+          subtitle="Paste CSV / Excel rows: InvoiceNo, CreditDate (YYYY-MM-DD), CashAmount, TdsDeducted, UtrRef"
+          onClose={() => setBulkPayOpen(false)}
+          dark={dark}
+          maxW="max-w-2xl"
+        >
+          {(() => {
+            const parsed = parseClientPaymentAdviceBulkCsv(bulkPayCsv);
+            const validRows = parsed.filter((r) => !r.error);
+            const errRows = parsed.filter((r) => r.error);
+            return (
+              <div className="space-y-3 text-xs">
+                <textarea
+                  rows={6}
+                  value={bulkPayCsv}
+                  onChange={(e) => setBulkPayCsv(e.target.value)}
+                  className={`w-full rounded-xl border p-3 font-mono text-[11px] outline-none ${inp}`}
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="font-bold text-emerald-400">✓ {validRows.length} Valid Advice(s)</span>
+                  {errRows.length > 0 && (
+                    <span className="font-bold text-rose-400">✕ {errRows.length} Error(s): {errRows[0]?.error}</span>
+                  )}
+                </div>
+                <div className="flex justify-end gap-2 pt-2 border-t border-inherit">
+                  <button type="button" onClick={() => setBulkPayOpen(false)} className={`rounded-xl border px-4 py-2 font-bold cursor-pointer ${bdr}`}>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={validRows.length === 0}
+                    onClick={() => {
+                      let matched = 0;
+                      const byInvNo = new Map(validRows.map((r) => [r.invoiceNo, r]));
+                      setInvoices((prev) =>
+                        prev.map((inv) => {
+                          if (inv.clientId !== activeClient.id) return inv;
+                          const row = byInvNo.get(inv.invoiceNo.toUpperCase());
+                          if (!row) return inv;
+                          const dup = inv.payments.some((p) => p.utrRef.toUpperCase() === row.utrRef);
+                          if (dup) return inv;
+                          matched += 1;
+                          const entry: PaymentEntry = {
+                            id: mintId('pay'),
+                            date: row.creditDate,
+                            amount: row.cashAmount,
+                            tdsDeducted: row.tdsDeducted,
+                            utrRef: row.utrRef,
+                            mode: 'NEFT/RTGS',
+                          };
+                          return { ...inv, payments: [...inv.payments, entry] };
+                        })
+                      );
+                      logClientAction(`Bulk uploaded ${matched} payment advice UTR(s)`);
+                      toast('Payment Advices Logged', `Matched & recorded ${matched} UTR receipt(s).`);
+                      setBulkPayOpen(false);
+                    }}
+                    className="rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 px-4 py-2 font-bold text-white cursor-pointer"
+                  >
+                    Log {validRows.length} Payment Advice(s)
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+        </Modal>
+      )}
     </div>
   );
 };

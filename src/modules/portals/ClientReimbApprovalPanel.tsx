@@ -1,28 +1,28 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Lock, Receipt, Unlock, XCircle } from 'lucide-react';
+import { CheckCircle2, Download, Lock, Receipt, Search, Unlock, XCircle } from 'lucide-react';
 import type { ClientAccount } from '../../types/hrms.types';
-import { inr } from '../../engine/formatters';
+import { csvEsc, downloadFile, inr } from '../../engine/formatters';
+import { getTodayIso } from '../../config/statutory.config';
 import { getThemeClasses, useWorkspace } from '../../store/WorkspaceContext';
 import { matchesClientScope } from '../../store/workspaceHelpers';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { listAllClaimReceiptMeta, openClaimReceiptPreview } from '../../services/documentVault';
 import { isClientCycleLocked } from '../../services/auxiliaryStore';
-
 export const ClientReimbApprovalPanel: React.FC<{
   dark: boolean;
   client: ClientAccount;
 }> = ({ dark, client }) => {
   const { activeCycle, isCycleLocked, claims, setClaims, activeUser, logAudit, toast } = useWorkspace();
-  const { card, bdr, muted } = getThemeClasses(dark);
-
+  const { card, bdr, muted, inp } = getThemeClasses(dark);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'Pending' | 'Approved' | 'Rejected' | 'Paid'>('ALL');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const isSuperAdmin = activeUser.role === 'Super Admin';
   const payrollLocked = isCycleLocked || isClientCycleLocked(activeCycle, client.id);
   const [receipts, setReceipts] = useState<Record<string, { fileName: string }>>({});
-
   useEffect(() => {
     void listAllClaimReceiptMeta().then(setReceipts);
   }, [claims.length]);
-
   const billableClaims = useMemo(
     () =>
       claims
@@ -34,9 +34,36 @@ export const ClientReimbApprovalPanel: React.FC<{
         ),
     [claims, client]
   );
-
   const pendingCount = billableClaims.filter((c) => c.status === 'Pending').length;
-
+  const filteredClaims = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return billableClaims.filter((c) => {
+      if (statusFilter !== 'ALL' && c.status !== statusFilter) return false;
+      if (!q) return true;
+      return `${c.associateName} ${c.category} ${c.receiptRef} ${c.notes || ''}`.toLowerCase().includes(q);
+    });
+  }, [billableClaims, search, statusFilter]);
+  const pendingFiltered = filteredClaims.filter((c) => c.status === 'Pending');
+  const bulkApproveClaims = (): void => {
+    const targets = pendingFiltered.filter((c) => selectedIds.includes(c.id));
+    if (targets.length === 0) return;
+    targets.forEach((c) => approveClaim(c.id, c.associateName, c.amount + c.gstAmount, c.payoutMode));
+    setSelectedIds([]);
+  };
+  const bulkRejectClaims = (): void => {
+    const targets = pendingFiltered.filter((c) => selectedIds.includes(c.id));
+    if (targets.length === 0) return;
+    targets.forEach((c) => rejectClaim(c.id, c.associateName, c.payoutMode));
+    setSelectedIds([]);
+  };
+  const exportClaimsCsv = (): void => {
+    const header = 'Associate,Category,ReceiptRef,BillDate,BaseAmount,GstAmount,TotalAmount,PayoutMode,Status';
+    const rows = filteredClaims.map((c) =>
+      [csvEsc(c.associateName), csvEsc(c.category), csvEsc(c.receiptRef), csvEsc(c.billDate), c.amount, c.gstAmount, c.amount + c.gstAmount, csvEsc(c.payoutMode), csvEsc(c.status)].join(',')
+    );
+    downloadFile(`Client_Reimbursements_${client.clientCode || client.id}_${getTodayIso()}.csv`, [header, ...rows].join('\r\n'), 'text/csv');
+    toast('Reimbursements Exported', `Exported ${filteredClaims.length} claim(s) to CSV.`);
+  };
   const approveClaim = (id: string, name: string, total: number, payoutMode: string): void => {
     if (payrollLocked && payoutMode === 'With Payroll' && !isSuperAdmin) {
       toast(
@@ -62,7 +89,6 @@ export const ClientReimbApprovalPanel: React.FC<{
       `${name}: ${inr(total)} queued for payout & locked (Super Admin override only).`
     );
   };
-
   const rejectClaim = (id: string, name: string, payoutMode: string): void => {
     if (payrollLocked && payoutMode === 'With Payroll' && !isSuperAdmin) {
       toast(
@@ -85,7 +111,6 @@ export const ClientReimbApprovalPanel: React.FC<{
     );
     toast('Claim Rejected', `${name} notified in Associate ESS.`, 'warning');
   };
-
   const clientReviseOnce = (id: string, name: string): void => {
     setClaims((prev) =>
       prev.map((c) =>
@@ -109,7 +134,6 @@ export const ClientReimbApprovalPanel: React.FC<{
       'warning'
     );
   };
-
   const superAdminUnlock = (id: string, name: string): void => {
     if (!isSuperAdmin) return;
     setClaims((prev) =>
@@ -122,7 +146,6 @@ export const ClientReimbApprovalPanel: React.FC<{
     logAudit(activeUser.fullName, `Super Admin unlocked approved claim for ${name}`);
     toast('Super Admin Override', `Unlocked ${name}'s claim back to Pending.`, 'warning');
   };
-
   return (
     <div className={`rounded-2xl border overflow-hidden ${card}`}>
       <div className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2 ${bdr}`}>
@@ -134,11 +157,68 @@ export const ClientReimbApprovalPanel: React.FC<{
           Once approved, claims lock (Super Admin edit only)
         </span>
       </div>
-
+      <div className={`px-4 py-2.5 border-b flex flex-wrap items-center gap-2 text-xs ${bdr}`}>
+        <div className="relative flex-1 min-w-[180px]">
+          <Search className={`w-3.5 h-3.5 absolute left-2.5 top-2 ${muted}`} />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search associate, category, receipt ref..."
+            className={`w-full rounded-xl border pl-8 pr-3 py-1.5 text-xs outline-none ${inp}`}
+          />
+        </div>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'Pending' | 'Approved' | 'Rejected' | 'Paid')}
+          className={`rounded-xl border px-2.5 py-1.5 text-xs ${inp}`}
+        >
+          <option value="ALL">All Statuses</option>
+          <option value="Pending">Pending</option>
+          <option value="Approved">Approved</option>
+          <option value="Paid">Paid</option>
+          <option value="Rejected">Rejected</option>
+        </select>
+        {pendingFiltered.length > 0 && (
+          <>
+            <button
+              type="button"
+              disabled={selectedIds.length === 0}
+              onClick={bulkApproveClaims}
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 px-2.5 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" /> Bulk Approve ({selectedIds.length})
+            </button>
+            <button
+              type="button"
+              disabled={selectedIds.length === 0}
+              onClick={bulkRejectClaims}
+              className="inline-flex items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 px-2.5 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+            >
+              <XCircle className="w-3.5 h-3.5" /> Bulk Reject
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          disabled={filteredClaims.length === 0}
+          onClick={exportClaimsCsv}
+          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold cursor-pointer disabled:opacity-40 ${bdr}`}
+        >
+          <Download className="w-3.5 h-3.5 text-cyan-400" /> Export (.csv)
+        </button>
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead className={`border-b ${bdr} ${muted}`}>
             <tr>
+              <th className="pl-4 pr-2 py-2.5 w-8">
+                <input
+                  type="checkbox"
+                  aria-label="Select all pending claims"
+                  checked={pendingFiltered.length > 0 && pendingFiltered.every((c) => selectedIds.includes(c.id))}
+                  onChange={(e) => setSelectedIds(e.target.checked ? pendingFiltered.map((c) => c.id) : [])}
+                />
+              </th>
               <th className="px-4 py-2.5">Associate</th>
               <th className="px-3 py-2.5">Category &amp; Receipt</th>
               <th className="px-3 py-2.5">Bill Date</th>
@@ -148,14 +228,14 @@ export const ClientReimbApprovalPanel: React.FC<{
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/40">
-            {billableClaims.length === 0 ? (
+            {filteredClaims.length === 0 ? (
               <tr>
-                <td colSpan={6} className={`px-4 py-8 text-center ${muted}`}>
-                  No client-billable expense claims submitted for {client.name} yet.
+                <td colSpan={7} className={`px-4 py-8 text-center ${muted}`}>
+                  No matching client-billable expense claims for {client.name}.
                 </td>
               </tr>
             ) : (
-              billableClaims.map((c) => {
+              filteredClaims.map((c) => {
                 const total = c.amount + c.gstAmount;
                 const catDisplay =
                   c.category === 'Other' && c.customCategory
@@ -163,6 +243,18 @@ export const ClientReimbApprovalPanel: React.FC<{
                     : c.category;
                 return (
                   <tr key={c.id} className="hover:bg-indigo-500/5">
+                    <td className="pl-4 pr-2 py-3">
+                      <input
+                        type="checkbox"
+                        disabled={c.status !== 'Pending'}
+                        checked={selectedIds.includes(c.id)}
+                        onChange={(e) =>
+                          setSelectedIds((prev) =>
+                            e.target.checked ? [...prev, c.id] : prev.filter((id) => id !== c.id)
+                          )
+                        }
+                      />
+                    </td>
                     <td className="px-4 py-3 font-bold">{c.associateName}</td>
                     <td className="px-3 py-3">
                       <div className="font-semibold">{catDisplay}</div>

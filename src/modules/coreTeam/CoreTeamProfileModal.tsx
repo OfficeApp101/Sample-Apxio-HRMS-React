@@ -69,9 +69,7 @@ import {
   summarizeCoreInsurance,
   validateMobile10,
 } from './coreTeamHelpers';
-
 export type CoreProfileTab = 'personal' | 'salary' | 'leaves_insurance' | 'kyc' | 'family' | 'vault_kit';
-
 interface CoreTeamProfileModalProps {
   dark: boolean;
   isEditing: boolean;
@@ -84,7 +82,6 @@ interface CoreTeamProfileModalProps {
     insuranceConfig: CoreMemberInsuranceConfig
   ) => void;
 }
-
 const STATUS_OPTIONS: Associate['status'][] = [
   'Pre-Joining',
   'Onboarding',
@@ -95,9 +92,7 @@ const STATUS_OPTIONS: Associate['status'][] = [
   'Absconding',
   'Exited',
 ];
-
 const CUSTOM_MANAGER_SENTINEL = '__CUSTOM__';
-
 export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
   dark,
   isEditing,
@@ -119,14 +114,12 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
     cycleStatusMap,
   } = useInternalStaff();
   const { bdr, muted, inp } = getThemeClasses(dark);
-
   const isCoreCycleLocked = (cycleStatusMap[activeCycle] ?? 'Draft') === 'Locked';
   const [tab, setTab] = useState<CoreProfileTab>(initialTab === 'vault_kit' ? 'personal' : initialTab);
   const [nameParts, setNameParts] = useState<NameParts>(() =>
     getPartsForAssociate(initial.id, initial.fullName)
   );
   const [saving, setSaving] = useState(false);
-
   const [draft, setDraft] = useState<Associate>(() => ({
     ...initial,
     salaryStructure: {
@@ -138,7 +131,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
     joiningKitCollected: { ...initial.joiningKitCollected },
     insuranceTags: [...(initial.insuranceTags ?? ['GMC', 'GPA'])],
   }));
-
   const dnrHit = useMemo(
     () => checkDnrMatch(draft.mobileNumber, draft.panNumber),
     [draft.mobileNumber, draft.panNumber, checkDnrMatch]
@@ -146,19 +138,15 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
   const missingMidOrLast = requiresSuperAdminNameApproval(nameParts);
   const nameApprovalRec = getNameApprovalRec(draft.id);
   const nameApproved = Boolean(nameApprovalRec?.superAdminApproved);
-
   const leavePol = useMemo<CoreMemberLeavePolicy>(
     () => getCoreMemberLeavePolicy(memberLeavePolicies, draft.id, draft.gender, hqLeavePolicy, draft.state),
     [memberLeavePolicies, draft.id, draft.gender, hqLeavePolicy, draft.state]
   );
-
   const insCfg = useMemo<CoreMemberInsuranceConfig>(
     () => getCoreMemberInsuranceConfig(memberInsuranceMap, draft, hqInsurancePolicy),
     [memberInsuranceMap, draft, hqInsurancePolicy]
   );
-
   const { rules: masterRules } = useMasterRules();
-
   const departmentOptions = useMemo(() => {
     const customVar = masterRules.customVariables.find(
       (v) => v.key.toUpperCase() === 'CORE_DEPARTMENTS' && typeof v.value === 'string' && v.value.trim()
@@ -171,7 +159,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
       : [];
     return Array.from(new Set([...CORE_DEPARTMENTS, ...extra]));
   }, [masterRules.customVariables]);
-
   const managerOptions = useMemo(() => {
     const base = buildReportingManagerOptions(users, staff, isEditing ? initial.id : undefined);
     const customVar = masterRules.customVariables.find(
@@ -190,17 +177,14 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
       }));
     return [...extra, ...base];
   }, [users, staff, isEditing, initial.id, masterRules.customVariables]);
-
   const isPresetManager = managerOptions.some((o) => o.value === draft.clientManager);
   const [useCustomManager, setUseCustomManager] = useState<boolean>(
     () => Boolean(initial.clientManager) && !managerOptions.some((o) => o.value === initial.clientManager)
   );
-
   // Associate-parity Salary Auto-Builder state
   const [salaryBuilderMode, setSalaryBuilderMode] = useState<'ctc' | 'gross' | 'net'>('ctc');
   const [ctcBuilderTarget, setCtcBuilderTarget] = useState<number>(initial.monthlyGross || 50_000);
   const [ctcBuilderPct, setCtcBuilderPct] = useState<number>(51);
-
   const [famForm, setFamForm] = useState<Omit<FamilyMember, 'id'>>({
     name: '',
     relationship: 'Spouse',
@@ -208,7 +192,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
     isNominee: true,
     nomineePercent: 100,
   });
-
   // Live Salary, MW, HRA, ESIC & Statutory Computations (exact Associate 360° parity)
   const structGross = sumStructure(draft.salaryStructure);
   const minWageFloor = (minWagesConfig.table[draft.state] ?? DEFAULT_MIN_WAGES_TABLE[draft.state])[
@@ -217,12 +200,10 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
   const mandatoryHra = getMandatoryHra(draft.state, draft.salaryStructure.basic);
   const stateHraAct = MANDATORY_HRA_RULES[draft.state];
   const epfCeiling = getEpfoCeiling(activeCycle);
-
   const fullMonthStatutoryWage = Math.round(
     calculateCodeWages(buildSalaryComponentsForCodeWages(draft, 1)).codeWages
   );
   const statutoryBonusEligible = fullMonthStatutoryWage <= STATUTORY_2026.BONUS_ELIGIBILITY_WAGE;
-
   const esicLimit = draft.isPwd
     ? STATUTORY_2026.ESIC_PWD_CEILING
     : STATUTORY_2026.ESIC_GENERAL_CEILING;
@@ -236,17 +217,14 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
     ? draft.esicLockedUntil
     : null;
   const isEsicApplicable = isDirectlyEsicCovered || isEsicLockedActive;
-
   const insSummary = useMemo(
     () => summarizeCoreInsurance(insCfg, isEsicApplicable),
     [insCfg, isEsicApplicable]
   );
-
   const internalClient = useMemo(
     () => buildInternalEmployerClient(agencyProfile, insCfg, leavePol),
     [agencyProfile, insCfg, leavePol]
   );
-
   const cycleDays = getCycleMeta(activeCycle).daysInMonth;
   const livePreviewPr = useMemo(
     () =>
@@ -288,7 +266,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
       internalClient,
     ]
   );
-
   const liveBasicPctCtc =
     livePreviewPr.totalEmployerCTC > 0
       ? Math.round((draft.salaryStructure.basic / livePreviewPr.totalEmployerCTC) * 100)
@@ -298,7 +275,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
   const below51Ctc =
     livePreviewPr.totalEmployerCTC > 0 &&
     draft.salaryStructure.basic < Math.floor(livePreviewPr.totalEmployerCTC * 0.51);
-
   // Live Field Validations (10-digit Mobile only; NO email validator; strict PAN/UAN/Bank/IFSC)
   const mobileCheck = validateMobile10(draft.mobileNumber ?? '');
   const panClean = (draft.panNumber ?? '').trim().toUpperCase();
@@ -309,7 +285,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
   const bankCheck = bankClean ? validateBankAccount(bankClean) : { valid: true };
   const ifscClean = (draft.ifscCode ?? '').trim().toUpperCase();
   const ifscCheck = ifscClean ? validateIfsc(ifscClean) : { valid: true };
-
   const applyCtcAutoBuilder = () => {
     const safePct = Math.min(100, Math.max(51, Math.round(ctcBuilderPct) || 51));
     const solved = solveSalaryCalculation({
@@ -360,7 +335,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
       `CTC ${inr(solved.effectiveEmployerCtc)} • Gross ${inr(solved.monthlyGross)} • NTH ${inr(p.netTakeHome)}`
     );
   };
-
   const addFamilyMember = () => {
     if (!famForm.name.trim()) return;
     const item: FamilyMember = {
@@ -371,11 +345,9 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
     setDraft((prev) => ({ ...prev, familyMembers: [...prev.familyMembers, item] }));
     setFamForm({ name: '', relationship: 'Child', dob: '2018-01-01', isNominee: false, nomineePercent: 0 });
   };
-
   const totalNomineePct = draft.familyMembers
     .filter((f) => f.isNominee)
     .reduce((s, f) => s + (f.nomineePercent || 0), 0);
-
   const handleSave = () => {
     if (saving) return;
     const composedName = composeFullName(nameParts) || draft.fullName.trim();
@@ -427,7 +399,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
       toast('Invalid IFSC Code', 'IFSC must be 11 alphanumeric characters (e.g. HDFC0000240).', 'warning');
       return;
     }
-
     setSaving(true);
     const cleanEsic = draft.esicNumber?.trim() ? draft.esicNumber.trim() : null;
     const finalGross = sumStructure(draft.salaryStructure);
@@ -478,7 +449,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
     };
     onSave(cleaned, leavePol, insCfg);
   };
-
   const renderFieldStatus = (value: string, valid: boolean, okMsg: string, errMsg: string) => {
     if (!value) return null;
     return (
@@ -488,9 +458,7 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
       </div>
     );
   };
-
   const fieldLabelCls = `block text-[10px] font-bold mb-1 ${muted}`;
-
   return (
     <Modal
       title={isEditing ? `Edit Core Team Profile — ${draft.fullName || draft.empCode}` : 'Onboard Core Team Member (360°)'}
@@ -523,7 +491,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
             </button>
           ))}
         </div>
-
         {/* Core Payroll Lock Guard Banner (Exact Associate 360° Parity) */}
         {isEditing && draft.status !== 'Pre-Joining' && draft.status !== 'Onboarding' && isCoreCycleLocked && (
           <div
@@ -538,7 +505,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
               : `Core Payroll Locked (${activeCycle}) — Personal, Family, KYC Vault & Kit remain editable; Salary & Bank edits require Super Admin or unlocking the cycle.`}
           </div>
         )}
-
         {/* Live DNR Watchlist Screening Banner (Exact Associate 360° Parity) */}
         {dnrHit && (
           <div className="rounded-xl border border-rose-500/50 bg-rose-500/15 px-3.5 py-2.5 text-xs text-rose-200 flex items-start gap-2">
@@ -553,7 +519,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
             </div>
           </div>
         )}
-
         {/* 2-Card Onboarding Mode Selector for New Core Team Hires (Exact Associate 360° Parity) */}
         {!isEditing && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -587,7 +552,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
             </button>
           </div>
         )}
-
         {/* ================================================================
             TAB 1: PERSONAL & ROLE
            ================================================================ */}
@@ -638,7 +602,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                 className={`w-full rounded-xl border px-3 py-2 ${inp}`}
               />
             </div>
-
             {missingMidOrLast && (
               <div className="sm:col-span-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-200">
                 <span>
@@ -688,7 +651,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                 )}
               </div>
             )}
-
             <div>
               <label className={fieldLabelCls}>
                 {draft.status === 'Pre-Joining'
@@ -725,7 +687,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
             </div>
               </div>
             </details>
-
             <details open className={`rounded-xl border overflow-hidden ${bdr}`}>
               <summary className={`px-3.5 py-2.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 cursor-pointer select-none flex items-center justify-between ${dark ? 'bg-slate-900/60' : 'bg-slate-50/80'}`}>
                 <span>2. Department, Role, Reporting, Dates &amp; HQ Location</span>
@@ -861,7 +822,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
             </div>
               </div>
             </details>
-
             <details open className={`rounded-xl border overflow-hidden ${bdr}`}>
               <summary className={`px-3.5 py-2.5 text-[11px] font-extrabold uppercase tracking-wider text-cyan-400 cursor-pointer select-none flex items-center justify-between ${dark ? 'bg-slate-900/60' : 'bg-slate-50/80'}`}>
                 <span>3. Contact, Guardian &amp; Residential Address</span>
@@ -915,7 +875,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
             </details>
           </div>
         )}
-
         {/* ================================================================
             TAB 2: DETAILED SALARY STRUCTURE (100% ASSOCIATE CALCULATOR PARITY)
            ================================================================ */}
@@ -931,7 +890,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                   EPF Cap: {inr(epfCeiling)} (₹{Math.round(epfCeiling * 0.12)}) • MW ({draft.state}/{draft.skillLevel}): {inr(minWageFloor)}
                 </span>
               </div>
-
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className={`text-[10px] font-bold mr-1 ${muted}`}>Calculate From:</span>
                 {(
@@ -955,7 +913,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                   </button>
                 ))}
               </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
                 <div className="sm:col-span-4">
                   <label className={fieldLabelCls}>
@@ -1008,7 +965,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                 </div>
               </div>
             </div>
-
             {/* Statutory Settings & Provisions */}
             <div className={`rounded-xl border p-3.5 space-y-2.5 ${bdr}`}>
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-inherit">
@@ -1030,23 +986,35 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                     : `ESIC N/A (>${inr(esicLimit)})`}
                 </span>
               </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <label className="inline-flex items-start gap-2 cursor-pointer font-semibold text-cyan-300">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5"
-                    checked={Boolean(draft.includeMonthlyGratuity)}
-                    onChange={(e) => setDraft({ ...draft, includeMonthlyGratuity: e.target.checked })}
-                  />
-                  <span>
-                    Show &amp; Include Provisional Gratuity (4.81%)
-                    <span className={`block text-[10px] font-normal ${muted}`}>
-                      Monthly employer accrual (actual exit payout depends on tenure &amp; last wage)
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-bold text-cyan-300">
+                    <span>Statutory Gratuity (Mandatory by Law)</span>
+                    <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] text-emerald-400">
+                      CoSS Sec. 53 Active
                     </span>
-                  </span>
-                </label>
-
+                  </div>
+                  <select
+                    aria-label="Core Team Gratuity Provisioning Mode"
+                    value={
+                      draft.gratuityProvisionMode ??
+                      (draft.includeMonthlyGratuity ? 'monthly_ctc_bill' : 'actuals_on_exit')
+                    }
+                    onChange={(e) => {
+                      const mode = e.target.value as 'monthly_ctc_bill' | 'actuals_on_exit' | 'agency_reserve';
+                      setDraft({
+                        ...draft,
+                        gratuityProvisionMode: mode,
+                        includeMonthlyGratuity: mode !== 'actuals_on_exit',
+                      });
+                    }}
+                    className={`w-full rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold ${inp}`}
+                  >
+                    <option value="monthly_ctc_bill">Monthly Provision (4.81% in CTC)</option>
+                    <option value="actuals_on_exit">At-Actuals on Exit (F&amp;F Settlement)</option>
+                    <option value="agency_reserve">Agency Reserve Only (Internal JV Accrual)</option>
+                  </select>
+                </div>
                 {statutoryBonusEligible ? (
                   <label className="inline-flex items-start gap-2 cursor-pointer font-semibold text-emerald-400">
                     <input
@@ -1079,7 +1047,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                     </label>
                   </div>
                 )}
-
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -1088,7 +1055,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                   />
                   PF on Actuals <span className={`text-[10px] ${muted}`}>(else {inr(epfCeiling)} cap)</span>
                 </label>
-
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -1100,9 +1066,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                     <span className={`text-[10px] ${muted}`}>(uncheck only if exempt / age ≥ 58)</span>
                   </span>
                 </label>
-
-
-
                 <label className="inline-flex items-center gap-2 cursor-pointer text-cyan-300">
                   <input
                     type="checkbox"
@@ -1111,7 +1074,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                   />
                   LWW Provision Applicable
                 </label>
-
                 <label className="inline-flex items-center gap-2 cursor-pointer text-amber-300">
                   <input
                     type="checkbox"
@@ -1120,7 +1082,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                   />
                   International Worker (IW — Uncapped PF)
                 </label>
-
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -1129,7 +1090,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                   />
                   Person with Disability (₹25k ESIC Ceiling)
                 </label>
-
                 <div className="inline-flex items-center gap-2">
                   <span className="font-semibold text-indigo-300">Voluntary PF (VPF %):</span>
                   <NumberInput
@@ -1143,7 +1103,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                     className={`w-16 rounded-lg border px-2 py-0.5 font-mono font-bold text-center ${inp}`}
                   />
                 </div>
-
                 <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/5 px-3 py-2 flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-[10px] font-bold text-cyan-400">
@@ -1159,7 +1118,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                 </div>
               </div>
             </div>
-
             {/* Direct Component Inputs */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
@@ -1208,7 +1166,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                 />
               </div>
             </div>
-
             {/* Custom Allowances */}
             <div className="space-y-2">
               <div className="flex justify-between items-center font-bold">
@@ -1285,7 +1242,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                 </div>
               ))}
             </div>
-
             {/* Detailed Live Salary Breakup Table (Monthly & Annual) */}
             <div className={`rounded-xl border overflow-hidden ${bdr}`}>
               <div className={`px-3.5 py-2 border-b flex flex-wrap items-center justify-between gap-2 ${bdr} ${dark ? 'bg-slate-900/80' : 'bg-slate-50'}`}>
@@ -1332,7 +1288,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                     <td className="px-3 py-2 text-right">{inr(livePreviewPr.earnedGross)}</td>
                     <td className="px-3.5 py-2 text-right">{inr(livePreviewPr.earnedGross * 12)}</td>
                   </tr>
-
                   <tr className="text-rose-300">
                     <td className="px-3.5 py-1.5 font-sans">Less: Employee EPF (12% on {inr(livePreviewPr.pfWage)})</td>
                     <td className="px-3 py-1.5 text-right">-{inr(livePreviewPr.epfEmployee)}</td>
@@ -1378,7 +1333,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                     <td className="px-3 py-2 text-right">{inr(livePreviewPr.netTakeHome)}</td>
                     <td className="px-3.5 py-2 text-right">{inr(livePreviewPr.netTakeHome * 12)}</td>
                   </tr>
-
                   <tr>
                     <td className="px-3.5 py-1.5 font-sans">
                       Employer EPF (12% — EPS {inr(livePreviewPr.epsEmployer)} + Diff {inr(livePreviewPr.epfDiffEmployer)})
@@ -1447,7 +1401,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                 </tbody>
               </table></div>
             </div>
-
             {/* Live Compliance Guardrail Alerts */}
             {belowMinWage && (
               <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-2.5 text-rose-400 font-semibold flex items-center gap-2">
@@ -1470,7 +1423,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
             )}
           </div>
         )}
-
         {/* ================================================================
             TAB 3: HQ-GOVERNED INSURANCE & LEAVE POLICY (LOCKED READ-ONLY)
             Exact parity with Associate 360° Insurance & Benefits + all leave rules
@@ -1487,7 +1439,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
           const officeScopeText = matchedOffice
             ? `${matchedOffice.officeLabel} (${draft.state})`
             : draft.state;
-
           const insItems = [
             insCfg.gmcEnabled && {
               title: 'Group Medical Cover (GMC)',
@@ -1510,9 +1461,7 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
               monthly: Math.max(0, Math.round(insCfg.gtlPremium || 0)),
             },
           ].filter(Boolean) as { title: string; detail: string; monthly: number }[];
-
           const approvedUsage = getCoreUnifiedLeaveUsage(leaveEntries, leavesMap, draft.id);
-
           const clQuota = leavePol.clApplicable ? leavePol.casualLeaves : 0;
           const slQuota = leavePol.slApplicable ? leavePol.sickLeaves : 0;
           const elQuota = leavePol.elApplicable ? leavePol.earnedLeaves : 0;
@@ -1520,7 +1469,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
           const oplQuota = leavePol.oplApplicable !== false ? leavePol.otherPaidLeaves ?? 0 : 0;
           const mlQuotaDays = leavePol.mlApplicable ? leavePol.maternityWeeks * 7 : 0;
           const ptlQuotaDays = leavePol.ptlApplicable ? leavePol.paternityLeaves : 0;
-
           const clUsed = approvedUsage.CL;
           const slUsed = approvedUsage.SL;
           const elUsed = approvedUsage.EL;
@@ -1530,7 +1478,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
           const ptlUsed = approvedUsage.PTL;
           const oplUsed = approvedUsage.OPL;
           const lopUsed = approvedUsage.LOP;
-
           const clBal = leavePol.clApplicable ? Math.max(0, clQuota - clUsed) : 0;
           const slBal = leavePol.slApplicable ? Math.max(0, slQuota - slUsed) : 0;
           const elBal = leavePol.elApplicable ? Math.max(0, elQuota - elUsed) : 0;
@@ -1538,12 +1485,9 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
           const oplBal = oplQuota > 0 ? Math.max(0, oplQuota - oplUsed) : 0;
           const mlBal = leavePol.mlApplicable ? Math.max(0, mlQuotaDays - mlUsed) : 0;
           const ptlBal = leavePol.ptlApplicable ? Math.max(0, ptlQuotaDays - ptlUsed) : 0;
-
           const totalAnnualQuota = clQuota + slQuota + elQuota + optQuota + oplQuota;
           const totalAnnualBal = clBal + slBal + elBal + optBal + oplBal;
-
           const isDefaultFallback = !hqInsurancePolicy || !hqLeavePolicy;
-
           const leaveCards: Array<{
             label: string;
             primary: string;
@@ -1640,7 +1584,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
               desc: 'Unpaid absence days (deducted in payroll)',
             },
           ];
-
           const monthlyCaps = [
             ['CL / mo', leavePol.maxClPerMonth ?? 0],
             ['SL / mo', leavePol.maxSlPerMonth ?? 0],
@@ -1649,11 +1592,9 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
             ['CO / mo', leavePol.maxCoPerMonth ?? 0],
             ['OPL / mo', leavePol.maxOplPerMonth ?? 0],
           ] as const;
-
           const cardBoxCls = dark
             ? 'bg-slate-950/60 border-cyan-500/20'
             : 'bg-white/80 border-cyan-200';
-
           return (
             <div className="space-y-4">
               {isDefaultFallback && (
@@ -1665,7 +1606,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                   </span>
                 </div>
               )}
-
               {/* CARD 1: HQ-GOVERNED GROUP INSURANCE (MATCHES ASSOCIATE 360°) */}
               <div className="rounded-2xl border border-fuchsia-500/35 bg-fuchsia-500/10 p-4 space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1682,7 +1622,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                     <Lock className="w-3 h-3" /> Locked (HQ Policy)
                   </span>
                 </div>
-
                 {insItems.length === 0 ? (
                   <div className={`rounded-xl border p-3 text-xs ${bdr} ${muted}`}>
                     No group insurance policies are currently enabled under{' '}
@@ -1709,13 +1648,11 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                     ))}
                   </div>
                 )}
-
                 {insSummary.ecSuppressedByEsic && (
                   <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
                     <strong>EC Auto-Excluded:</strong> Member is covered under ESIC (≤{inr(esicLimit)} or active ESIC lock), so Employees&apos; Compensation (EC/WC) is suppressed to avoid double coverage.
                   </div>
                 )}
-
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-fuchsia-500/20 text-xs">
                   <span className={`text-[11px] ${muted}`}>
                     Effective from DOJ (<strong className="font-mono">{draft.joiningDate}</strong>) • Included in Employer CTC
@@ -1725,7 +1662,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                   </span>
                 </div>
               </div>
-
               {/* CARD 2: STANDARD LEAVE ENTITLEMENT, LIVE BALANCE & ALL RULES */}
               <div className="rounded-2xl border border-cyan-500/35 bg-cyan-500/10 p-4 space-y-3.5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1742,7 +1678,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                     <Lock className="w-3 h-3" /> Locked (HQ Policy)
                   </span>
                 </div>
-
                 {/* Live Balances Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                   {leaveCards.map((lc) => (
@@ -1759,7 +1694,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                     </div>
                   ))}
                 </div>
-
                 {/* Other Leave Rules & Policy Caps */}
                 <div className={`rounded-xl border p-3.5 space-y-3 ${cardBoxCls}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1770,7 +1704,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                       Edit centrally in Integrations &amp; Data Vault → HQ &amp; Office Addresses
                     </span>
                   </div>
-
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[11px]">
                     <div className={`rounded-lg border px-2.5 py-2 ${bdr}`}>
                       <div className={`text-[10px] ${muted}`}>Max EL Carry-Forward</div>
@@ -1831,7 +1764,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                       </div>
                     </div>
                   </div>
-
                   {/* Monthly Capping Strip */}
                   <div className="pt-2 border-t border-inherit space-y-1.5">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
@@ -1853,7 +1785,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                     </div>
                   </div>
                 </div>
-
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-cyan-500/20 text-[11px]">
                   <span className={muted}>
                     OSH Code 2020: Annual EL eligibility triggers after <strong>180 working days</strong>
@@ -1866,7 +1797,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
             </div>
           );
         })()}
-
         {/* ================================================================
             TAB 4: BANK & KYC (CHECKLISTS MOVED TO LETTER STUDIO & VAULT)
            ================================================================ */}
@@ -1978,7 +1908,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                 )}
               </div>
               <div>
-
                 <label className={fieldLabelCls}>IFSC Code (11 Alphanumeric)</label>
                 <input
                   maxLength={11}
@@ -2000,7 +1929,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                 )}
               </div>
             </div>
-
             <div className={`rounded-xl border border-dashed p-3 text-[11px] ${bdr} ${muted}`}>
               <strong>Document &amp; Joining Kit Checklists:</strong> Track KYC/BGV document uploads &amp; verification inside{' '}
               <strong>Letter Studio &amp; Vault → Document Vault</strong>, and track the 5 statutory Joining Kit forms inside{' '}
@@ -2008,7 +1936,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
             </div>
           </div>
         )}
-
         {/* ================================================================
             TAB 5: FAMILY & NOMINEES
            ================================================================ */}
@@ -2028,7 +1955,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                 Nominee Share Total: {totalNomineePct}%
               </span>
             </div>
-
             {draft.familyMembers.length > 0 && (
               <div className="space-y-1.5">
                 {draft.familyMembers.map((fm) => (
@@ -2063,7 +1989,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
                 ))}
               </div>
             )}
-
             <div className={`rounded-xl border p-3 grid gap-2 sm:grid-cols-5 items-end ${bdr}`}>
               <div>
                 <label className={fieldLabelCls}>Name</label>
@@ -2117,7 +2042,6 @@ export const CoreTeamProfileModal: React.FC<CoreTeamProfileModalProps> = ({
             </div>
           </div>
         )}
-
         {/* Footer */}
         <div className={`flex justify-end gap-2 border-t pt-3 ${bdr}`}>
           <button

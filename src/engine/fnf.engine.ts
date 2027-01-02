@@ -59,6 +59,8 @@ export interface FnfCalculation {
   /** Tax-exempt gratuity portion u/s 10(10) (max ₹20,00,000) */
   gratuityExempt: number;
   gratuityTaxable: number;
+  /** True when statutory gratuity was auto-enforced by law (CoSS Sec. 53: >=1 yr FTE / >=4.8 yr Perm) */
+  statutoryGratuityEnforced?: boolean;
   /** Tax-exempt leave encashment portion u/s 10(10AA) (max ₹25,00,000 lifetime) */
   leaveExempt: number;
   leaveTaxable: number;
@@ -72,10 +74,16 @@ export interface FnfCalculation {
   addl: number;
   advanceRecovery: number;
   recoveries: number;
-  /** Track 1 (Due within 2 working days): Earned exit-month wages minus statutory EPF/VPF/PT/TDS */
+  /** Track 1 (Due within 2 working days): Earned exit-month wages minus capped deductions (<= 50% u/s 18(3)) */
   track1NetWages: number;
   /** Track 2 (Settled post 6-dept NOC): Terminal dues minus notice/asset/advance recoveries */
   track2TerminalNet: number;
+  /** Code on Wages Sec. 18(3): Max 50% deduction ceiling on Track 1 earned exit-month wages */
+  sec18MaxWageDeduction: number;
+  /** True when exit-month wage deductions exceeded 50% and excess was shifted out of Track 1 wages */
+  sec18DeductionCapApplied: boolean;
+  /** Excess deduction above 50% of earned wages routed to Track 2 / separate civil Recovery Demand Notice */
+  sec18ExcessRecoverableOutsideWages: number;
   net: number;
 }
 const computeMonthlyStatutoryWage = (asc?: Associate, cli?: ClientAccount): number => {
@@ -203,14 +211,24 @@ export const calcFnf = (rec: FnfRecord, associates: Associate[], clients?: Clien
     return Math.round((statutoryWage / 26) * rec.unavailedLeaveDays);
   })();
   const bonus = rec.bonusApplicable ? Math.max(0, rec.bonusAmount) : 0;
+  const mRules = readMasterRules();
   const isFixedTerm = asc?.isFixedTerm !== false;
+  const isExemptFromGratuity =
+    asc?.category === 'NAPS Apprentice' || asc?.employmentClass === 'Consultant';
+  const minStatutoryGratYears = isFixedTerm
+    ? mRules.statutory.fteGratuityMinYears || STATUTORY_2026.FTE_GRATUITY_MIN_YEARS
+    : mRules.statutory.permGratuityMinYears || STATUTORY_2026.PERM_GRATUITY_MIN_YEARS;
+  // Code on Social Security, 2020 Sec. 53: Statutory gratuity is mandatory by law once tenure threshold is met
+  const statutoryGratuityEnforced =
+    !isExemptFromGratuity && rec.yearsOfService >= minStatutoryGratYears;
+  const effectiveGratuityApplicable =
+    !isExemptFromGratuity && (Boolean(rec.gratuityApplicable) || statutoryGratuityEnforced);
   const gratuityYears = isFixedTerm
     ? Math.max(0, rec.yearsOfService)
     : Math.max(5, Math.round(rec.yearsOfService));
-  const rawGratuity = rec.gratuityApplicable
+  const rawGratuity = effectiveGratuityApplicable
     ? Math.round((15 * statutoryWage * gratuityYears) / 26)
     : 0;
-  const mRules = readMasterRules();
   const gratCap = Math.max(0, mRules.statutory.statutoryGratuityCapInr ?? STATUTORY_GRATUITY_CAP);
   const leaveCap = Math.max(0, mRules.statutory.leaveEncashmentExemptCapInr ?? LEAVE_ENCASHMENT_EXEMPT_CAP);
   const gratuity = Math.min(gratCap, rawGratuity);
@@ -252,8 +270,15 @@ export const calcFnf = (rec: FnfRecord, associates: Associate[], clients?: Clien
   const addl = Math.max(0, rec.additionalRecovery);
   const advanceRecovery = Math.max(0, rec.unpaidAdvanceRecovery ?? 0);
   const recoveries = epf + vpf + pt + tds + notice + addl + advanceRecovery;
-  const track1NetWages = Math.max(0, salary - epf - vpf - pt - tds);
-  const track2TerminalNet = leave + bonus + gratuity + reimb - (notice + addl + advanceRecovery);
+  // Code on Wages Sec. 18(3) & Rule 13: Deductions from earned exit-month wages cannot exceed 50%
+  const sec18MaxWageDeduction = Math.floor((salary * STATUTORY_2026.MAX_DEDUCTION_PCT_OF_WAGES) / 100);
+  const rawTrack1Deductions = epf + vpf + pt + tds;
+  const appliedTrack1Deductions = Math.min(rawTrack1Deductions, sec18MaxWageDeduction);
+  const sec18ExcessRecoverableOutsideWages = Math.max(0, rawTrack1Deductions - appliedTrack1Deductions);
+  const sec18DeductionCapApplied = sec18ExcessRecoverableOutsideWages > 0;
+  const track1NetWages = Math.max(0, salary - appliedTrack1Deductions);
+  const track2TerminalNet =
+    leave + bonus + gratuity + reimb - (notice + addl + advanceRecovery + sec18ExcessRecoverableOutsideWages);
   return {
     salary,
     leave,
@@ -262,6 +287,7 @@ export const calcFnf = (rec: FnfRecord, associates: Associate[], clients?: Clien
     gratuityCapped,
     gratuityExempt,
     gratuityTaxable,
+    statutoryGratuityEnforced,
     leaveExempt,
     leaveTaxable,
     reimb,
@@ -276,6 +302,9 @@ export const calcFnf = (rec: FnfRecord, associates: Associate[], clients?: Clien
     recoveries,
     track1NetWages,
     track2TerminalNet,
+    sec18MaxWageDeduction,
+    sec18DeductionCapApplied,
+    sec18ExcessRecoverableOutsideWages,
     net: earnings - recoveries,
   };
 };
@@ -353,7 +382,7 @@ export const fnfStatementText = (
     `TAX EXEMPTIONS: Gratuity u/s 10(10) ${inr(c.gratuityExempt)} (Cap ₹20L${c.gratuityCapped ? ' APPLIED' : ''}) | Leave Encash u/s 10(10AA) ${inr(c.leaveExempt)} (Cap ₹25L lifetime)`,
     `RECOVERIES: EPF -${inr(c.epf)}${c.vpf > 0 ? ` | VPF -${inr(c.vpf)}` : ''} | PT -${inr(c.pt)}${c.tds > 0 ? ` | Exit TDS -${inr(c.tds)}` : ''} | Notice(${rec.noticeShortfallDays}d) -${inr(c.notice)} | Unpaid Advances -${inr(c.advanceRecovery)} | Addl(${rec.additionalRecoveryReason || 'None'}) -${inr(c.addl)} => TOTAL: -${inr(c.recoveries)}`,
     `--------------------------------------------------------------------`,
-    `TRACK 1 — NET EARNED WAGES (2 WORKING DAYS)  : ${inr(c.track1NetWages)}`,
+    `TRACK 1 — NET EARNED WAGES (2 WORKING DAYS)  : ${inr(c.track1NetWages)}${c.sec18DeductionCapApplied ? ` [Sec. 18(3) 50% Cap Applied; Excess ${inr(c.sec18ExcessRecoverableOutsideWages)} shifted to Track 2]` : ''}`,
     `TRACK 2 — TERMINAL DUES / (RECOVERIES)       : ${inr(c.track2TerminalNet)}`,
     `TOTAL NET F&F ${c.net >= 0 ? 'PAYABLE' : 'RECOVERABLE FROM ASSOCIATE'}  : ${inr(Math.abs(c.net))}`,
     `6-DEPT NOC: Client[${rec.clientNocCleared ? 'OK' : 'PEND'}] IT[${rec.assetCleared ? 'OK' : 'PEND'}] Admin/ID[${rec.idCardReturned ? 'OK' : 'PEND'}] Ops[${rec.opsCleared !== false ? 'OK' : 'PEND'}] Finance[${rec.financeCleared !== false ? 'OK' : 'PEND'}] HR[${rec.hrCleared !== false ? 'OK' : 'PEND'}]`,

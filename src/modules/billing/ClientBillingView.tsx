@@ -41,6 +41,7 @@ import {
   resolveClientBillingMeta,
 } from '../../engine/billing.engine';
 import { buildNicEInvoiceJsonV11 } from '../../engine/exporters.engine';
+import { buildRcmEInvoicePayload, evaluateImsComplianceSummary } from '../../engine/gstRcmAndIms.engine';
 import { openBrandedPrintWindow } from '../../engine/brandedPrint.engine';
 import { buildEnterpriseCreditDebitNotePdfHtml, buildEnterpriseInvoicePdfHtml } from '../../engine/invoicePrint.engine';
 import { buildGstr1Json } from '../../engine/accountingJv.engine';
@@ -58,7 +59,6 @@ import { DatePicker } from '../../components/ui/DatePicker';
 import { NumberInput } from '../../components/ui/NumberInput';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { VanAnd26AsReconModal } from './VanAnd26AsReconModal';
-
 type BillingTabKey = 'all' | InvoiceCategory | 'cndn' | 'form16a';
 type BillingStatusFilterKey =
   | 'ALL'
@@ -68,7 +68,6 @@ type BillingStatusFilterKey =
   | 'Overdue'
   | 'Paid'
   | 'Cancelled';
-
 export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const {
     activeCycle,
@@ -95,13 +94,11 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const { activeUser, effectivePermissions, logAudit, mintInvoiceNo, mintNoteNo, getClientBillingOffice, raiseFlag } = useWorkspace();
   const [reviewSheetInvId, setReviewSheetInvId] = useState<string | null>(null);
   const { card, bdr, muted, inp } = getThemeClasses(dark);
-
   const [billingTab, setBillingTab] = useState<BillingTabKey>('all');
   const [billingStatusFilter, setBillingStatusFilter] = useState<BillingStatusFilterKey>('ALL');
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, 180);
   const [clientFilter, setClientFilter] = useState('ALL');
-
   const [previewInvId, setPreviewInvId] = useState<string | null>(null);
   const [genInvOpen, setGenInvOpen] = useState(false);
   const [payInvId, setPayInvId] = useState<string | null>(null);
@@ -127,7 +124,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
   >({});
   const [bulkGstOpen, setBulkGstOpen] = useState(false);
   const [selInvIds, setSelInvIds] = useState<string[]>([]);
-
   const handleDeleteInvoicesWithSequenceReclaim = (targetIds: string[]): void => {
     if (targetIds.length === 0) return;
     const { deleted, skippedFinal } = deleteInvoices(targetIds);
@@ -154,7 +150,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
     );
     setSelInvIds((prev) => prev.filter((id) => !delIdSet.has(id)));
   };
-
   const handleBulkDeleteDraftInvoices = (): void => {
     handleDeleteInvoicesWithSequenceReclaim(selInvIds);
   };
@@ -164,9 +159,7 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const [bulkGstReport, setBulkGstReport] = useState<
     { invoiceNo: string; gstinOk: boolean; amountOk: boolean; duplicateIrn: boolean; matchedInvId?: string; message: string }[]
   >([]);
-
   const todayIso = getTodayIso();
-
   const [genInvForm, setGenInvForm] = useState<{
     clientId: string;
     category: InvoiceCategory;
@@ -204,7 +197,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
     setupFeesIncluded: 0,
     skippedAlreadyBilledCount: 0,
   });
-
   const [payForm, setPayForm] = useState<{
     date: string;
     amount: number;
@@ -220,7 +212,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
     mode: 'NEFT/RTGS',
     remark: '',
   });
-
   const [cnDnForm, setCnDnForm] = useState<{
     type: 'CN' | 'DN';
     invoiceId: string;
@@ -236,7 +227,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
     taxableAmount: 5_000,
     gstRate: 18,
   });
-
   const [f16Form, setF16Form] = useState<{
     certNo: string;
     quarter: string;
@@ -250,23 +240,19 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
       status: 'Received',
     };
   });
-
   // Enriched invoices with 3-stage workflow & financials
   const enrichedInvoices = useMemo(
     () => invoices.map((inv) => ({ inv, fin: getInvoiceFinancials(inv, notes) })),
     [invoices, notes]
   );
-
   const clientScoped = useMemo(
     () => enrichedInvoices.filter(({ inv }) => clientFilter === 'ALL' || inv.clientId === clientFilter),
     [enrichedInvoices, clientFilter]
   );
-
   const scopedNotes = useMemo(
     () => notes.filter((n) => clientFilter === 'ALL' || n.clientId === clientFilter),
     [notes, clientFilter]
   );
-
   // Portfolio KPIs (excludes Cancelled; Proformas tracked separately so AR isn't inflated)
   const finalScoped = clientScoped.filter((x) => x.fin.workflowStage === 'Final IRN');
   const proformaCount = clientScoped.filter(
@@ -279,11 +265,9 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
   const totalOutstanding = finalScoped.reduce((s, x) => s + x.fin.outstanding, 0);
   const partialCount = finalScoped.filter((x) => x.fin.status === 'Partial').length;
   const overdueCount = finalScoped.filter((x) => x.fin.status === 'Overdue').length;
-
   const totalCN = scopedNotes.filter((n) => n.type === 'CN').reduce((s, n) => s + n.totalAmount, 0);
   const totalDN = scopedNotes.filter((n) => n.type === 'DN').reduce((s, n) => s + n.totalAmount, 0);
   const netCnDn = totalDN - totalCN;
-
   const aging = useMemo(
     () =>
       computeReceivablesAging(
@@ -292,12 +276,10 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
       ),
     [clientScoped, notes]
   );
-
   const tdsInvoices = useMemo(
     () => clientScoped.filter((x) => x.fin.tdsTotal > 0),
     [clientScoped]
   );
-
   const visibleInvoices = useMemo(() => {
     return clientScoped.filter(({ inv, fin }) => {
       if (
@@ -320,14 +302,12 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
       return true;
     });
   }, [clientScoped, billingTab, billingStatusFilter, debouncedSearch]);
-
   const categoryCounts: Record<InvoiceCategory, number> = {
     Payroll: clientScoped.filter((x) => x.inv.category === 'Payroll').length,
     Reimbursement: clientScoped.filter((x) => x.inv.category === 'Reimbursement').length,
     'F&F': clientScoped.filter((x) => x.inv.category === 'F&F').length,
     Advisor: clientScoped.filter((x) => x.inv.category === 'Advisor').length,
   };
-
   const categoryBadge = (cat: InvoiceCategory): string =>
     cat === 'Payroll'
       ? 'bg-indigo-500/15 text-indigo-400'
@@ -336,14 +316,12 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
       : cat === 'Advisor'
       ? 'bg-amber-500/15 text-amber-400'
       : 'bg-fuchsia-500/15 text-fuchsia-400';
-
   const stageBadge = (stage: InvoiceWorkflowStage): string => {
     if (stage === 'Final IRN') return 'bg-emerald-500/15 text-emerald-400';
     if (stage === 'Client Approved') return 'bg-cyan-500/15 text-cyan-400';
     if (stage === 'Cancelled') return 'bg-slate-500/20 text-slate-400 line-through';
     return 'bg-amber-500/15 text-amber-300';
   };
-
   /** Recomputes auto-billing fields whenever Client, Stream, Site, PO, Cycle, or Setup Fee toggle changes */
   const recalcInvoiceForm = (
     nextClientId: string,
@@ -380,7 +358,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
       skippedAlreadyBilledCount: auto.skippedAlreadyBilledCount,
     };
   };
-
   const openGenerateInvoiceModal = (defaultCategory: InvoiceCategory = 'Payroll'): void => {
     if (clients.length === 0) {
       toast(
@@ -409,7 +386,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
     });
     setGenInvOpen(true);
   };
-
   const openRecordPaymentModal = (
     inv: ClientInvoice,
     entry?: PaymentEntry,
@@ -441,7 +417,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
     }
     setPayInvId(inv.id);
   };
-
   const openCnDnModal = (defaultInvId?: string, defaultType: 'CN' | 'DN' = 'CN'): void => {
     const finalizedList = invoices.filter(
       (i) => getInvoiceFinancials(i, notes).workflowStage === 'Final IRN'
@@ -472,7 +447,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
     setAllowExcessDn(false);
     setCnDnOpen(true);
   };
-
   const downloadBackupAnnexure = (inv: ClientInvoice): void => {
     const res = buildAssociateBillingBackupCsv(inv, associates, payrollRows);
     if (res.rowCount === 0) {
@@ -489,9 +463,7 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
       `${res.rowCount} associate line(s) saved (${res.filename}).`
     );
   };
-
   const fieldLabelCls = `block text-[11px] font-bold mb-1 ${dark ? 'text-slate-300' : 'text-slate-700'}`;
-
   return (
     <>
       {/* Clean Page Header */}
@@ -500,16 +472,15 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
           <h1 className="text-2xl font-extrabold">Client Billing &amp; GST Invoicing</h1>
           <PageInfoPopover
             dark={dark}
-            summary="Proforma → Client Approved → Final IRN (24h Lock) • AR Aging & Form 16A"
+            summary="Proforma → Client Approved → Final IRN (24h Lock) • AR Aging & Form 131 / 168 (ex-16A/26AS)"
             items={[
               'Separate Billing Streams for Payroll, Reimbursements & F&F with Site/PO split and Double-Billing Guard',
               'Auto-syncs Client PO Burn-Rate on Final IRN & Credit/Debit Notes (with 24-hour NIC IRN lock)',
               'Exports NIC e-Invoice JSON v1.1, GSTR-1 JSON, Tally Prime, Zoho Books & Associate Backup Annexures',
-              'Tracks Receivables Aging (0–30 / 31–60 / 61+ days), Weighted DSO & Form 16A / 26AS TDS reconciliation',
+              'Tracks Receivables Aging (0–30 / 31–60 / 61+ days), Weighted DSO & Form 131 / Form 168 (ex-16A / 26AS) TDS reconciliation',
             ]}
           />
         </div>
-
         <div className="flex items-center gap-2">
           <ActionMenu
             label={selInvIds.length > 0 ? `Batch Studio (${selInvIds.length})` : 'Batch Studio'}
@@ -669,7 +640,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
               },
             ]}
           />
-
           <button
             type="button"
             onClick={() => setVanReconOpen(true)}
@@ -687,7 +657,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
           >
             <Upload className="w-3.5 h-3.5 text-cyan-400" /> Bulk GST Upload
           </button>
-
           <button
             type="button"
             onClick={() => openCnDnModal(undefined, 'CN')}
@@ -695,7 +664,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
           >
             <Edit3 className="w-3.5 h-3.5 text-amber-400" /> CN / DN
           </button>
-
           <button
             type="button"
             onClick={() =>
@@ -711,7 +679,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </button>
         </div>
       </div>
-
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard
@@ -749,7 +716,77 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
           mutedCls={muted}
         />
       </div>
-
+      {/* Phase 4: GST IMS Reconciliation & Jan 2027 RCMDOM / RCMIMP Readiness Bar */}
+      {(() => {
+        const ims = evaluateImsComplianceSummary(
+          clientScoped.map((x) => x.inv),
+          scopedNotes
+        );
+        return (
+          <div className={`rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs ${card}`}>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="inline-flex items-center gap-1.5 font-extrabold text-cyan-400">
+                <ShieldCheck className="w-4 h-4" /> GST IMS &amp; RCM v1.2 (Eff. 1 Jan 2027)
+              </span>
+              <span className={muted}>
+                IMS Accepted: <strong className="font-mono text-emerald-400">{ims.acceptedCount}/{ims.totalInvoices}</strong>
+              </span>
+              <span className={muted}>
+                Pending IMS Action: <strong className="font-mono text-amber-300">{ims.pendingActionCount}</strong>
+              </span>
+              {ims.pendingCreditNotesCount > 0 && (
+                <span className="rounded-full bg-rose-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-300">
+                  {ims.pendingCreditNotesCount} CN Pending IMS ({inr(ims.creditNoteItcAtRiskInr)} ITC risk)
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const payload = buildRcmEInvoicePayload({
+                    docType: 'RCMDOM',
+                    selfInvoiceNo: `RCMDOM/${getTodayIso().slice(0, 7).replace('-', '')}/001`,
+                    docDateIso: getTodayIso(),
+                    supplierName: 'Unregistered Domestic Vendor / Advisor',
+                    sacCode: '998513',
+                    description: `Domestic RCM Self-Invoice (${activeCycle})`,
+                    taxableValue: 50_000,
+                    gstRate: 18,
+                    agency: agencyProfile,
+                  });
+                  downloadFile(`Apxio_RCMDOM_v1.2_${getTodayIso()}.json`, JSON.stringify(payload, null, 2), 'application/json');
+                  toast('RCMDOM v1.2 JSON Exported', 'Ready for NIC IRP / GSP self-invoice e-invoicing.');
+                }}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold cursor-pointer ${bdr} hover:border-cyan-500 text-cyan-400`}
+              >
+                <FileJson className="w-3.5 h-3.5" /> RCMDOM v1.2
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const payload = buildRcmEInvoicePayload({
+                    docType: 'RCMIMP',
+                    selfInvoiceNo: `RCMIMP/${getTodayIso().slice(0, 7).replace('-', '')}/001`,
+                    docDateIso: getTodayIso(),
+                    supplierName: 'Overseas Service Provider (Import)',
+                    sacCode: '998314',
+                    description: `Import of Services RCM Self-Invoice (${activeCycle})`,
+                    taxableValue: 100_000,
+                    gstRate: 18,
+                    agency: agencyProfile,
+                  });
+                  downloadFile(`Apxio_RCMIMP_v1.2_${getTodayIso()}.json`, JSON.stringify(payload, null, 2), 'application/json');
+                  toast('RCMIMP v1.2 JSON Exported', 'Ready for NIC IRP / GSP import-of-services e-invoicing.');
+                }}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold cursor-pointer ${bdr} hover:border-indigo-500 text-indigo-400`}
+              >
+                <FileJson className="w-3.5 h-3.5" /> RCMIMP v1.2
+              </button>
+            </div>
+          </div>
+        );
+      })()}
       {/* Aging & DSO Strip */}
       <div className={`grid grid-cols-2 lg:grid-cols-4 gap-3 rounded-2xl border p-3.5 text-xs ${card}`}>
         <div>
@@ -769,7 +806,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
           <div className="font-mono font-extrabold text-indigo-400 mt-0.5">{aging.avgDso} Days</div>
         </div>
       </div>
-
       {/* Unified Segmented Stream Tabs */}
       <div
         className={`inline-flex flex-wrap items-center gap-1 rounded-xl border p-1 ${
@@ -799,7 +835,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </button>
         ))}
       </div>
-
       {/* Search & Filters */}
       <div className={`flex flex-wrap items-center gap-3 rounded-2xl border p-3.5 ${card}`}>
         <div className="relative flex-1 min-w-[200px]">
@@ -837,7 +872,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </select>
         )}
       </div>
-
       {/* ====================================================================
           VIEW 1: INVOICE LEDGER (PROFORMA -> APPROVED -> FINAL IRN)
          ==================================================================== */}
@@ -1171,7 +1205,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
         </div>
         </div>
       )}
-
       {/* ====================================================================
           VIEW 2: CREDIT / DEBIT NOTE REGISTER
          ==================================================================== */}
@@ -1288,7 +1321,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         </div>
       )}
-
       {/* ====================================================================
           VIEW 3: FORM 16A / 26AS TDS CERTIFICATE RECONCILIATION TRACKER
          ==================================================================== */}
@@ -1396,7 +1428,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </div>
         </div>
       )}
-
       {/* ====================================================================
           INVOICE PREVIEW MODAL (3-STAGE WORKFLOW + BACKUP ANNEXURE + 24H LOCK)
          ==================================================================== */}
@@ -1407,7 +1438,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
         const cli = clients.find((c) => c.id === inv.clientId);
         const isFinal = fin.workflowStage === 'Final IRN';
         const isCancelled = fin.workflowStage === 'Cancelled';
-
         return (
           <Modal
             title={`${isFinal ? 'Tax Invoice' : fin.workflowStage} — ${inv.invoiceNo}`}
@@ -1496,7 +1526,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 )}
               </div>
             </div>
-
             <div className={`rounded-xl border p-3.5 space-y-2 font-mono ${bdr}`}>
               <div className="font-sans text-xs font-bold text-indigo-400">{inv.lineSummary}</div>
               {inv.setupFeesIncluded && inv.setupFeesIncluded > 0 ? (
@@ -1559,7 +1588,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 </>
               )}
             </div>
-
             {inv.payments.length > 0 && (
               <div className={`rounded-xl border p-3 space-y-1.5 ${bdr}`}>
                 <div className="font-bold text-emerald-400">Payment Receipt History ({inv.payments.length})</div>
@@ -1595,7 +1623,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 ))}
               </div>
             )}
-
             <div className="flex flex-wrap justify-end gap-2">
               {inv.category === 'Payroll' && (
                 <button
@@ -1723,19 +1750,16 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </Modal>
         );
       })()}
-
       {/* ====================================================================
           GENERATE SEPARATE INVOICE MODAL (PROFORMA, PO SPLIT, DOUBLE-BILL GUARD)
          ==================================================================== */}
       {genInvOpen && (() => {
         const cli = clients.find((c) => c.id === genInvForm.clientId) ?? clients[0];
         if (!cli) return null;
-
         const siteLocations = cli.workLocations;
         const scopedPos = genInvForm.locationLabel
           ? siteLocations.find((l) => l.label === genInvForm.locationLabel)?.pos ?? []
           : siteLocations.flatMap((l) => l.pos);
-
         const matchedSite = genInvForm.locationLabel
           ? siteLocations.find((l) => l.label === genInvForm.locationLabel)
           : genInvForm.poNumber
@@ -1744,7 +1768,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
         const isSezSelected = matchedSite
           ? Boolean(matchedSite.isSezLut)
           : siteLocations.some((l) => l.isSezLut);
-
         const billMeta = resolveClientBillingMeta(
           cli,
           getClientBillingOffice(cli.id),
@@ -1760,7 +1783,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
         const gstAmt =
           gstType === 'SEZ-LUT (0%)' ? 0 : Math.round((genInvForm.taxableValue * genInvForm.gstRate) / 100);
         const total = genInvForm.taxableValue + gstAmt;
-
         const duplicateHit =
           genInvForm.category === 'Payroll'
             ? checkDuplicatePayrollInvoice(
@@ -1770,7 +1792,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                 genInvForm.poNumber || undefined
               )
             : null;
-
         return (
           <Modal
             title="Generate Separate Client Invoice"
@@ -1814,7 +1835,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   payments: [],
                   lineSummary: genInvForm.lineSummary.trim() || `${genInvForm.category} Billing`,
                 };
-
                 const ok = issueClientInvoice({
                   invoice: created,
                   allowDuplicateOverride: genInvForm.allowDuplicateOverride,
@@ -1919,7 +1939,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </div>
                 </div>
               </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="sm:col-span-2">
                   <label className={fieldLabelCls}>Client Account *</label>
@@ -1952,7 +1971,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     ))}
                   </select>
                 </div>
-
                 {/* Site-Wise & PO-Wise Split Selectors */}
                 <div>
                   <label className={fieldLabelCls}>Split by Work Location (Optional)</label>
@@ -1985,7 +2003,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     ))}
                   </select>
                 </div>
-
                 <div>
                   <label className={fieldLabelCls}>Split by PO / SOW (Auto-Syncs PO Burn)</label>
                   <select
@@ -2004,7 +2021,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     }}
                     className={`w-full rounded-xl border px-3 py-2 font-mono ${inp}`}
                   >
-
                     <option value="">All Mapped POs</option>
                     {scopedPos.map((po) => (
                       <option key={po.id} value={po.poNumber}>
@@ -2013,7 +2029,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                     ))}
                   </select>
                 </div>
-
                 <div>
                   <label className={fieldLabelCls}>Billing Period / Cycle</label>
                   <input
@@ -2107,7 +2122,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   />
                 </div>
               </div>
-
               {/* 1-Click Setup Fee Auto-Pickup (Payroll Stream) */}
               {genInvForm.category === 'Payroll' && (
                 <label className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs cursor-pointer ${bdr}`}>
@@ -2135,7 +2149,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </span>
                 </label>
               )}
-
               {/* Double-Billing Guard Feedback */}
               {genInvForm.skippedAlreadyBilledCount > 0 && (
                 <div className="rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-3 py-2 text-[11px] text-cyan-300 flex items-center gap-2">
@@ -2145,7 +2158,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   {genInvForm.category} item(s).
                 </div>
               )}
-
               {duplicateHit && (
                 <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200 space-y-2">
                   <div className="font-bold text-rose-300 flex items-center gap-1.5">
@@ -2165,14 +2177,12 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </label>
                 </div>
               )}
-
               <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3 font-mono flex justify-between items-center">
                 <span>
                   {gstType} ({gstType === 'SEZ-LUT (0%)' ? 0 : genInvForm.gstRate}%): {inr(gstAmt)}
                 </span>
                 <span className="font-extrabold text-sm text-indigo-400">Total: {inr(total)}</span>
               </div>
-
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
@@ -2194,7 +2204,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </Modal>
         );
       })()}
-
       {/* MULTIPLE / PARTIAL PAYMENT ADVICES MODAL */}
       {payInvId && (() => {
         const inv = invoices.find((i) => i.id === payInvId);
@@ -2211,7 +2220,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
         const overpaid = thisTotal > availBalance;
         const projectedRemaining = Math.max(0, availBalance - thisTotal);
         const isPartialNow = projectedRemaining > 0;
-
         return (
           <Modal
             title={`Payment Advices — ${inv.invoiceNo}`}
@@ -2250,7 +2258,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   Manage &amp; Edit Advices ({inv.payments.length})
                 </button>
               </div>
-
               {payAdviceTab === 'manage' ? (
                 <div className="space-y-3 text-xs">
                   {inv.payments.length === 0 ? (
@@ -2453,7 +2460,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                       50% Partial Payment
                     </button>
                   </div>
-
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className={fieldLabelCls}>Cash Received in Bank (₹) *</label>
@@ -2509,20 +2515,17 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                       />
                     </div>
                   </div>
-
                   {overpaid && (
                     <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300">
                       Total ({inr(thisTotal)}) exceeds available invoice balance ({inr(availBalance)}).
                     </div>
                   )}
-
                   <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 font-mono flex justify-between">
                     <span>Post-Advice Balance:</span>
                     <strong className={projectedRemaining === 0 ? 'text-emerald-400' : 'text-amber-400'}>
                       {inr(projectedRemaining)} ({projectedRemaining === 0 ? 'Paid' : 'Partial'})
                     </strong>
                   </div>
-
                   <div className="flex justify-end gap-2">
                     <button
                       type="button"
@@ -2548,7 +2551,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </Modal>
         );
       })()}
-
       {/* ISSUE CREDIT NOTE / DEBIT NOTE MODAL (AUTO-SYNCS PO BURN!) */}
       {cnDnOpen && (() => {
         const finalList = invoices.filter(
@@ -2568,7 +2570,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
         const dnOverInvoice =
           cnDnForm.type === 'DN' && cnDnForm.taxableAmount > linkedInv.taxableValue;
         const dnBlocked = dnOverInvoice && !allowExcessDn;
-
         return (
           <Modal
             title="Issue Credit Note (CN) / Debit Note (DN)"
@@ -2628,7 +2629,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </button>
                 </div>
               </div>
-
               <div>
                 <label className={fieldLabelCls}>Linked Finalized Invoice *</label>
                 <select value={linkedInv.id} onChange={(e) => setCnDnForm({ ...cnDnForm, invoiceId: e.target.value })} className={`w-full rounded-xl border px-3 py-2 font-mono ${inp}`}>
@@ -2673,7 +2673,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </label>
                 )}
               </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className={fieldLabelCls}>Issue Date</label>
@@ -2700,12 +2699,10 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
                   </select>
                 </div>
               </div>
-
               <div>
                 <label className={fieldLabelCls}>Adjustment Reason / Narration *</label>
                 <input required value={cnDnForm.reason} onChange={(e) => setCnDnForm({ ...cnDnForm, reason: e.target.value })} placeholder="e.g. 2 Days LOP Adjustment / Overtime Differential" className={`w-full rounded-xl border px-3 py-2 ${inp}`} />
               </div>
-
               <div className="flex justify-end gap-2">
                 <button type="button" onClick={() => setCnDnOpen(false)} className={`rounded-xl border px-4 py-2 font-bold cursor-pointer ${bdr}`}>Cancel</button>
                 <button
@@ -2720,7 +2717,6 @@ export const ClientBillingView: React.FC<{ dark: boolean }> = ({ dark }) => {
           </Modal>
         );
       })()}
-
       {/* UPDATE FORM 16A / 26AS TDS CERTIFICATE MODAL */}
       {form16AInvId && (() => {
         const inv = invoices.find((i) => i.id === form16AInvId);
